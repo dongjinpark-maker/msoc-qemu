@@ -1,0 +1,150 @@
+trusty-ffa: give Trusty the CPU while the core device is being probed
+
+Two things kept trusty_probe() waiting forever in its first standard call (the scheduler
+state registration), which under the FF-A transport is queued in Trusty and only runs
+when the normal world gives Trusty the CPU (FFA_RUN from a nop thread):
+
+  trusty-core trusty-ffa:trusty-core: trusty_std_call_cpu_idle: timed out waiting for
+  cpu idle to clear, retry anyway
+
+1. The trusty-core device is created and probed from inside trusty_ffa_platform_probe()
+   (of_platform_populate), and core_dev is only set after that returns. The schedule
+   receiver callback returned early because core_dev was still NULL. Until it is set, the
+   callback now looks the core device up by name on the platform bus (a device is linked
+   into its parent's children only after its probe), once the core driver has handed over
+   its scheduler state (its nop threads exist by then).
+
+2. The SPMC (Hafnium) reports the pending interrupt of a waiting Trusty CPU once in
+   FFA_NOTIFICATION_INFO_GET and not again until that CPU has run. The FF-A driver takes
+   the schedule receiver interrupt from the moment it is loaded; a report that arrives
+   before this driver can act on it is lost, and the doorbell of the standard call on the
+   same CPU is then not reported (the schedule receiver interrupt fires, INFO_GET answers
+   NO_DATA). When the scheduler state is handed over, a nop is now queued on every online
+   CPU, which runs Trusty there once.
+
+Seen on the msoc machine (Hafnium v2.13 as SPMC, kernel 6.18, pKVM host), modules loaded
+in dependency order: trusty-core.ko, then trusty-ffa.ko.
+
+Applies to kernel/common-modules/trusty 753a37b7fde455153b4ea95b7e13da4fc7b5ea55
+(main-kernel-2026).
+
+diff --git a/drivers/trusty/trusty-ffa-transport.c b/drivers/trusty/trusty-ffa-transport.c
+index eac904d..0be69b3 100644
+--- a/drivers/trusty/trusty-ffa-transport.c
++++ b/drivers/trusty/trusty-ffa-transport.c
+@@ -26,6 +26,7 @@ static struct ffa_driver trusty_ffa_driver;
+ struct trusty_ffa_state {
+ 	struct device *dev; /* ffa device */
+ 	struct device *core_dev; /* the trusty-core device */
++	struct device *plat_dev; /* the trusty-ffa platform device, parent of core_dev */
+ 	struct trusty_transport transport;
+ 	struct trusty_sched_share_state *sched_share_state;
+ };
+@@ -41,6 +42,37 @@ static struct trusty_ffa_state *trusty_ffa_get_state(struct trusty_transport *tr
+ 	return container_of(tr, struct trusty_ffa_state, transport);
+ }
+ 
++/*
++ * The trusty-core device, for queueing a nop. It is created and probed from inside
++ * trusty_ffa_platform_probe (of_platform_populate) before core_dev is set there, and its
++ * probe already makes a standard call that only finishes when Trusty gets the CPU. Until
++ * core_dev is set, the device is looked up; *found then holds a reference to drop.
++ * The core driver hands over the scheduler state once its nop threads exist, so that is
++ * when it can take a nop.
++ */
++static struct device *trusty_ffa_core_dev(struct trusty_ffa_state *s,
++					  struct device **found)
++{
++	*found = NULL;
++	if (s->core_dev)
++		return s->core_dev;
++	if (!s->plat_dev || !s->sched_share_state)
++		return NULL;
++
++	/*
++	 * By name on the bus: a device is linked into its parent's list of children
++	 * only after its probe, so device_find_child_by_name does not see it yet.
++	 */
++	*found = bus_find_device_by_name(&platform_bus_type, NULL, "trusty-ffa:trusty-core");
++	if (!*found)
++		*found = bus_find_device_by_name(&platform_bus_type, NULL, "trusty-core");
++	if (*found && (*found)->parent != s->plat_dev) {
++		put_device(*found);
++		*found = NULL;
++	}
++	return *found;
++}
++
+ static unsigned long trusty_ffa_send_msg(struct trusty_ffa_state *s,
+ 					 unsigned long msg, const char *msg_str,
+ 					 unsigned long a0, unsigned long a1,
+@@ -225,6 +257,26 @@ static void trusty_ffa_set_sched_share_state(struct trusty_transport *tr,
+ 		return;
+ 
+ 	s->sched_share_state = tsss;
++
++	/*
++	 * The SPMC reports the pending interrupt of a waiting Trusty CPU once
++	 * (FFA_NOTIFICATION_INFO_GET) and not again until that CPU has run. The FF-A
++	 * driver takes the schedule receiver interrupt from the moment it is loaded, so
++	 * a report from before our callback could act on it is lost, and a later
++	 * doorbell on the same CPU is not reported. Run Trusty once on every CPU now
++	 * that the core driver can do it.
++	 */
++	if (tsss) {
++		struct device *found;
++		struct device *core_dev = trusty_ffa_core_dev(s, &found);
++		int cpu;
++
++		if (core_dev) {
++			for_each_online_cpu(cpu)
++				trusty_enqueue_nop_on_cpu(core_dev, NULL, cpu);
++			put_device(found);
++		}
++	}
+ }
+ 
+ static const struct trusty_transport_ops trusty_ffa_transport_ops = {
+@@ -237,14 +289,17 @@ static const struct trusty_transport_ops trusty_ffa_transport_ops = {
+ static void trusty_ffa_sched_recv_cb(u16 vcpu, bool is_per_vcpu, void *cb_data)
+ {
+ 	struct trusty_ffa_state *s = cb_data;
++	struct device *found;
++	struct device *core_dev = trusty_ffa_core_dev(s, &found);
+ 
+-	if (!s->core_dev)
++	if (!core_dev)
+ 		return;
+ 
+ 	if (is_per_vcpu)
+-		trusty_enqueue_nop_on_cpu(s->core_dev, NULL, vcpu);
++		trusty_enqueue_nop_on_cpu(core_dev, NULL, vcpu);
+ 	else
+-		trusty_enqueue_nop(s->core_dev, NULL);
++		trusty_enqueue_nop(core_dev, NULL);
++	put_device(found);
+ }
+ 
+ static int trusty_ffa_probe(struct ffa_device *ffa_dev)
+@@ -436,11 +491,13 @@ static int trusty_ffa_platform_probe(struct platform_device *pdev)
+ 	}
+ 
+ 	platform_set_drvdata(pdev, &s->transport);
++	s->plat_dev = &pdev->dev;
+ 
+ 	if (pdev->dev.of_node) {
+ 		rc = of_platform_populate(pdev->dev.of_node, NULL, NULL, &pdev->dev);
+ 		if (rc < 0) {
+ 			dev_err(&pdev->dev, "Failed to add children: %d\n", rc);
++			s->plat_dev = NULL;
+ 			goto err_add_children;
+ 		}
+ 	} else {
+@@ -478,6 +535,7 @@ static void trusty_ffa_platform_remove(struct platform_device *pdev)
+ 	put_device(s->dev);
+ 	put_device(s->core_dev);
+ 	s->core_dev = NULL;
++	s->plat_dev = NULL;
+ }
+ 
+ static const struct of_device_id trusty_ffa_of_match[] = {

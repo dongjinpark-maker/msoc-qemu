@@ -1,0 +1,22 @@
+diff --git a/dev/interrupt/arm_gic/gic_v2m.c b/dev/interrupt/arm_gic/gic_v2m.c
+index 01fbc4f..863ecc0 100644
+--- a/dev/interrupt/arm_gic/gic_v2m.c
++++ b/dev/interrupt/arm_gic/gic_v2m.c
+@@ -6,6 +6,7 @@
+  * https://opensource.org/licenses/MIT
+  */
+ #include "gic_v2m.h"
++#include "arm_gic_common.h"
+ 
+ #include <dev/interrupt/arm_gic.h>
+ #include <inttypes.h>
+@@ -100,6 +101,9 @@ status_t arm_gic_v2m_alloc(paddr_t paddr, unsigned int *vector, uint64_t *msg_ad
+     }
+ 
+     *vector = f->spi_base + (uint)found;
++    // The frame pulses its SPIs, so they have to be edge triggered. The GICv2 init does that
++    // for the frames it knows; a frame can also sit next to a GICv3.
++    gic_configure_interrupt(*vector, IRQ_TRIGGER_MODE_EDGE, IRQ_POLARITY_ACTIVE_HIGH);
+     *msg_addr = (uint64_t)f->paddr + V2M_MSI_SETSPI_NS;
+     *msg_data = *vector;
+     LTRACEF("frame %#" PRIxPTR " vector %u\n", (uintptr_t)paddr, *vector);

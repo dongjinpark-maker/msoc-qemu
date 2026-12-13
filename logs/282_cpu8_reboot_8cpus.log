@@ -1,0 +1,53 @@
+waited 30 s for a quiet host
+2026-12-13 16:47:05  adb reboot (console log /var/tmp/cvd/1000/1797144766114261/home/cuttlefish/instances/cvd-1/logs/kernel.log, offset 5578735)
+
+phase                                    host s    step s    guest s
+firmware: first output                     8.14                     
+firmware: iROM -> BL1                      8.15      0.01           
+firmware: EPBL -> EL3_Monitor              8.27      0.11           
+LK starts                                  8.57      0.31           
+LK -> kernel                               9.65      1.08           
+kernel: first line                         9.72      0.06       0.00
+kernel: pKVM initialised                  11.34      1.63       1.26
+kernel: runs /init                        13.33      1.99       3.24
+init: first stage                         13.43      0.10       3.34
+init: second stage                        16.55      3.12       6.47
+init: starts zygote                       44.10     27.55      34.02
+init: starts bootanim                     57.50     13.40      47.41
+init: sys.boot_completed = 1             150.26     92.76     140.18
+adb: launcher in focus                   276.99    126.73           
+
+reboot command -> sys.boot_completed: 150.3 s
+reboot command -> launcher in focus:  277.0 s
+QEMU CPU time at sys.boot_completed: vCPU threads 589.1 s (user 558.6, system 30.5), other threads 27.1 s
+host load average: 3.44 3.54 3.51 before, 4.85 4.12 3.72 after
+host speed check (a fixed single-thread loop): 0.200 s before, 0.253 s after
+host power: AC1/online 1, BAT1/status Charging, BAT1/capacity 79
+other work on the host until sys.boot_completed: 0.4 CPUs on average, 0.7 in the busiest 10 s
+
+console silent for 1 s or more after /init started (guest clock):
+    6.7 s after    112.62: servicemanager: Caller(pid=962,uid=1000,sid=u:r:system_server:s0) Found android.hardware.gnss.IGnss/default in
+                        then: servicemanager: Caller(pid=1363,uid=1068,sid=u:r:secure_element:s0:c44,c260,c512,c768) Found android.hardware.
+    5.9 s after    254.63: type=1320 audit(1797148289.916:279): 
+                        then: type=1400 audit(1797148295.876:280): avc:  denied  { write } for  comm="binder:2629_1" name="logdr" dev="tmpfs
+    5.8 s after     84.99: healthd: battery none chg=
+                        then: servicemanager: Caller(pid=962,uid=1000,sid=u:r:system_server:s0) Found android.hardware.npu.IScheduling/defau
+    5.5 s after    188.71: type=1320 audit(1797148224.020:247): 
+                        then: type=1400 audit(1797148229.576:248): avc:  denied  { write } for  comm="binder:2313_1" name="logdr" dev="tmpfs
+    5.4 s after    127.75: init: ... started service 'mediaextractor' has pid 1530
+                        then: init: Sending SIGKILL to service 'idmap2d' (pid 1467) process group...
+    5.3 s after    199.77: type=1320 audit(1797148235.032:251): 
+                        then: type=1400 audit(1797148240.400:252): avc:  denied  { write } for  comm="binder:2471_2" name="logdr" dev="tmpfs
+    5.0 s after    178.34: GceEventReporter: VIRTUAL_DEVICE_BOOT_COMPLETED
+                        then: type=1400 audit(1797148218.708:244): avc:  denied  { write } for  comm="binder:2122_2" name="logdr" dev="tmpfs
+    4.2 s after    238.07: type=1320 audit(1797148273.312:271): 
+                        then: init: Untracked process (pid: 2605 name: (input) ppid: 1 pgrp: 2583 state: Z) exited with status 129
+    4.1 s after    163.48: servicemanager: Caller(pid=1764,uid=10073,sid=u:r:untrusted_app_30:s0:c73,c256,c512,c768) Found mapper/minigbm
+                        then: servicemanager: Caller(pid=962,uid=1000,sid=u:r:system_server:s0) Found android.hardware.media.c2.IComponentSt
+    4.0 s after    209.44: type=1320 audit(1797148244.760:255): 
+                        then: type=1400 audit(1797148248.756:256): avc:  denied  { write } for  comm="binder:2565_1" name="logdr" dev="tmpfs
+    4.0 s after    195.52: libprocessgroup: Removed cgroup /sys/fs/cgroup/system/uid_1000/pid_2470
+                        then: init: Untracked process (pid: 2235 name: (input) ppid: 1 pgrp: 2232 state: Z) exited with status 129
+    3.9 s after    246.38: type=1320 audit(1797148281.692:275): 
+                        then: type=1400 audit(1797148285.620:276): avc:  denied  { write } for  comm="binder:2626_1" name="logdr" dev="tmpfs
+exit=0 (QEMU_SMP='', guest nproc: 8)

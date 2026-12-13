@@ -1,0 +1,201 @@
+target/arm: keep global translations when the ASID changes
+
+Project patch for v11.1.0, not from upstream. Needs 0003.
+
+A write to TTBR0_EL1 or TTBR1_EL1 that changes the ASID field flushed every tlb of the
+CPU (tlb_flush()): QEMU's tlbs are not tagged with an ASID. Linux writes the ASID on every
+switch to another address space, about a million times in one Android boot, and with
+CONFIG_ARM64_SW_TTBR0_PAN three writes change the field each time. After each flush the
+kernel's own translations, which are global, had to be walked again, and so had those of
+stage 2 and of EL2.
+
+The ASID tags only the stage 1 translations of the EL1&0 regime that are not global. This
+patch flushes those:
+
+- get_phys_addr_lpae() reports whether a stage 1 translation is global: nG clear, not
+  forced by TCR2_ELx.FNG0/FNG1, and not leaving the security space of the regime (which
+  makes a translation non-global whatever nG says). Other walkers report "not known".
+- arm_cpu_tlb_fill_align() notes, per CPU, which mmu indexes of the EL1&0 regime were
+  given an entry for the low half of the address space (bit 55 clear), and whether any was
+  given a non-global entry for the high half.
+- On a change of ASID: if a non-global entry for the high half was seen (a kernel with
+  KPTI maps itself that way), the five mmu indexes of the regime are flushed as a whole.
+  Otherwise only the low half is flushed, as a range of 2^55 bytes compared under 56 bits,
+  from the indexes that have something there; 0003 makes that cheap and keeps the jump
+  cache entries of the high half. Stage 2 and the tlbs of EL2 and EL3 are left alone in
+  both cases. A write that changes the field while nothing was entered since the last
+  flush does nothing, which covers the second and third write of Linux.
+
+CPUs without AArch64 keep the full flush.
+
+diff --git a/target/arm/cpu.h b/target/arm/cpu.h
+index c0492c8..a3f400c 100644
+--- a/target/arm/cpu.h
++++ b/target/arm/cpu.h
+@@ -760,6 +760,16 @@ typedef struct CPUArchState {
+     /* Optional fault info across tlb lookup. */
+     ARMMMUFaultInfo *tlb_fi;
+ 
++    /*
++     * What the tlbs of the EL1&0 regime have been given since the ASID
++     * last changed: the mmu indexes with an entry for the low half of the
++     * address space, and whether there is an entry for the high half
++     * that is for one ASID only.  The rest is global and can stay when
++     * the ASID changes.
++     */
++    uint16_t tlb_e10_low;
++    bool tlb_e10_ng_high;
++
+     /* Reason the CPU is halted */
+     ARMHaltReason halt_reason;
+ 
+diff --git a/target/arm/helper.c b/target/arm/helper.c
+--- a/target/arm/helper.c
++++ b/target/arm/helper.c
+@@ -2809,14 +2809,55 @@ static void vmsa_tcr_el12_write(CPUARMSt
+     raw_write(env, ri, value);
+ }
+ 
++/*
++ * Flush from the tlbs of the EL1&0 regime of @cs the stage 1 translations
++ * that are for one ASID.
++ */
++static void arm_tlb_flush_e10_asid(CPUState *cs)
++{
++    CPUARMState *env = cpu_env(cs);
++    const MMUIdxMap e10 = ARMMMUIdxBit_E10_1 |
++                          ARMMMUIdxBit_E10_1_PAN |
++                          ARMMMUIdxBit_E10_1_GCS |
++                          ARMMMUIdxBit_E10_0 |
++                          ARMMMUIdxBit_E10_0_GCS;
++
++    if (!qemu_cpu_is_self(cs)) {
++        /* What the tlbs hold is for the thread of the cpu to say. */
++        tlb_flush_by_mmuidx(cs, e10);
++    } else if (env->tlb_e10_ng_high) {
++        env->tlb_e10_ng_high = false;
++        env->tlb_e10_low = 0;
++        tlb_flush_by_mmuidx(cs, e10);
++    } else if (env->tlb_e10_low) {
++        MMUIdxMap low = env->tlb_e10_low;
++
++        /*
++         * Every entry for the high half of the address space is global.
++         * Flush the low half, which bit 55 selects.
++         */
++        env->tlb_e10_low = 0;
++        tlb_flush_range_by_mmuidx(cs, 0, 1ULL << 55, low, 56);
++    }
++}
++
+ static void vmsa_ttbr_write(CPUARMState *env, const ARMCPRegInfo *ri,
+                             uint64_t value)
+ {
+     /* If the ASID changes (with a 64-bit write), we must flush the TLB.  */
+     if (cpreg_field_type(ri) == MO_64 &&
+         extract64(raw_read(env, ri) ^ value, 48, 16) != 0) {
+-        ARMCPU *cpu = env_archcpu(env);
+-        tlb_flush(CPU(cpu));
++        CPUState *cs = env_cpu(env);
++
++        if (arm_feature(env, ARM_FEATURE_AARCH64)) {
++            /*
++             * The ASID tags stage 1 translations of the EL1&0 regime
++             * only: stage 2 and the regimes of EL2 and EL3 keep theirs.
++             */
++            arm_tlb_flush_e10_asid(cs);
++        } else {
++            tlb_flush(cs);
++        }
+     }
+     raw_write(env, ri, value);
+ }
+diff --git a/target/arm/internals.h b/target/arm/internals.h
+index 4026f67..7df19d9 100644
+--- a/target/arm/internals.h
++++ b/target/arm/internals.h
+@@ -1523,6 +1523,11 @@ typedef struct GetPhysAddrResult {
+      * with the stage1 protection.
+      */
+     int s2prot;
++    /*
++     * True if stage 1 gave a global translation, one that is the same
++     * for every ASID.  False where that is not known.
++     */
++    bool global;
+ } GetPhysAddrResult;
+ 
+ /**
+diff --git a/target/arm/ptw.c b/target/arm/ptw.c
+--- a/target/arm/ptw.c
++++ b/target/arm/ptw.c
+@@ -2423,6 +2423,17 @@ static bool get_phys_addr_lpae(CPUARMSta
+         }
+         result->f.prot = prot;
+ 
++        /*
++         * A translation is for one ASID only if nG says so, if FEAT_ASID2
++         * forces that on its half of the address space, or if it leaves
++         * the security space of the regime.
++         */
++        result->global = !extract64(attrs, 11, 1) &&
++                         out_space == ptw->in_space &&
++                         !(aarch64 && el < 3 &&
++                           (env->cp15.tcr2_el[el] &
++                            (param.select ? TCR2_FNG1 : TCR2_FNG0)));
++
+         /* Index into MAIR registers for cache attributes */
+         attrindx = extract32(attrs, 2, 3);
+         mair = (param.aie && extract64(attrs, 59, 1)
+@@ -3704,7 +3715,7 @@ static bool get_phys_addr_twostage(CPUAR
+     hwaddr ipa;
+     int s1_prot, s1_lgpgsz;
+     ARMSecuritySpace in_space = ptw->in_space;
+-    bool ret, ipa_secure, s1_guarded;
++    bool ret, ipa_secure, s1_guarded, s1_global;
+     ARMCacheAttrs cacheattrs1;
+     ARMSecuritySpace ipa_space;
+     uint64_t hcr;
+@@ -3733,6 +3744,7 @@ static bool get_phys_addr_twostage(CPUAR
+     s1_prot = result->f.prot;
+     s1_lgpgsz = result->f.lg_page_size;
+     s1_guarded = result->f.extra.arm.guarded;
++    s1_global = result->global;
+     cacheattrs1 = result->cacheattrs;
+     memset(result, 0, sizeof(*result));
+ 
+@@ -3748,6 +3760,8 @@ static bool get_phys_addr_twostage(CPUAR
+         return ret;
+     }
+ 
++    result->global = s1_global;
++
+     /*
+      * If either S1 or S2 returned a result smaller than TARGET_PAGE_SIZE,
+      * this means "don't put this in the TLB"; in this case, return a
+diff --git a/target/arm/tcg/tlb_helper.c b/target/arm/tcg/tlb_helper.c
+index 4c3f16d..9726e0e 100644
+--- a/target/arm/tcg/tlb_helper.c
++++ b/target/arm/tcg/tlb_helper.c
+@@ -391,6 +391,21 @@ bool arm_cpu_tlb_fill_align(CPUState *cs, CPUTLBEntryFull *out, vaddr address,
+                              &res, fi)) {
+         res.f.extra.arm.pte_attrs = res.cacheattrs.attrs;
+         res.f.extra.arm.shareability = res.cacheattrs.shareability;
++        switch (core_to_arm_mmu_idx(&cpu->env, mmu_idx)) {
++        case ARMMMUIdx_E10_0:
++        case ARMMMUIdx_E10_0_GCS:
++        case ARMMMUIdx_E10_1:
++        case ARMMMUIdx_E10_1_PAN:
++        case ARMMMUIdx_E10_1_GCS:
++            if (!extract64(address, 55, 1)) {
++                cpu->env.tlb_e10_low |= 1 << mmu_idx;
++            } else if (!res.global) {
++                cpu->env.tlb_e10_ng_high = true;
++            }
++            break;
++        default:
++            break;
++        }
+         *out = res.f;
+         return true;
+     }

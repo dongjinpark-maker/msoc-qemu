@@ -1,0 +1,51 @@
+waited 220 s for a quiet host
+2026-12-13 14:21:08  adb reboot (console log /var/tmp/cvd/1000/1797138635569374/home/cuttlefish/instances/cvd-1/logs/kernel.log, offset 753773)
+
+phase                                    host s    step s    guest s
+firmware: first output                     6.29                     
+firmware: iROM -> BL1                      6.30      0.01           
+firmware: EPBL -> EL3_Monitor              6.41      0.11           
+LK starts                                  6.76      0.34           
+LK -> kernel                               7.83      1.07           
+kernel: first line                         7.87      0.04       0.00
+kernel: pKVM initialised                   9.83      1.96       1.58
+kernel: runs /init                        11.45      1.62       3.21
+init: first stage                         11.51      0.06       3.26
+init: second stage                        14.43      2.92       6.18
+init: starts zygote                       41.43     27.00      33.19
+init: starts bootanim                     56.88     15.44      48.63
+init: sys.boot_completed = 1             147.81     90.93     139.56
+adb: launcher in focus                   253.84    106.03           
+
+reboot command -> sys.boot_completed: 147.8 s
+reboot command -> launcher in focus:  253.8 s
+QEMU CPU time at sys.boot_completed: vCPU threads 396.7 s (user 373.4, system 23.3), other threads 14.8 s
+host load average: 3.68 3.87 5.01 before, 2.98 3.91 4.79 after
+other work on the host until sys.boot_completed: 1.0 CPUs on average, 4.7 in the busiest 10 s
+
+console silent for 1 s or more after /init started (guest clock):
+   10.1 s after    151.97: init: ... started service 'mediaextractor' has pid 1800
+                        then: servicemanager: Caller(pid=1293,uid=1000,sid=u:r:system_app:s0) Found android.hardware.dumpstate.IDumpstateDev
+    9.1 s after    126.63: servicemanager: Caller(pid=1284,uid=1002,sid=u:r:bluetooth:s0) Found android.hardware.bluetooth.audio.IBluetoo
+                        then: servicemanager: Caller(pid=1542,uid=10084,sid=u:r:priv_app:s0:c512,c768) Found android.hardware.graphics.alloc
+    3.9 s after    237.71: libprocessgroup: Removed cgroup /sys/fs/cgroup/system/uid_1000/pid_2566
+                        then: type=1400 audit(1797139518.896:291): avc:  denied  { read } for  comm="binder:2567_1" name="u:object_r:misctrl
+    3.5 s after     76.32: healthd: battery none chg=
+                        then: servicemanager: Caller(pid=890,uid=1000,sid=u:r:system_server:s0) Found android.hardware.npu.IScheduling/defau
+    3.5 s after    108.34: servicemanager: Caller(pid=890,uid=1000,sid=u:r:system_server:s0) Found android.hardware.input.processor.IInpu
+                        then: servicemanager: Caller(pid=1167,uid=10089,sid=u:r:platform_app:s0:c512,c768) Found android.hardware.graphics.a
+    3.4 s after     97.80: servicemanager: Caller(pid=890,uid=1000,sid=u:r:system_server:s0) Found android.hardware.gnss.IGnss/default in
+                        then: type=1400 audit(1797139378.484:231): avc:  denied  { write } for  comm="mediaextractor" name="logdr" dev="tmpf
+    3.2 s after    193.95: type=1320 audit(1797139471.228:259): 
+                        then: type=1400 audit(1797139474.460:260): avc:  denied  { write } for  comm="binder:2373_1" name="logdr" dev="tmpfs
+    3.1 s after    182.10: type=1320 audit(1797139459.364:251): 
+                        then: audit: audit_lost=9 audit_rate_limit=5 audit_backlog_limit=64
+    3.1 s after    148.14: servicemanager: Caller(pid=1723,uid=1013,sid=u:r:mediacodeclist_generator:s0) Found android.hardware.media.c2.
+                        then: audit: audit_lost=1 audit_rate_limit=5 audit_backlog_limit=64
+    3.1 s after    187.93: type=1320 audit(1797139465.196:255): 
+                        then: type=1400 audit(1797139468.268:256): avc:  denied  { write } for  comm="binder:2305_1" name="logdr" dev="tmpfs
+    3.1 s after    217.98: type=1320 audit(1797139495.264:275): 
+                        then: type=1400 audit(1797139498.324:276): avc:  denied  { write } for  comm="binder:2511_2" name="logdr" dev="tmpfs
+    3.0 s after    117.43: servicemanager: Caller(pid=890,uid=1000,sid=u:r:system_server:s0) Found mapper/minigbm in device VINTF manifes
+                        then: servicemanager: Caller(pid=1284,uid=1002,sid=u:r:bluetooth:s0) Found android.hardware.bluetooth.IBluetoothHci/
+exit=0

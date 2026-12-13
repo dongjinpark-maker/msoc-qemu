@@ -1,0 +1,27 @@
+# scripts/trusty_hals_test.sh --reboot (2026-12-13 20:30:20), device of logs/309
+== what Android runs
+PASS  HAL packages selected: com.android.hardware.gatekeeper.cf_remote com.android.hardware.keymint.rust_cf_remote 
+PASS  vendor.keymint-rust: /odm/bin/hw/android.hardware.security.keymint-service.trusty_tee, hal_keymint_default, pid 494, holds /dev/trusty-ipc-dev0 
+PASS  vendor.gatekeeper_default: /odm/bin/hw/android.hardware.gatekeeper-service.trusty, hal_gatekeeper_default, pid 674, holds /dev/trusty-ipc-dev0 
+PASS  the RPMB port "rpmb0" is /dev/vport14p1
+PASS  storageproxyd: /odm/bin/storageproxyd, tee, pid 650, holds /dev/trusty-ipc-dev0 /dev/vport14p1 
+PASS  no other KeyMint or Gatekeeper HAL process
+PASS  no SELinux denial for the three programs
+== KeyMint
+PASS  generated key: enforced by the secure side (ALGORITHM, KEY_SIZE, ORIGIN, ...)
+PASS  sign and verify with the key
+== Gatekeeper and secure storage
+PASS  PIN set
+PASS  the PIN is accepted
+PASS  a wrong PIN is refused
+PASS  the PIN is accepted after the wrong one
+PASS  the RPMB device on the host was written (8704 bytes)
+PASS  Trusty's file in /data/vendor/ss: 28672 -> 28672 bytes
+== used at the same time
+PASS  two key loops and one PIN loop at once: 10/10 each
+== restart with the PIN set
+PASS  after the restart the user is locked (RUNNING_LOCKED)
+PASS  the PIN unlocks the user's storage (RUNNING_UNLOCKED)
+PASS  PIN removed
+RESULT PASS
+exit=0

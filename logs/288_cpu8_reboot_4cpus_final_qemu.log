@@ -1,0 +1,53 @@
+waited 30 s for a quiet host
+2026-12-13 17:22:10  adb reboot (console log /var/tmp/cvd/1000/1797144766114261/home/cuttlefish/instances/cvd-1/logs/kernel.log, offset 9909543)
+
+phase                                    host s    step s    guest s
+firmware: first output                     6.57                     
+firmware: iROM -> BL1                      6.58      0.01           
+firmware: EPBL -> EL3_Monitor              6.69      0.10           
+LK starts                                  6.91      0.22           
+LK -> kernel                               7.93      1.02           
+kernel: first line                         7.98      0.05       0.00
+kernel: pKVM initialised                   9.12      1.14       0.84
+kernel: runs /init                        10.56      1.43       2.26
+init: first stage                         10.60      0.04       2.31
+init: second stage                        12.88      2.29       4.59
+init: starts zygote                       31.66     18.77      23.37
+init: starts bootanim                     41.70     10.04      33.41
+init: sys.boot_completed = 1             114.25     72.55     105.96
+adb: launcher in focus                   149.87     35.62           
+
+reboot command -> sys.boot_completed: 114.3 s
+reboot command -> launcher in focus:  149.9 s
+QEMU CPU time at sys.boot_completed: vCPU threads 318.6 s (user 312.2, system 6.4), other threads 12.1 s
+host load average: 1.01 1.69 2.51 before, 3.55 2.29 2.58 after
+host speed check (a fixed single-thread loop): 0.174 s before, 0.214 s after
+host power: AC1/online 1, BAT1/status Charging, BAT1/capacity 79
+other work on the host until sys.boot_completed: 0.3 CPUs on average, 0.5 in the busiest 10 s
+
+console silent for 1 s or more after /init started (guest clock):
+    3.6 s after    133.47: libprocessgroup: Removed cgroup /sys/fs/cgroup/system/uid_1000/pid_2039
+                        then: servicemanager: Caller(pid=887,uid=1000,sid=u:r:system_server:s0) Found android.hardware.graphics.allocator.IA
+    3.4 s after    122.38: libprocessgroup: Removed cgroup /sys/fs/cgroup/system/uid_0/pid_484
+                        then: servicemanager: Caller(pid=1708,uid=10073,sid=u:r:untrusted_app_30:s0:c73,c256,c512,c768) Found android.hardwa
+    2.7 s after     57.91: healthd: battery none chg=
+                        then: servicemanager: Caller(pid=887,uid=1000,sid=u:r:system_server:s0) Found android.hardware.npu.IScheduling/defau
+    2.7 s after    116.18: servicemanager: Caller(pid=1525,uid=10084,sid=u:r:priv_app:s0:c512,c768) Found mapper/minigbm in device VINTF 
+                        then: type=1400 audit(1797150257.888:244): avc:  denied  { write } for  comm="binder:1744_1" name="logdr" dev="tmpfs
+    2.6 s after     85.92: init: Untracked process (pid: 1386 name: (pbtombstone) ppid: 1 pgrp: 609 state: Z) did not have an associated 
+                        then: type=1400 audit(1797150227.528:231): avc:  denied  { write } for  comm="binder:757_2" name="logdr" dev="tmpfs"
+    2.3 s after     99.42: servicemanager: Caller(pid=1249,uid=1002,sid=u:r:bluetooth:s0) Found android.hardware.bluetooth.audio.IBluetoo
+                        then: servicemanager: Caller(pid=1249,uid=1002,sid=u:r:bluetooth:s0) Found android.hardware.bluetooth.audio.IBluetoo
+    2.3 s after    130.04: servicemanager: Caller(pid=887,uid=1000,sid=u:r:system_server:s0) Found android.hardware.media.c2.IComponentSt
+                        then: servicemanager: Notifying media.codeclist.generator they don't (previously: do) have clients when we now have 
+    2.2 s after     79.12: init: Untracked process (pid: 1246 name: (pbtombstone) ppid: 1 pgrp: 609 state: Z) did not have an associated 
+                        then: init: Untracked process (pid: 1308 name: (pbtombstone) ppid: 1 pgrp: 609 state: Z) exited with status 1
+    1.9 s after     17.89: init: ... started service 'odsign' has pid 595
+                        then: init: Wait for property 'odsign.key.done=1' took 1909ms
+    1.9 s after     64.95: servicemanager: Caller(pid=887,uid=1000,sid=u:r:system_server:s0) Found android.hardware.wifi.supplicant.ISupp
+                        then: servicemanager: Caller(pid=887,uid=1000,sid=u:r:system_server:s0) Found android.frameworks.location.altitude.I
+    1.8 s after     92.29: servicemanager: Caller(pid=1263,uid=1027,sid=u:r:nfc:s0) Found android.system.suspend.ISystemSuspend/default i
+                        then: servicemanager: Caller(pid=1249,uid=1002,sid=u:r:bluetooth:s0) Found android.hardware.bluetooth.IBluetoothHci/
+    1.7 s after      8.85: init: Parsing file /apex/com.google.emulated.camera.provider.hal/etc/com.google.emulated.camera.provider.hal.r
+                        then: init: linkerconfig generated /linkerconfig with mounted APEX modules info
+exit=0 (QEMU_SMP=4, guest nproc: 4)

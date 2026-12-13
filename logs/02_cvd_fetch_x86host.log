@@ -1,0 +1,6 @@
+cvd(1626243)  I 12-10 12:38:45 1626243 1626243 main.cc:141] version: 1.57.15 | VCS: de4c8b977427d96cb387876232f8492e1a765960
+cvd(1626243)  I 12-10 12:38:50 1626243 1626243 fetch_cvd.cc:492] Starting fetch to "/home/user/qemu/cf/arm64"
+cvd(1626243)  I 12-10 12:38:50 1626243 1626275 host_package.cc:43] Downloading host package for 17174557/aosp_cf_x86_64_only_phone-userdebug
+cvd(1626243)  I 12-10 12:38:50 1626243 1626243 fetch_cvd.cc:206] Downloading image zip for 17174557/aosp_cf_arm64_only_phone-userdebug
+cvd(1626243)  I 12-10 12:39:01 1626243 1626243 fetch_cvd.cc:508] Completed target fetch to '/home/user/qemu/cf/arm64' (1 out of 1)
+cvd(1626243)  I 12-10 12:40:30 1626243 1626243 fetch_cvd.cc:517] Completed all fetches

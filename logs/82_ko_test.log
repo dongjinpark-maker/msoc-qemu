@@ -1,0 +1,16 @@
+kernel: 6.18.32-android17-5-g7db742ad9d16-ab16041044-4k
+module: 6.18.32-android17-5-g7db742ad9d16-ab16041044-4k SMP preempt mod_unload modversions aarch64
+/home/user/qemu/build/modules/msoc_test/msoc_test.ko: 1 file pushed, 0 skipped. 103.3 MB/s (220520 bytes in 0.002s)
+/home/user/qemu/build/apps/msoc_test: 1 file pushed, 0 skipped. 195.4 MB/s (634608 bytes in 0.003s)
+2 files pushed, 0 skipped. 4.1 MB/s (855128 bytes in 0.199s)
+PASS  push to /data/local/tmp/msoc
+PASS  insmod msoc_test.ko
+        PASS  pro_id 0xe3830000 (expected 0xe3830000), rst_stat 0x00010000
+        PASS  ping 41 -> 42
+        RESULT PASS
+PASS  test program msoc_test
+PASS  rmmod msoc_test
+kernel log:
+        [ 4805.758369] msoc_test: loaded, pro_id 0xe3830000, rst_stat 0x00010000
+        [ 4806.896720] msoc_test: unloaded
+RESULT PASS

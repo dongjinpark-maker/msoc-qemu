@@ -1,0 +1,53 @@
+waited 30 s for a quiet host
+2026-12-13 16:23:24  adb reboot (console log /var/tmp/cvd/1000/1797144766114261/home/cuttlefish/instances/cvd-1/logs/kernel.log, offset 3035274)
+
+phase                                    host s    step s    guest s
+firmware: first output                     9.34                     
+firmware: iROM -> BL1                      9.35      0.01           
+firmware: EPBL -> EL3_Monitor              9.47      0.12           
+LK starts                                  9.75      0.28           
+LK -> kernel                              10.90      1.15           
+kernel: first line                        10.96      0.06       0.00
+kernel: pKVM initialised                  12.71      1.74       1.38
+kernel: runs /init                        14.42      1.71       3.10
+init: first stage                         14.49      0.07       3.17
+init: second stage                        17.67      3.17       6.34
+init: starts zygote                       46.13     28.47      34.81
+init: starts bootanim                     67.88     21.75      56.56
+init: sys.boot_completed = 1             195.10    127.21     183.77
+adb: launcher in focus                   365.27    170.17           
+
+reboot command -> sys.boot_completed: 195.1 s
+reboot command -> launcher in focus:  365.3 s
+QEMU CPU time at sys.boot_completed: vCPU threads 539.4 s (user 514.1, system 25.3), other threads 23.6 s
+host load average: 4.16 3.49 3.37 before, 2.64 2.96 3.15 after
+host speed check (a fixed single-thread loop): 0.215 s before, 0.256 s after
+host power: AC1/online 1, BAT1/status Charging, BAT1/capacity 79
+other work on the host until sys.boot_completed: 0.3 CPUs on average, 0.7 in the busiest 10 s
+
+console silent for 1 s or more after /init started (guest clock):
+   10.4 s after    138.63: servicemanager: Caller(pid=898,uid=1000,sid=u:r:system_server:s0) Found android.hardware.gnss.IGnss/default in
+                        then: servicemanager: Caller(pid=1285,uid=1068,sid=u:r:secure_element:s0:c44,c260,c512,c768) Found android.hardware.
+    6.3 s after    214.70: init: ... started service 'mediaextractor' has pid 1901
+                        then: servicemanager: Caller(pid=1531,uid=10084,sid=u:r:priv_app:s0:c512,c768) Found android.hardware.graphics.alloc
+    6.3 s after    284.41: type=1320 audit(1797146899.692:263): 
+                        then: type=1400 audit(1797146906.024:264): avc:  denied  { write } for  comm="binder:2497_2" name="logdr" dev="tmpfs
+    5.9 s after    164.94: init: Service 'idmap2d' (pid 1385) received SIGKILL
+                        then: servicemanager: Caller(pid=1267,uid=1002,sid=u:r:bluetooth:s0) Found android.hardware.bluetooth.IBluetoothHci/
+    5.6 s after    272.88: type=1320 audit(1797146888.152:259): 
+                        then: type=1400 audit(1797146893.816:260): avc:  denied  { write } for  comm="binder:2448_2" name="logdr" dev="tmpfs
+    5.5 s after    341.72: type=1320 audit(1797146956.992:291): 
+                        then: type=1400 audit(1797146962.536:292): avc:  denied  { write } for  comm="binder:2605_1" name="logdr" dev="tmpfs
+    5.3 s after    195.62: servicemanager: Caller(pid=1715,uid=1013,sid=u:r:mediacodeclist_generator:s0) Found android.hardware.media.c2.
+                        then: type=1400 audit(1797146816.184:236): avc:  denied  { write } for  comm="binder:1358_1" name="logdr" dev="tmpfs
+    4.9 s after    308.26: type=1320 audit(1797146923.520:275): 
+                        then: type=1400 audit(1797146928.428:276): avc:  denied  { write } for  comm="binder:2557_1" name="logdr" dev="tmpfs
+    4.8 s after    201.97: init: ... started service 'mediaextractor' has pid 1802
+                        then: type=1400 audit(1797146822.052:239): avc:  denied  { read } for  comm="binder:1802_1" name="u:object_r:misctrl
+    4.6 s after    104.19: healthd: battery none chg=
+                        then: servicemanager: Caller(pid=898,uid=1000,sid=u:r:system_server:s0) Found android.hardware.npu.IScheduling/defau
+    4.6 s after    332.17: type=1320 audit(1797146947.448:287): 
+                        then: type=1400 audit(1797146952.064:288): avc:  denied  { write } for  comm="binder:2596_1" name="logdr" dev="tmpfs
+    4.5 s after    264.61: type=1320 audit(1797146879.884:255): 
+                        then: type=1400 audit(1797146884.368:256): avc:  denied  { write } for  comm="binder:2395_1" name="logdr" dev="tmpfs
+exit=0 (QEMU_SMP='4', guest nproc: 4)

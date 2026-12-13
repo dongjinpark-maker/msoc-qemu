@@ -1,0 +1,8 @@
+PASS  SHA-384: 3 FIPS examples, 500 lengths and alignments against hashlib
+PASS  ECDSA P-384: 400 good signatures accepted, 1222 bad inputs refused
+PASS  Wycheproof ecdsa_secp384r1_sha384_p1363_test.json: 280 cases (0 marked acceptable: either answer)
+RESULT PASS (backend fast)
+PASS  SHA-384: 3 FIPS examples, 400 lengths and alignments against hashlib
+PASS  ECDSA P-384: 200 good signatures accepted, 622 bad inputs refused
+PASS  Wycheproof ecdsa_secp384r1_sha384_p1363_test.json: 280 cases (0 marked acceptable: either answer)
+RESULT PASS (backend mbedtls)

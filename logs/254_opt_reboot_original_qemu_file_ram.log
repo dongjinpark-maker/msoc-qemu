@@ -1,0 +1,51 @@
+waited 30 s for a quiet host
+2026-12-13 13:32:31  adb reboot (console log /var/tmp/cvd/1000/1797135740629445/home/cuttlefish/instances/cvd-1/logs/kernel.log, offset 629569)
+
+phase                                    host s    step s    guest s
+firmware: first output                    16.73                     
+firmware: iROM -> BL1                     16.77      0.04           
+firmware: EPBL -> EL3_Monitor             17.04      0.28           
+LK starts                                 17.56      0.52           
+LK -> kernel                              18.87      1.31           
+kernel: first line                        18.93      0.06       0.00
+kernel: pKVM initialised                  23.20      4.27       2.72
+kernel: runs /init                        25.37      2.17       4.90
+init: first stage                         25.44      0.07       4.97
+init: second stage                        28.75      3.31       8.28
+init: starts zygote                       68.52     39.77      48.06
+init: starts bootanim                     97.32     28.80      76.84
+init: sys.boot_completed = 1             268.57    171.26     248.10
+adb: launcher in focus                   413.56    144.98           
+
+reboot command -> sys.boot_completed: 268.6 s
+reboot command -> launcher in focus:  413.6 s
+QEMU CPU time at sys.boot_completed: vCPU threads 750.9 s (user 716.1, system 34.7), other threads 30.9 s
+host load average: 2.96 4.44 5.80 before, 3.22 3.53 4.83 after
+other work on the host until sys.boot_completed: 0.8 CPUs on average, 4.6 in the busiest 10 s
+
+console silent for 1 s or more after /init started (guest clock):
+   12.8 s after    178.02: servicemanager: Caller(pid=899,uid=1000,sid=u:r:system_server:s0) Found android.hardware.gnss.IGnss/default in
+                        then: type=1400 audit(1797136562.640:231): avc:  denied  { write } for  comm="binder:747_3" name="logdr" dev="tmpfs"
+    7.8 s after    192.07: init: ... started service 'mediaextractor' has pid 1299
+                        then: servicemanager: Caller(pid=1312,uid=1068,sid=u:r:secure_element:s0:c44,c260,c512,c768) Found android.hardware.
+    6.8 s after    238.95: servicemanager: Caller(pid=1535,uid=10084,sid=u:r:priv_app:s0:c512,c768) Found mapper/minigbm in device VINTF 
+                        then: init: Service 'bootanim' (pid 810) exited with status 0 oneshot service took 168.737000 seconds in background
+    5.8 s after    385.48: type=1320 audit(1797136757.252:291): 
+                        then: type=1400 audit(1797136763.032:292): avc:  denied  { write } for  comm="binder:2644_1" name="logdr" dev="tmpfs
+    5.7 s after    379.75: libprocessgroup: Removed cgroup /sys/fs/cgroup/system/uid_1000/pid_2643
+                        then: type=1400 audit(1797136757.252:291): avc:  denied  { read } for  comm="binder:2644_1" name="u:object_r:misctrl
+    5.5 s after    213.36: servicemanager: Caller(pid=899,uid=1000,sid=u:r:system_server:s0) Found mapper/minigbm in device VINTF manifes
+                        then: init: Sending SIGKILL to service 'idmap2d' (pid 1431) process group...
+    5.3 s after    256.87: apexd: destroyCeSnapshotsNotSpecified() received by ApexService user_id : 0 retain_rollback_ids : []
+                        then: type=1400 audit(1797136633.976:236): avc:  denied  { write } for  comm="binder:1299_1" name="logdr" dev="tmpfs
+    5.2 s after    128.17: healthd: battery none chg=
+                        then: servicemanager: Caller(pid=899,uid=1000,sid=u:r:system_server:s0) Found android.hardware.npu.IScheduling/defau
+    4.9 s after    234.03: servicemanager: Caller(pid=1287,uid=1002,sid=u:r:bluetooth:s0) Found android.hardware.bluetooth.audio.IBluetoo
+                        then: servicemanager: Caller(pid=1535,uid=10084,sid=u:r:priv_app:s0:c512,c768) Found android.hardware.graphics.alloc
+    4.7 s after    266.54: type=1320 audit(1797136638.272:239): 
+                        then: type=1400 audit(1797136642.992:240): avc:  denied  { write } for  comm="binder:1825_1" name="logdr" dev="tmpfs
+    4.4 s after    142.74: servicemanager: Caller(pid=899,uid=1000,sid=u:r:system_server:s0) Found android.hardware.wifi.supplicant.ISupp
+                        then: servicemanager: Caller(pid=899,uid=1000,sid=u:r:system_server:s0) Found android.frameworks.location.altitude.I
+    4.3 s after    343.64: type=1320 audit(1797136715.420:271): 
+                        then: type=1400 audit(1797136719.764:272): avc:  denied  { write } for  comm="binder:2547_1" name="logdr" dev="tmpfs
+exit=0

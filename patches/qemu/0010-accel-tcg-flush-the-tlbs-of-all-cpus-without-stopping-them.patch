@@ -1,0 +1,466 @@
+accel/tcg: flush the tlbs of all cpus without stopping them
+
+Project patch for v11.1.0, not from upstream. Needs 0003 and 0009.
+
+A flush for all cpus (tlb_flush_*_all_cpus_synced(): the TLBI ...IS forms of Arm, which
+Linux uses for every change to a mapping) queued work on every other cpu and "safe" work
+on the cpu that asked. Every cpu then left cpu_exec(), took the BQL to reach its work
+queue, and waited in cpu_exec_start() until the asking cpu had run its own flush in an
+exclusive section. That is every cpu stopped once per TLBI, and a sleeping cpu woken for
+it. The cost grows with the number of busy cpus twice over, in the flushes issued and in
+the cpus each one stops: one Android boot issues several hundred thousand such flushes,
+and with eight cpus instead of four the boot took longer and used 50 % more host CPU time,
+94 to 140 s of it system time for the wake-ups (25 s with four cpus).
+
+With multi-threaded TCG, a cpu that asks from a helper without the BQL now does this:
+
+- it flushes its own tlb at once, as the flushes for one cpu do;
+- it queues a request on every other cpu (tlb.c.rq_list, a list under a spin lock) and,
+  if that cpu is running, sets its icount_decr.u16.high so that it leaves its chain of
+  TBs, as a kick does;
+- it waits until every cpu that was running has carried out the request (rq_done has
+  reached the request's number) or has stopped running. While it waits it carries out
+  the requests made of itself, so two cpus can ask at the same time.
+
+A cpu carries out its requests where it executes no TB: in cpu_handle_interrupt() between
+two TBs, in tcg_cpu_exec() after cpu_exec_start() and after cpu_exec_end(), and in
+cpu_exec_step_atomic(). It stays in cpu_exec() and takes only the locks of its tlb. A cpu
+that is not running is neither woken nor waited for: it carries the request out before it
+runs again. The order of the accesses makes that safe: the asking cpu queues the request,
+executes a full barrier and reads cpu->running; the other cpu writes cpu->running,
+executes a full barrier and looks at its requests. Requests for a cpu that stays away are
+replaced by one flush of whole tlbs once there are 64 of them, and nothing more is queued
+while that one covers the tlbs asked for.
+
+If the asking cpu is itself wanted outside cpu_exec() while it waits (exit_request), it
+hands the wait to an exclusive section as before, so that a cpu which waits for it in
+turn, in start_exclusive() or in run_on_cpu(), is not kept waiting.
+
+Everything else (single-threaded TCG, icount, record and replay, a caller that holds the
+BQL or is not the cpu's own thread) takes the old path.
+
+What the guest sees is the same: when the TLBI has been executed, no cpu uses the old
+translation. Measured on reboots of the Android device, alternating on one host state
+(reboot command to sys.boot_completed / to the launcher / host CPU time of the vCPU
+threads): eight cpus 212..223 s / 378..398 s / 776..837 s before and 150..163 s /
+272..277 s / 589..670 s after; four cpus 189..195 s / 362..365 s / 516..539 s before and
+159..169 s / 309..316 s / 452..482 s after.
+
+diff --git a/include/hw/core/cpu.h b/include/hw/core/cpu.h
+--- a/include/hw/core/cpu.h
++++ b/include/hw/core/cpu.h
+@@ -316,6 +316,21 @@
+      */
+     MMUIdxMap dirty;
+     /*
++     * Flushes that other cpus have asked of this one and that it has not
++     * carried out yet (see tlb_flush_all_cpus_direct).  rq_lock protects
++     * the list, its length, rq_all (the tlbs that a request in the list
++     * flushes as a whole) and rq_tail, the number of requests ever queued.
++     * rq_done is how many of them have been carried out, and rq_pending is
++     * set while the list is not empty; both are read without the lock.
++     */
++    QemuSpin rq_lock;
++    QSIMPLEQ_HEAD(, TLBRemoteFlush) rq_list;
++    unsigned rq_len;
++    MMUIdxMap rq_all;
++    uint64_t rq_tail;
++    uint64_t rq_done;
++    bool rq_pending;
++    /*
+      * Statistics.  These are not lock protected, but are read and
+      * written atomically.  This allows the monitor to print a snapshot
+      * of the stats without interfering with the cpu.
+diff --git a/accel/tcg/internal-common.h b/accel/tcg/internal-common.h
+--- a/accel/tcg/internal-common.h
++++ b/accel/tcg/internal-common.h
+@@ -66,6 +66,29 @@
+  */
+ void tlb_destroy(CPUState *cpu);
+ 
++/**
++ * tlb_remote_flush_drain - carry out the flushes other cpus asked for
++ * @cpu: the cpu of the calling thread
++ */
++void tlb_remote_flush_drain(CPUState *cpu);
++
++/**
++ * tlb_remote_flush_poll - carry out the flushes other cpus asked for, if any
++ * @cpu: the cpu of the calling thread
++ *
++ * To be called where the cpu executes no TB: between two TBs, after
++ * cpu->running has been set and after it has been cleared.
++ * Returns true if there were any.
++ */
++static inline bool tlb_remote_flush_poll(CPUState *cpu)
++{
++    if (likely(!qatomic_read(&cpu->neg.tlb.c.rq_pending))) {
++        return false;
++    }
++    tlb_remote_flush_drain(cpu);
++    return true;
++}
++
+ bool tcg_exec_realizefn(CPUState *cpu, Error **errp);
+ void tcg_exec_unrealizefn(CPUState *cpu);
+ 
+diff --git a/accel/tcg/cpu-exec.c b/accel/tcg/cpu-exec.c
+--- a/accel/tcg/cpu-exec.c
++++ b/accel/tcg/cpu-exec.c
+@@ -559,6 +559,9 @@
+         g_assert(cpu == current_cpu);
+         g_assert(!cpu->running);
+         cpu->running = true;
++#ifndef CONFIG_USER_ONLY
++        tlb_remote_flush_poll(cpu);
++#endif
+ 
+         TCGTBCPUState s = cpu->cc->tcg_ops->get_tb_cpu_state(cpu);
+         s.cflags = curr_cflags(cpu);
+@@ -800,6 +803,9 @@
+ #ifdef CONFIG_USER_ONLY
+     assert(!cpu_test_interrupt(cpu, ~0));
+ #else
++    if (unlikely(tlb_remote_flush_poll(cpu))) {
++        *last_tb = NULL;
++    }
+     if (unlikely(cpu_test_interrupt(cpu, ~0))) {
+         bql_lock();
+         if (cpu_test_interrupt(cpu, CPU_INTERRUPT_DEBUG)) {
+diff --git a/accel/tcg/tcg-accel-ops.c b/accel/tcg/tcg-accel-ops.c
+--- a/accel/tcg/tcg-accel-ops.c
++++ b/accel/tcg/tcg-accel-ops.c
+@@ -45,6 +45,7 @@
+ #include "hw/core/cpu.h"
+ 
+ #include "tcg-accel-ops.h"
++#include "internal-common.h"
+ #include "tcg-accel-ops-mttcg.h"
+ #include "tcg-accel-ops-rr.h"
+ #include "tcg-accel-ops-icount.h"
+@@ -80,8 +81,10 @@
+     int ret;
+     assert(tcg_enabled());
+     cpu_exec_start(cpu);
++    tlb_remote_flush_poll(cpu);
+     ret = cpu_exec(cpu);
+     cpu_exec_end(cpu);
++    tlb_remote_flush_poll(cpu);
+ 
+     return ret;
+ }
+diff --git a/accel/tcg/cputlb.c b/accel/tcg/cputlb.c
+--- a/accel/tcg/cputlb.c
++++ b/accel/tcg/cputlb.c
+@@ -19,6 +19,7 @@
+ 
+ #include "qemu/osdep.h"
+ #include "qemu/main-loop.h"
++#include "qemu/processor.h"
+ #include "qemu/target-info.h"
+ #include "accel/tcg/cpu-loop.h"
+ #include "accel/tcg/cpu-ops.h"
+@@ -27,9 +28,12 @@
+ #include "exec/page-protection.h"
+ #include "system/memory.h"
+ #include "system/physmem.h"
++#include "system/tcg.h"
+ #include "accel/tcg/cpu-ldst-common.h"
+ #include "accel/tcg/cpu-mmu-index.h"
+ #include "exec/cputlb.h"
++#include "exec/icount.h"
++#include "exec/replay-core.h"
+ #include "exec/tb-flush.h"
+ #include "system/ramblock.h"
+ #include "exec/mmu-access-type.h"
+@@ -354,12 +358,25 @@
+     cpu->neg.tlb.d[mmu_idx].n_used_entries--;
+ }
+ 
++typedef enum {
++    TLB_RQ_ALL,
++    TLB_RQ_PAGE,
++    TLB_RQ_RANGE,
++} TLBRemoteFlushKind;
++
++static bool tlb_flush_all_cpus_direct(CPUState *src, TLBRemoteFlushKind kind,
++                                      vaddr addr, vaddr len,
++                                      MMUIdxMap idxmap, unsigned bits);
++static void tlb_remote_flush_free(CPUState *cpu);
++
+ void tlb_init(CPUState *cpu)
+ {
+     int64_t now = get_clock_realtime();
+     int i;
+ 
+     qemu_spin_init(&cpu->neg.tlb.c.lock);
++    qemu_spin_init(&cpu->neg.tlb.c.rq_lock);
++    QSIMPLEQ_INIT(&cpu->neg.tlb.c.rq_list);
+ 
+     /* All tlbs are initialized flushed. */
+     cpu->neg.tlb.c.dirty = 0;
+@@ -374,6 +391,8 @@
+     int i;
+ 
+     qemu_spin_destroy(&cpu->neg.tlb.c.lock);
++    tlb_remote_flush_free(cpu);
++    qemu_spin_destroy(&cpu->neg.tlb.c.rq_lock);
+     for (i = 0; i < NB_MMU_MODES; i++) {
+         CPUTLBDesc *desc = &cpu->neg.tlb.d[i];
+         CPUTLBDescFast *fast = cpu_tlb_fast(cpu, i);
+@@ -483,6 +502,10 @@
+ 
+     tlb_debug("mmu_idx: 0x%"PRIx16"\n", idxmap);
+ 
++    if (tlb_flush_all_cpus_direct(src_cpu, TLB_RQ_ALL, 0, 0, idxmap, 0)) {
++        return;
++    }
++
+     flush_all_helper(src_cpu, idxmap, fn, RUN_ON_CPU_HOST_INT(idxmap));
+     async_safe_run_on_cpu(src_cpu, fn, RUN_ON_CPU_HOST_INT(idxmap));
+ }
+@@ -680,6 +703,10 @@
+     /* This should already be page aligned */
+     addr &= TARGET_PAGE_MASK;
+ 
++    if (tlb_flush_all_cpus_direct(src_cpu, TLB_RQ_PAGE, addr, 0, idxmap, 0)) {
++        return;
++    }
++
+     /*
+      * Allocate memory to hold addr+idxmap only when needed.
+      * See tlb_flush_page_by_mmuidx for details.
+@@ -976,6 +1003,221 @@
+     tlb_flush_range_by_mmuidx(cpu, addr, TARGET_PAGE_SIZE, idxmap, bits);
+ }
+ 
++/*
++ * A flush for all cpus, asked for by a cpu that executes a helper without
++ * the BQL, with multi-threaded TCG.
++ *
++ * The cpu that asks flushes its own tlb at once and queues a request on
++ * every other cpu.  A cpu carries out its requests where it executes no TB:
++ * between two TBs, when it starts to run and after it has stopped.  It does
++ * not leave cpu_exec() for them and takes no lock but those of its tlb.  The
++ * asking cpu waits until every cpu that was running has carried out the
++ * request; while it waits it carries out the requests made of itself, so
++ * that two cpus may ask at the same time.  A cpu that was not running is not
++ * waited for and not woken: it carries out the request before it runs.
++ *
++ * The order of the accesses makes this safe.  The asking cpu queues the
++ * request, executes a full barrier and reads cpu->running; the other cpu
++ * writes cpu->running, executes a full barrier (cpu_exec_start(),
++ * cpu_exec_end()) and looks at its requests.  So either the asking cpu sees
++ * the other one running and waits, or the other one sees the request before
++ * it executes a TB.
++ */
++typedef struct TLBRemoteFlush {
++    QSIMPLEQ_ENTRY(TLBRemoteFlush) next;
++    TLBRemoteFlushKind kind;
++    TLBFlushRangeData d;
++} TLBRemoteFlush;
++
++/* Requests kept for a cpu; with more, one flush of whole tlbs replaces them. */
++#define TLB_RQ_MAX 64
++
++static void tlb_remote_flush_one(CPUState *cpu, const TLBRemoteFlush *rq)
++{
++    switch (rq->kind) {
++    case TLB_RQ_ALL:
++        tlb_flush_by_mmuidx_async_work(cpu, RUN_ON_CPU_HOST_INT(rq->d.idxmap));
++        break;
++    case TLB_RQ_PAGE:
++        tlb_flush_page_by_mmuidx_async_0(cpu, rq->d.addr, rq->d.idxmap);
++        break;
++    case TLB_RQ_RANGE:
++        tlb_flush_range_by_mmuidx_async_0(cpu, rq->d);
++        break;
++    }
++}
++
++void tlb_remote_flush_drain(CPUState *cpu)
++{
++    CPUTLBCommon *c = &cpu->neg.tlb.c;
++    QSIMPLEQ_HEAD(, TLBRemoteFlush) list = QSIMPLEQ_HEAD_INITIALIZER(list);
++    TLBRemoteFlush *rq, *next;
++    uint64_t upto;
++
++    qemu_spin_lock(&c->rq_lock);
++    QSIMPLEQ_CONCAT(&list, &c->rq_list);
++    c->rq_len = 0;
++    c->rq_all = 0;
++    upto = c->rq_tail;
++    qatomic_set(&c->rq_pending, false);
++    qemu_spin_unlock(&c->rq_lock);
++
++    QSIMPLEQ_FOREACH_SAFE(rq, &list, next, next) {
++        tlb_remote_flush_one(cpu, rq);
++        g_free(rq);
++    }
++    qatomic_set(&c->rq_done, upto);
++}
++
++static void tlb_remote_flush_free(CPUState *cpu)
++{
++    CPUTLBCommon *c = &cpu->neg.tlb.c;
++    TLBRemoteFlush *rq, *next;
++
++    QSIMPLEQ_FOREACH_SAFE(rq, &c->rq_list, next, next) {
++        g_free(rq);
++    }
++    QSIMPLEQ_INIT(&c->rq_list);
++}
++
++/*
++ * Queue a copy of @tmpl on @dst.  Return the number of requests that @dst
++ * has to have carried out for this one to be done.
++ */
++static uint64_t tlb_remote_flush_queue(CPUState *dst,
++                                       const TLBRemoteFlush *tmpl)
++{
++    CPUTLBCommon *c = &dst->neg.tlb.c;
++    QSIMPLEQ_HEAD(, TLBRemoteFlush) drop = QSIMPLEQ_HEAD_INITIALIZER(drop);
++    TLBRemoteFlush *rq = NULL, *it, *next;
++    uint64_t seq;
++
++    for (;;) {
++        qemu_spin_lock(&c->rq_lock);
++        if ((tmpl->d.idxmap & ~c->rq_all) == 0) {
++            /* A request in the list flushes these tlbs as a whole. */
++            seq = c->rq_tail;
++            qemu_spin_unlock(&c->rq_lock);
++            g_free(rq);
++            return seq;
++        }
++        if (rq) {
++            break;
++        }
++        qemu_spin_unlock(&c->rq_lock);
++        rq = g_memdup2(tmpl, sizeof(*tmpl));
++    }
++
++    if (c->rq_len >= TLB_RQ_MAX) {
++        QSIMPLEQ_FOREACH(it, &c->rq_list, next) {
++            rq->d.idxmap |= it->d.idxmap;
++        }
++        rq->kind = TLB_RQ_ALL;
++        QSIMPLEQ_CONCAT(&drop, &c->rq_list);
++        c->rq_len = 0;
++    }
++    if (rq->kind == TLB_RQ_ALL) {
++        c->rq_all |= rq->d.idxmap;
++    }
++    QSIMPLEQ_INSERT_TAIL(&c->rq_list, rq, next);
++    c->rq_len++;
++    seq = ++c->rq_tail;
++    qatomic_set(&c->rq_pending, true);
++    qemu_spin_unlock(&c->rq_lock);
++
++    QSIMPLEQ_FOREACH_SAFE(it, &drop, next, next) {
++        g_free(it);
++    }
++    return seq;
++}
++
++static void tlb_remote_flush_sync(CPUState *cpu, run_on_cpu_data data)
++{
++}
++
++static bool tlb_flush_all_cpus_direct(CPUState *src, TLBRemoteFlushKind kind,
++                                      vaddr addr, vaddr len,
++                                      MMUIdxMap idxmap, unsigned bits)
++{
++    TLBRemoteFlush own = {
++        .kind = kind,
++        .d = { .addr = addr, .len = len, .idxmap = idxmap, .bits = bits },
++    };
++    struct {
++        CPUState *cpu;
++        uint64_t seq;
++    } *wait;
++    CPUState *dst;
++    unsigned n = 0, i, spins = 0;
++
++    if (!qemu_tcg_mttcg_enabled() || icount_enabled() ||
++        replay_mode != REPLAY_MODE_NONE ||
++        !qemu_cpu_is_self(src) || !src->running || bql_locked()) {
++        return false;
++    }
++
++    tlb_remote_flush_one(src, &own);
++
++    CPU_FOREACH(dst) {
++        n++;
++    }
++    wait = g_newa(typeof(*wait), n);
++    n = 0;
++
++    CPU_FOREACH(dst) {
++        uint64_t seq;
++
++        if (dst == src || !tlb_flush_wanted(dst, idxmap)) {
++            continue;
++        }
++        seq = tlb_remote_flush_queue(dst, &own);
++        smp_mb();
++        if (qatomic_read(&dst->running)) {
++            /* As tcg_kick_vcpu_thread(): leave the chain of TBs. */
++            qatomic_store_release(&dst->neg.icount_decr.u16.high, -1);
++            wait[n].cpu = dst;
++            wait[n].seq = seq;
++            n++;
++        }
++    }
++
++    while (n) {
++        tlb_remote_flush_poll(src);
++        for (i = 0; i < n; ) {
++            CPUState *cpu = wait[i].cpu;
++
++            /*
++             * Done with a cpu that has caught up, and with one that has
++             * stopped: it looks at its requests before it runs again.
++             */
++            if (qatomic_read(&cpu->neg.tlb.c.rq_done) >= wait[i].seq ||
++                !qatomic_read(&cpu->running)) {
++                wait[i] = wait[--n];
++            } else {
++                i++;
++            }
++        }
++        if (!n) {
++            break;
++        }
++        if (qatomic_read(&src->exit_request)) {
++            /*
++             * This cpu is wanted outside cpu_exec(), perhaps by the cpu it
++             * waits for.  Leave the waiting to an exclusive section, which
++             * starts when no other cpu executes.
++             */
++            async_safe_run_on_cpu(src, tlb_remote_flush_sync, RUN_ON_CPU_NULL);
++            break;
++        }
++        if (++spins < 4096) {
++            cpu_relax();
++        } else {
++            g_thread_yield();
++        }
++    }
++    return true;
++}
++
+ void tlb_flush_range_by_mmuidx_all_cpus_synced(CPUState *src_cpu,
+                                                vaddr addr,
+                                                vaddr len,
+@@ -1005,6 +1247,11 @@
+     d.idxmap = idxmap;
+     d.bits = bits;
+ 
++    if (tlb_flush_all_cpus_direct(src_cpu, TLB_RQ_RANGE, d.addr, d.len,
++                                  idxmap, bits)) {
++        return;
++    }
++
+     /* Allocate a separate data block for each destination cpu.  */
+     CPU_FOREACH(dst_cpu) {
+         if (dst_cpu != src_cpu && tlb_flush_wanted(dst_cpu, idxmap)) {

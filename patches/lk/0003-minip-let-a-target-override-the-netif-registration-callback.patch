@@ -1,0 +1,31 @@
+diff --git a/lib/minip/include/lib/minip/netif.h b/lib/minip/include/lib/minip/netif.h
+index 8bdee48..2e13745 100644
+--- a/lib/minip/include/lib/minip/netif.h
++++ b/lib/minip/include/lib/minip/netif.h
+@@ -61,6 +61,11 @@ status_t netif_tx(netif_t *n, pktbuf_t *p);
+ status_t netif_set_ipv4_addr(netif_t *n, ipv4_addr_t addr, uint8_t subnet_width);
+ status_t netif_register(netif_t *n);
+ 
++// Called by netif_register() for each new interface. The default starts dhcp on an
++// interface that has no address yet; it is weak so a platform or target can decide
++// differently (static address, no networking until asked).
++void netif_registration_callback(netif_t *n);
++
+ // construct netmask and broadcast addresses dynamically
+ 
+ static inline ipv4_addr_t netif_get_netmask_ipv4(netif_t *n) {
+diff --git a/lib/minip/netif.cpp b/lib/minip/netif.cpp
+index 6b2cdde..a24ef18 100644
+--- a/lib/minip/netif.cpp
++++ b/lib/minip/netif.cpp
+@@ -73,8 +73,8 @@ netif_t *netif_create(netif_t *n, const char *name) {
+ }
+ 
+ // generic logic to decide what to do when a netif comes up
+-// TODO: make this overridable
+-void netif_registration_callback(netif_t *n) {
++// a platform or target can override this to configure interfaces its own way
++__WEAK void netif_registration_callback(netif_t *n) {
+     // if the interface isn't already configured, kick off a dhcp thread
+     if ((n->flags & NETIF_FLAG_IPV4_CONFIGURED) == 0) {
+         minip_start_dhcp(n);

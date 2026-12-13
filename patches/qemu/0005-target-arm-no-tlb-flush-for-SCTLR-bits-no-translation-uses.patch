@@ -1,0 +1,50 @@
+target/arm: no tlb flush for SCTLR bits that no translation uses
+
+Project patch for v11.1.0, not from upstream.
+
+sctlr_write() flushes every tlb when the value changes, because the write may turn the MMU
+on or off. Linux keeps part of SCTLR_EL1 per task: the enables of the pointer
+authentication keys (EnIA, EnIB, EnDA, EnDB) and the tag check fault mode of EL0 (TCF0),
+and writes the register when it switches between two tasks that differ in them. Android
+processes do differ: 236,000 such writes in one boot of the 4-CPU device, each followed by
+a refill of all tlbs of that CPU, stage 2 and the physical address tlbs of the page table
+walker included.
+
+No translation depends on these five fields: the walker (ptw.c) reads M, EE, WXN, UWXN,
+EPAN and the AArch32-only bits; the key enables are read by the pauth helpers and TCF0 by
+the hflags code and the tag check helpers. A write to an AArch64 SCTLR that changes
+nothing else now skips the flush.
+
+diff --git a/target/arm/helper.c b/target/arm/helper.c
+--- a/target/arm/helper.c
++++ b/target/arm/helper.c
+@@ -3346,6 +3346,7 @@ static void sctlr_write(CPUARMState *env
+                         uint64_t value)
+ {
+     ARMCPU *cpu = env_archcpu(env);
++    uint64_t changed;
+ 
+     if (arm_feature(env, ARM_FEATURE_PMSA) && !cpu->has_mpu) {
+         /* M bit is RAZ/WI for PMSA with no MPU implemented */
+@@ -3379,9 +3380,20 @@ static void sctlr_write(CPUARMState *env
+         return;
+     }
+ 
++    changed = raw_read(env, ri) ^ value;
+     raw_write(env, ri, value);
+ 
+-    /* This may enable/disable the MMU, so do a TLB flush.  */
++    /*
++     * This may enable/disable the MMU, so do a TLB flush.  Not for the
++     * enables of the pointer authentication keys and the tag check fault
++     * mode of EL0 in an AArch64 SCTLR: no translation depends on them,
++     * and Linux changes them when it switches between tasks.
++     */
++    if (arm_el_is_aa64(env, ri->opc1 == 4 ? 2 : ri->opc1 == 6 ? 3 : 1) &&
++        !(changed & ~(SCTLR_EnIA | SCTLR_EnIB | SCTLR_EnDA | SCTLR_EnDB |
++                      SCTLR_TCF0))) {
++        return;
++    }
+     tlb_flush(CPU(cpu));
+ }
+ 

@@ -1,0 +1,51 @@
+/*
+ * msoc: partition manifest of Trusty.
+ * Trusty's trusty/device/arm/generic-arm64/project/hafnium/trusty.dts with the addresses of the
+ * msoc machine: Hafnium at 0x02200000, Trusty at 0x04000000 (128 MiB), secure RAM
+ * 0x02020000..0x0fffffff, DRAM from 0x80000000.
+ */
+/dts-v1/;
+
+/ {
+    compatible = "arm,ffa-manifest-1.0";
+    ffa-version = <0x00010002>; /* 31:16 - Major, 15:0 - Minor */
+    uuid = <0xf025ee40 0x4c30bca2 0x73a14c8c 0xf18a7dc5>,
+           <0x9120b8c5 0xbb48fed4 0x244de7b7 0xbe28bb6e>;
+    id = <1>;
+    auxiliary-id = <0xaf>;
+    description = "Trusty";
+
+    /*
+     * On EL3-SPMC we need to use exactly PLATFORM_CORE_COUNT.
+     * Hafnium does not have that requirement, but we still
+     * try to use the same value as SMP_MAX_CPUS.
+     */
+    execution-ctx-count = <32>;
+    exception-level = <2>; /* S-EL1 */
+    execution-state = <0>; /* AARCH64 */
+    load-address = <0x04000000>;
+    entrypoint-offset = <0x00004000>;
+    xlat-granule = <0>; /* 4KiB */
+
+    messaging-method = <0x00000201>; /* DIRECT_REQ and DIRECT_REQ2 message receive only */
+    /*
+     * Trusty wants the "VM created" and "VM destroyed" framework messages. The normal-world
+     * hypervisor (pKVM) sends the first one for the host before it passes on the host's
+     * first FF-A call, and runs Trusty (FFA_RUN) until Trusty accepts it.
+     */
+    vm-availability-messages = <3>;
+
+    ns-interrupts-action = <1>; /* Managed exit is supported */
+    /*
+     * A secure interrupt for Trusty that arrives while it waits, or is still pending when it
+     * goes back to waiting, is left pending and the SPMC raises the schedule receiver
+     * interrupt: the normal world gives Trusty the CPU (FFA_RUN) and Trusty takes the
+     * interrupt through its exception vector. Trusty's interrupt driver for Hafnium relies
+     * on this; it does not handle FFA_INTERRUPT.
+     */
+    sri-interrupts-policy = <3>;
+    /* Trusty reschedules the current thread on an IRQ but not a FIQ */
+    managed-exit-virq;
+
+    boot-order = <0>;
+};

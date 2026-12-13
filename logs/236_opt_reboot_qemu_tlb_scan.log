@@ -1,0 +1,95 @@
+2026-12-13 11:14:20  adb reboot (console log /var/tmp/cvd/1000/1797125582132657/home/cuttlefish/instances/cvd-1/logs/kernel.log, offset 3313872)
+
+phase                                    host s    step s    guest s
+firmware: first output                     7.75                     
+firmware: iROM -> BL1                      7.76      0.01           
+firmware: EPBL -> EL3_Monitor              7.87      0.11           
+LK starts                                  8.23      0.36           
+LK -> kernel                               9.33      1.11           
+kernel: first line                         9.39      0.06       0.00
+kernel: pKVM initialised                  11.59      2.20       1.78
+kernel: runs /init                        13.58      1.99       3.77
+init: first stage                         13.64      0.06       3.83
+init: second stage                        16.66      3.01       6.85
+init: starts zygote                       43.34     26.68      33.52
+init: starts bootanim                     67.06     23.72      57.25
+init: sys.boot_completed = 1             289.73    222.66     279.91
+adb: launcher in focus                   443.39    153.66           
+
+reboot command -> sys.boot_completed: 289.7 s
+reboot command -> launcher in focus:  443.4 s
+QEMU CPU time at sys.boot_completed: vCPU threads 722.4 s (user 689.7, system 32.7), other threads 21.8 s
+host load average: 16.30 14.52 9.29 before, 1.52 4.75 6.50 after
+
+console silent for 1 s or more after /init started (guest clock):
+   18.0 s after    327.70: init: ... started service 'mediaextractor' has pid 1794
+                        then: init: starting service 'idmap2d'...
+   15.2 s after    162.44: init: ... started service 'mediaextractor' has pid 1260
+                        then: servicemanager: Caller(pid=1293,uid=1068,sid=u:r:secure_element:s0:c44,c260,c512,c768) Found android.hardware.
+   14.2 s after    233.55: servicemanager: Caller(pid=1272,uid=1002,sid=u:r:bluetooth:s0) Found android.hardware.bluetooth.gatt.IBluetoot
+                        then: servicemanager: Caller(pid=1272,uid=1002,sid=u:r:bluetooth:s0) Found android.hardware.bluetooth.audio.IBluetoo
+   14.2 s after    387.53: libprocessgroup: Removed cgroup /sys/fs/cgroup/system/uid_0/pid_484
+                        then: init: Untracked process (pid: 1972 name: (input) ppid: 1 pgrp: 1969 state: Z) exited with status 129
+   13.8 s after    215.88: servicemanager: Caller(pid=1289,uid=1027,sid=u:r:nfc:s0) Found android.system.suspend.ISystemSuspend/default i
+                        then: servicemanager: Caller(pid=1272,uid=1002,sid=u:r:bluetooth:s0) Found android.hardware.bluetooth.IBluetoothHci/
+   13.5 s after    345.86: init: Control message: Processed ctl.start for 'idmap2d' from pid: 895 (system_server)
+                        then: init: Sending SIGKILL to service 'idmap2d' (pid 1863) process group...
+   13.0 s after    401.77: init: Untracked process (pid: 1977 name: (cmd) ppid: 1 pgrp: 1969 state: Z) did not have an associated service
+                        then: rust_binder: Failed to allocate buffer. len:104, is_oneway:true
+   12.3 s after    314.26: servicemanager: Caller(pid=1706,uid=1013,sid=u:r:mediacodeclist_generator:s0) Found android.hardware.media.c2.
+                        then: type=1400 audit(1797128397.316:236): avc:  denied  { write } for  comm="binder:1260_1" name="logdr" dev="tmpfs
+   11.3 s after    376.01: servicemanager: Caller(pid=1532,uid=10084,sid=u:r:priv_app:s0:c512,c768) Found mapper/minigbm in device VINTF 
+                        then: servicemanager: Notifying apexservice they don't (previously: do) have clients when we now have no record of a
+   10.9 s after    193.36: servicemanager: Caller(pid=1190,uid=10089,sid=u:r:platform_app:s0:c512,c768) Found mapper/minigbm in device VI
+                        then: init: Sending SIGKILL to service 'idmap2d' (pid 1402) process group...
+    8.6 s after    359.54: init: Service 'idmap2d' (pid 1863) received SIGKILL
+                        then: servicemanager: Caller(pid=1592,uid=10073,sid=u:r:untrusted_app_30:s0:c73,c256,c512,c768) Found android.hardwa
+    8.5 s after    257.78: servicemanager: Caller(pid=1272,uid=1002,sid=u:r:bluetooth:s0) Found android.hardware.bluetooth.audio.IBluetoo
+                        then: init: Service 'bootanim' (pid 812) exited with status 0 oneshot service took 208.916000 seconds in background
+exit=0
+Accelerator settings:
+one-insn-per-tb: off
+
+Translation buffer state:
+gen code size       671053763/1073577984
+TB count            1131765
+TB avg target size  20 max=1208 bytes
+TB avg host size    346 bytes (expansion ratio: 17.0)
+cross page TB count 0 (0%)
+direct jump count   699621 (61%) (2 jumps=524501 46%)
+TB hash buckets     463664/524288 (88.44% head buckets used)
+TB hash occupancy   49.29% avg chain occ. Histogram: [0,10)%|▄ ▇  █▂▆▁▃|[90,100]%
+TB hash avg chain   1.077 buckets. Histogram: 1|█▁▁|3
+
+Statistics:
+TB flush count      1
+TB invalidate count 29002
+TLB full flushes    0
+TLB partial flushes 324463
+TLB elided flushes  3155242
+msoc fill_lo                  102168532
+msoc fill_hi                  96132616
+msoc jmp_hit_lo               1364553001
+msoc jmp_hit_hi               1361309024
+msoc jmp_miss_lo              173723604
+msoc jmp_miss_hi              260198189
+msoc flush_idx_call           250286
+msoc flush_idx_nothing_dirty  24150
+msoc flush_range_call         6361811
+msoc flush_range_scan         2519193
+msoc flush_page_call          33692
+msoc flush_page_whole_idx     30
+msoc asid_change              1043428
+msoc flush_all_cpus_synced    11779
+msoc asid_change_whole        23
+msoc asid_change_low_half     303981
+msoc idx  0 fills 103987785 whole flushes 95068
+msoc idx  2 fills 434550 whole flushes 5087
+msoc idx  3 fills 72384285 whole flushes 217618
+msoc idx  7 fills 2475 whole flushes 295
+msoc idx  8 fills 60264 whole flushes 4407
+msoc idx 10 fills 633 whole flushes 25
+msoc idx 12 fills 25223 whole flushes 1963
+msoc idx 16 fills 22414 whole flushes 1646
+msoc idx 17 fills 19679586 whole flushes 194222
+

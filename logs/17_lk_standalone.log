@@ -1,0 +1,231 @@
+cntpct_per_ms: 1000000.000000000
+ms_per_cntpct: 0.000000999
+us_per_cntpct: 0.000999999
+Generic timer initialized with freq 1000000000 Hz, irq 27
+FDT: found memory bank range [0x40000000, 0x5fffffff] (length 0x20000000)
+FDT: reserving physical range for FDT: [0x40000000, 0x400fffff]
+FDT: bootargs = "lk.autorun=help;poweroff" (len 25)
+FDT: initialized cmdline from device tree
+PSCI: detected version 1:1
+
+welcome to lk/MP
+
+boot args 0x0 0x0 0x0 0x0
+INIT: cpu 0, calling hook 0xffff000000145990 (version) at level 0x3fff, flags 0x1
+version:
+	arch:     arm64
+	platform: qemu-virt-arm
+	target:   qemu-virt-arm
+	project:  qemu-virt-arm64-test
+	buildid:  PCAD7_LOCAL
+INIT: cpu 0, calling hook 0xffff00000016b630 (vm_preheap) at level 0x3fff, flags 0x1
+initializing heap
+heap init: using dlmalloc
+calling constructors
+INIT: cpu 0, calling hook 0xffff00000016b690 (vm) at level 0x4fff, flags 0x1
+INIT: cpu 0, calling hook 0xffff000000102090 (platform_postvm_init) at level 0x5000, flags 0x1
+FDT: found gic version 2
+FDT: GICv2 distributor base 0x8000000, len 0x10000
+FDT: GICv2 cpu interface base 0x8010000, len 0x10000
+FDT: GICv2m frame[0] base 0x8020000, len 0x1000
+arm_gic_init_map:382: GICD mapped to vaddr 0xffff000780000000
+arm_gic_init_map:394: GICC mapped to vaddr 0xffff000780010000
+GICv2m: frame at 0x8020000, SPIs 80..143
+GIC: version 2
+GICv2: GICD_TYPER 0x8, cpu_count 2, max_int 160
+INIT: cpu 0, calling hook 0xffff000000144640 (uefi_io_stack) at level 0x5000, flags 0x1
+INIT: cpu 0, calling hook 0xffff000000115e70 (arm_generic_timer_init_postvm) at level 0x5001, flags 0x1
+Generic timer register irq 27 on cpu 0
+initializing mp
+initializing threads
+initializing timers
+initializing ports
+creating bootstrap completion thread
+top of bootstrap2()
+INIT: cpu 0, calling hook 0xffff00000011c080 (mutex_threading_ready) at level 0x7000, flags 0x1
+INIT: cpu 0, calling hook 0xffff0000001386b0 (minip) at level 0x7000, flags 0x1
+INIT: cpu 0, calling hook 0xffff00000013a130 (pktbuf) at level 0x7000, flags 0x1
+pktbuf: creating 256 pktbufs of size 1536 (393216 bytes of buffers, 40960 bytes of headers)
+INIT: cpu 0, calling hook 0xffff00000015f720 (virtio) at level 0x7000, flags 0x1
+ARM64: boot EL1
+ARM64: 16 bit asids, one per user aspace
+initializing platform
+FDT: found 1 cpu 
+PCIE: initializing pcie segment 0 with ecam at 0x4010000000 found in FDT
+PCI: pci ecam functions installed for segment 0 bus [0...255]
+PCIE: segment 0 routes MSI through its msi-map to the GIC
+PCIE: segment 0 routes INTx through its interrupt-map (16 entries)
+PCIE: segment 0 msi-map rid 0..0xffff -> phandle 0x8003 device id 0
+PCI dump:
+ root segment 0000 bus [00...ff]
+  bus 0
+   dev 0000:00:00.0 vid:pid 1b36:0008 base:sub:intr 6:0:0 int 0 
+   dev 0000:00:01.0 vid:pid 1af4:1000 base:sub:intr 2:0:0 int 0 msix 
+    BAR 0: addr 0        size 0x20     io 1 64b 0 pref 0
+    BAR 1: addr 0        size 0x1000   io 0 64b 0 pref 0
+    BAR 4: addr 0        size 0x4000   io 0 64b 1 pref 1
+     capability: offset 0x98 id 0x11
+     capability: offset 0x84 id 0x9
+     capability: offset 0x70 id 0x9
+     capability: offset 0x60 id 0x9
+     capability: offset 0x50 id 0x9
+     capability: offset 0x40 id 0x9
+PCI dump post assign:
+ root segment 0000 bus [00...ff]
+  bus 0
+   dev 0000:00:00.0 vid:pid 1b36:0008 base:sub:intr 6:0:0 int 0 
+   dev 0000:00:01.0 vid:pid 1af4:1000 base:sub:intr 2:0:0 int 0 msix 
+    BAR 0: addr 0x1000   size 0x20     io 1 64b 0 pref 0
+    BAR 1: addr 0x10000000 size 0x1000   io 0 64b 0 pref 0
+    BAR 4: addr 0x8000000000     size 0x4000           io 0 64b 1 pref 1
+     capability: offset 0x98 id 0x11
+     capability: offset 0x84 id 0x9
+     capability: offset 0x70 id 0x9
+     capability: offset 0x60 id 0x9
+     capability: offset 0x50 id 0x9
+     capability: offset 0x40 id 0x9
+virtio-pci: looking at device at 0000:00:01.0
+virtio device independent features (0x10130bf8024): INDIRECT_DESC EVENT_IDX VERSION_1 RING_RESET
+virtio-net: modern 1, expecting little-endian config
+virtio-net host features (0x10130bf8024): CTRL_GUEST_OFFLOADS MAC MRG_RXBUF STATUS CTRL_VQ CTRL_RX CTRL_VLAN GUEST_ANNOUNCE CTRL_MAC_ADDR
+virtio-net: guest features 0x10020 MAC STATUS
+DHCP configured
+MINIP: setting configured state
+initializing target
+INIT: cpu 0, calling hook 0xffff000000135850 (gfxconsole) at level 0x9000, flags 0x1
+INIT: cpu 0, calling hook 0xffff000000156f34 (ahci) at level 0x9001, flags 0x1
+INIT: cpu 0, calling hook 0xffff00000015cca0 (e1000) at level 0x9001, flags 0x1
+initializing apps
+INIT: cpu 0, calling hook 0xffff00000011b914 (virtio_rng_seed) at level 0xa001, flags 0x1
+starting app inetsrv
+starting internet servers
+starting app shell
+shell: running autorun script 'help;poweroff'
+command list by block:
+  [aes_bench]
+	aes_bench       : bench AES encryption
+  [app]
+	app             : commands to operate on apps
+	start           : shortcut for app start
+  [arm_gic]
+	gic             : dump GIC interrupts: handlers, state, routing; gic all; gic <intid>
+  [backtrace]
+	bt              : print a backtrace of the current stack
+  [bio]
+	bio             : block io debug commands
+  [cmdline]
+	cmdline         : print the current kernel command line
+	cmdline_has     : check whether a command line variable is present
+	cmdline_value   : print the raw command line value for a variable
+	cmdline_string  : print a command line value as an unescaped string
+	cmdline_bool    : read a command line variable as a bool
+	cmdline_u32     : read a command line variable as a uint32
+	cmdline_u64     : read a command line variable as a uint64
+	cmdline_int     : read a command line variable as an int
+  [console]
+	help            : this list
+	test            : test the command processor
+	history         : command history
+	repeat          : repeats command multiple times
+  [crc]
+	crc16           : crc16
+	crc32           : crc32
+	adler32         : adler32
+	bench_cksum     : benchmark the checksum routines
+  [disktest]
+	disktest        : block device stress test
+  [e1000]
+	e1000           : e1000 diagnostics
+  [fs]
+	fs              : fs debug commands
+  [fs_shell]
+	mount           : mount a file system
+	unmount         : unmount a file system
+	ls              : dir listing
+	cd              : change dir
+	pwd             : print working dir
+	mkdir           : make dir
+	mkfile          : make file
+	rm              : remove file
+	rmdir           : remove directory
+	stat            : stat file
+	cat             : cat file
+	df              : list mounts
+  [gfx]
+	gfx             : gfx commands
+  [heap]
+	heap            : heap debug commands
+  [kernel]
+	threads         : list kernel threads
+	threadstats     : thread level statistics
+	threadload      : toggle thread load display
+  [mem]
+	dw              : display memory in words
+	dh              : display memory in halfwords
+	db              : display memory in bytes
+	mw              : modify word of memory
+	mh              : modify halfword of memory
+	mb              : modify byte of memory
+	fw              : fill range of memory by word
+	fh              : fill range of memory by halfword
+	fb              : fill range of memory by byte
+	mc              : copy a range of memory
+	crash           : intentionally crash
+	panic           : intentionally panic
+	stackstomp      : intentionally overrun the stack
+	spinner         : create a spinning thread
+	mtest           : simple memory test
+	chain           : chain load another binary
+	sleep           : sleep number of seconds
+	sleepm          : sleep number of milliseconds
+	time            : print current time
+	timeh           : print current time hires
+  [minip]
+	arp             : arp commands
+	mi              : minip commands
+	tcp             : tcp commands
+  [mmu_bench]
+	mmu_bench       : time arch_mmu map/query/protect/unmap on a private aspace
+  [page_alloc]
+	page_alloc      : page allocator debug commands
+  [pcitests]
+	pci             : pci toolbox
+  [pktbuf]
+	pktbuf          : pktbuf pool statistics
+  [platform_power]
+	reboot          : soft reset
+	poweroff        : powerdown
+  [pmm]
+	pmm             : physical memory manager
+  [psci]
+	psci_version    : show psci version
+  [spifs]
+	spifs           : commands related to the spifs implementation.
+  [stringtests]
+	string          : string routine benchmarks
+  [symtab]
+	sym             : look up the symbol containing an address
+  [tests]
+	clock_tests     : clock benchmarks
+	bench           : miscellaneous benchmarks
+	fibo            : threaded fibonacci
+	mem_test        : test memory
+  [thread_tests]
+	thread_tests    : scheduler benchmarks
+  [timer_stress]
+	timer_stress    : cross cpu timer stress: timer_stress [seconds per test] [wait|sleep|poison|periodic]
+  [uefi]
+	uefi_load       : load UEFI application and run it
+	uefi_set_var    : set UEFI variable
+	uefi_list_var   : list UEFI variable
+  [unit_tests]
+	ut              : run some or all of the unit tests
+  [v9p_tests]
+	v9p_tests       : test dev/virtio/9p
+  [version]
+	version         : print version
+  [vm]
+	vm              : vm commands
+  [vmm]
+	vmm             : virtual memory manager
+Shutting down, reason 'software reset'

@@ -1,0 +1,23 @@
+/*
+ * msoc test partition: partition manifest (FF-A). The SPMC (Hafnium) reads it from the
+ * partition package to learn how to run the image.
+ */
+/dts-v1/;
+
+/ {
+    compatible = "arm,ffa-manifest-1.0";
+    ffa-version = <0x00010001>;         /* 31:16 major, 15:0 minor */
+    /* b9eedc68-1cd4-4df4-8ba1-7daf7303ef56, each word little endian */
+    uuid = <0x68dceeb9 0xf44dd41c 0xaf7da18b 0x56ef0373>;
+    description = "msoc-test";
+    execution-ctx-count = <1>;          /* one context, not tied to a CPU */
+    exception-level = <2>;              /* S-EL1 */
+    execution-state = <0>;              /* AArch64 */
+    load-address = <0x04000000>;
+    entrypoint-offset = <0x00004000>;   /* the image's place in the package */
+    xlat-granule = <0>;                 /* 4 KiB */
+    messaging-method = <0x1>;           /* receives direct requests */
+    notification-support;               /* may be sent notifications */
+    ns-interrupts-action = <0>;         /* a non-secure interrupt waits until it is done */
+    boot-order = <0>;
+};

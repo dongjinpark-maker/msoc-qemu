@@ -1,0 +1,24 @@
+# original tree, commit "vendor_boot_test: the record line of the stock vbmeta has a new form", device of logs/329: scripts/trusty_hals_test.sh (2026-12-13 23:38:55)
+== what Android runs
+PASS  HAL packages selected: com.android.hardware.gatekeeper.cf_remote com.android.hardware.keymint.rust_cf_remote 
+PASS  vendor.keymint-rust: /odm/bin/hw/android.hardware.security.keymint-service.trusty_tee, hal_keymint_default, pid 511, holds /dev/trusty-ipc-dev0 
+PASS  vendor.gatekeeper_default: /odm/bin/hw/android.hardware.gatekeeper-service.trusty, hal_gatekeeper_default, pid 694, holds /dev/trusty-ipc-dev0 
+PASS  the RPMB port "rpmb0" is /dev/vport14p1
+PASS  storageproxyd: /odm/bin/storageproxyd, tee, pid 671, holds /dev/trusty-ipc-dev0 /dev/vport14p1 
+PASS  no other KeyMint or Gatekeeper HAL process
+PASS  no SELinux denial for the three programs
+== KeyMint
+PASS  generated key: enforced by the secure side (ALGORITHM, KEY_SIZE, ORIGIN, ...)
+PASS  sign and verify with the key
+== Gatekeeper and secure storage
+PASS  PIN set
+PASS  the PIN is accepted
+PASS  a wrong PIN is refused
+PASS  the PIN is accepted after the wrong one
+PASS  the RPMB device on the host was written (8704 bytes)
+PASS  Trusty's file in /data/vendor/ss: 0 -> 28672 bytes
+== used at the same time
+PASS  two key loops and one PIN loop at once: 10/10 each
+PASS  PIN removed
+RESULT PASS
+exit=0

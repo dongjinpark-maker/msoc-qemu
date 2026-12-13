@@ -1,0 +1,169 @@
+cntpct_per_ms: 1000000.000000000
+ms_per_cntpct: 0.000000999
+us_per_cntpct: 0.000999999
+Generic timer initialized with freq 1000000000 Hz, irq 27
+FDT: found memory bank range [0x40000000, 0xbfffffff] (length 0x80000000)
+FDT: reserving physical range for FDT: [0x40000000, 0x400fffff]
+FDT: bootargs = "lk.autorun=bio+list;poweroff" (len 29)
+FDT: initialized cmdline from device tree
+PSCI: detected version 1:1
+
+welcome to lk/MP
+
+boot args 0x0 0x0 0x0 0x0
+INIT: cpu 0, calling hook 0xffff000000145990 (version) at level 0x3fff, flags 0x1
+version:
+	arch:     arm64
+	platform: qemu-virt-arm
+	target:   qemu-virt-arm
+	project:  qemu-virt-arm64-test
+	buildid:  PCAD7_LOCAL
+INIT: cpu 0, calling hook 0xffff00000016b630 (vm_preheap) at level 0x3fff, flags 0x1
+initializing heap
+heap init: using dlmalloc
+calling constructors
+INIT: cpu 0, calling hook 0xffff00000016b690 (vm) at level 0x4fff, flags 0x1
+INIT: cpu 0, calling hook 0xffff000000102090 (platform_postvm_init) at level 0x5000, flags 0x1
+FDT: found gic version 2
+FDT: GICv2 distributor base 0x8000000, len 0x10000
+FDT: GICv2 cpu interface base 0x8010000, len 0x10000
+FDT: GICv2m frame[0] base 0x8020000, len 0x1000
+arm_gic_init_map:382: GICD mapped to vaddr 0xffff000780000000
+arm_gic_init_map:394: GICC mapped to vaddr 0xffff000780010000
+GICv2m: frame at 0x8020000, SPIs 80..143
+GIC: version 2
+GICv2: GICD_TYPER 0x8, cpu_count 2, max_int 160
+INIT: cpu 0, calling hook 0xffff000000144640 (uefi_io_stack) at level 0x5000, flags 0x1
+INIT: cpu 0, calling hook 0xffff000000115e70 (arm_generic_timer_init_postvm) at level 0x5001, flags 0x1
+Generic timer register irq 27 on cpu 0
+initializing mp
+initializing threads
+initializing timers
+initializing ports
+creating bootstrap completion thread
+top of bootstrap2()
+INIT: cpu 0, calling hook 0xffff00000011c080 (mutex_threading_ready) at level 0x7000, flags 0x1
+INIT: cpu 0, calling hook 0xffff0000001386b0 (minip) at level 0x7000, flags 0x1
+INIT: cpu 0, calling hook 0xffff00000013a130 (pktbuf) at level 0x7000, flags 0x1
+pktbuf: creating 256 pktbufs of size 1536 (393216 bytes of buffers, 40960 bytes of headers)
+INIT: cpu 0, calling hook 0xffff00000015f720 (virtio) at level 0x7000, flags 0x1
+ARM64: boot EL1
+ARM64: 16 bit asids, one per user aspace
+initializing platform
+FDT: found 1 cpu 
+PCIE: initializing pcie segment 0 with ecam at 0x4010000000 found in FDT
+PCI: pci ecam functions installed for segment 0 bus [0...255]
+PCIE: segment 0 routes MSI through its msi-map to the GIC
+PCIE: segment 0 routes INTx through its interrupt-map (16 entries)
+PCIE: segment 0 msi-map rid 0..0xffff -> phandle 0x8003 device id 0
+PCI dump:
+ root segment 0000 bus [00...ff]
+  bus 0
+   dev 0000:00:00.0 vid:pid 1b36:0008 base:sub:intr 6:0:0 int 0 
+   dev 0000:00:01.0 vid:pid 1af4:1000 base:sub:intr 2:0:0 int 0 msix 
+    BAR 0: addr 0        size 0x20     io 1 64b 0 pref 0
+    BAR 1: addr 0        size 0x1000   io 0 64b 0 pref 0
+    BAR 4: addr 0        size 0x4000   io 0 64b 1 pref 1
+     capability: offset 0x98 id 0x11
+     capability: offset 0x84 id 0x9
+     capability: offset 0x70 id 0x9
+     capability: offset 0x60 id 0x9
+     capability: offset 0x50 id 0x9
+     capability: offset 0x40 id 0x9
+   dev 0000:00:02.0 vid:pid 1af4:1042 base:sub:intr 1:0:0 int 0 msix 
+    BAR 1: addr 0        size 0x1000   io 0 64b 0 pref 0
+    BAR 4: addr 0        size 0x4000   io 0 64b 1 pref 1
+     capability: offset 0x98 id 0x11
+     capability: offset 0x84 id 0x9
+     capability: offset 0x70 id 0x9
+     capability: offset 0x60 id 0x9
+     capability: offset 0x50 id 0x9
+     capability: offset 0x40 id 0x9
+   dev 0000:00:03.0 vid:pid 1af4:1042 base:sub:intr 1:0:0 int 0 msix 
+    BAR 1: addr 0        size 0x1000   io 0 64b 0 pref 0
+    BAR 4: addr 0        size 0x4000   io 0 64b 1 pref 1
+     capability: offset 0x98 id 0x11
+     capability: offset 0x84 id 0x9
+     capability: offset 0x70 id 0x9
+     capability: offset 0x60 id 0x9
+     capability: offset 0x50 id 0x9
+     capability: offset 0x40 id 0x9
+PCI dump post assign:
+ root segment 0000 bus [00...ff]
+  bus 0
+   dev 0000:00:00.0 vid:pid 1b36:0008 base:sub:intr 6:0:0 int 0 
+   dev 0000:00:01.0 vid:pid 1af4:1000 base:sub:intr 2:0:0 int 0 msix 
+    BAR 0: addr 0x1000   size 0x20     io 1 64b 0 pref 0
+    BAR 1: addr 0x10000000 size 0x1000   io 0 64b 0 pref 0
+    BAR 4: addr 0x8000000000     size 0x4000           io 0 64b 1 pref 1
+     capability: offset 0x98 id 0x11
+     capability: offset 0x84 id 0x9
+     capability: offset 0x70 id 0x9
+     capability: offset 0x60 id 0x9
+     capability: offset 0x50 id 0x9
+     capability: offset 0x40 id 0x9
+   dev 0000:00:02.0 vid:pid 1af4:1042 base:sub:intr 1:0:0 int 0 msix 
+    BAR 1: addr 0x10001000 size 0x1000   io 0 64b 0 pref 0
+    BAR 4: addr 0x8000004000     size 0x4000           io 0 64b 1 pref 1
+     capability: offset 0x98 id 0x11
+     capability: offset 0x84 id 0x9
+     capability: offset 0x70 id 0x9
+     capability: offset 0x60 id 0x9
+     capability: offset 0x50 id 0x9
+     capability: offset 0x40 id 0x9
+   dev 0000:00:03.0 vid:pid 1af4:1042 base:sub:intr 1:0:0 int 0 msix 
+    BAR 1: addr 0x10002000 size 0x1000   io 0 64b 0 pref 0
+    BAR 4: addr 0x8000008000     size 0x4000           io 0 64b 1 pref 1
+     capability: offset 0x98 id 0x11
+     capability: offset 0x84 id 0x9
+     capability: offset 0x70 id 0x9
+     capability: offset 0x60 id 0x9
+     capability: offset 0x50 id 0x9
+     capability: offset 0x40 id 0x9
+virtio-pci: looking at device at 0000:00:01.0
+virtio device independent features (0x10130bf8024): INDIRECT_DESC EVENT_IDX VERSION_1 RING_RESET
+virtio-net: modern 1, expecting little-endian config
+virtio-net host features (0x10130bf8024): CTRL_GUEST_OFFLOADS MAC MRG_RXBUF STATUS CTRL_VQ CTRL_RX CTRL_VLAN GUEST_ANNOUNCE CTRL_MAC_ADDR
+virtio-net: guest features 0x10020 MAC STATUS
+DHCP configured
+MINIP: setting configured state
+virtio-pci: looking at device at 0000:00:02.0
+virtio device independent features (0x10130006e54): INDIRECT_DESC EVENT_IDX VERSION_1 RING_RESET
+virtio-block: modern config 1, expecting little-endian config
+virtio-block found device of size 17536974848
+virtio-block host features (0x30006e54): SEG_MAX GEOMETRY BLK_SIZE FLUSH TOPOLOGY CONFIG_WCE DISCARD WRITE_ZEROES
+virtio-block guest features (0xe50): GEOMETRY BLK_SIZE FLUSH TOPOLOGY CONFIG_WCE
+	writeback mode: enabled
+	size_max 0 seg_max 254
+	geometry: cyl 16383 head 16 sector 63
+	block_size: 512
+	topology: block exp 0 alignment_offset 0 min_io_size 0 opt_io_size 0
+	discard: max sectors 4194303 max sequence 1 alignment 1
+	write zeroes: max sectors 4194303 max sequence 1 may unmap 1
+virtio-pci: looking at device at 0000:00:03.0
+virtio device independent features (0x10130006e54): INDIRECT_DESC EVENT_IDX VERSION_1 RING_RESET
+virtio-block: modern config 1, expecting little-endian config
+virtio-block found device of size 1310720
+virtio-block host features (0x30006e54): SEG_MAX GEOMETRY BLK_SIZE FLUSH TOPOLOGY CONFIG_WCE DISCARD WRITE_ZEROES
+virtio-block guest features (0xe50): GEOMETRY BLK_SIZE FLUSH TOPOLOGY CONFIG_WCE
+	writeback mode: enabled
+	size_max 0 seg_max 254
+	geometry: cyl 2 head 16 sector 63
+	block_size: 512
+	topology: block exp 0 alignment_offset 0 min_io_size 0 opt_io_size 0
+	discard: max sectors 4194303 max sequence 1 alignment 1
+	write zeroes: max sectors 4194303 max sequence 1 may unmap 1
+initializing target
+INIT: cpu 0, calling hook 0xffff000000135850 (gfxconsole) at level 0x9000, flags 0x1
+INIT: cpu 0, calling hook 0xffff000000156f34 (ahci) at level 0x9001, flags 0x1
+INIT: cpu 0, calling hook 0xffff00000015cca0 (e1000) at level 0x9001, flags 0x1
+initializing apps
+INIT: cpu 0, calling hook 0xffff00000011b914 (virtio_rng_seed) at level 0xa001, flags 0x1
+starting app inetsrv
+starting internet servers
+starting app shell
+shell: running autorun script 'bio list;poweroff'
+block devices:
+	virtio0, size 17536974848, bsize 512, ref 1 (no erase geometry)
+	virtio1, size 1310720, bsize 512, ref 1 (no erase geometry)
+Shutting down, reason 'software reset'

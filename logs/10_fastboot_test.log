@@ -1,0 +1,17 @@
+13:16:52 adb reboot fastboot
+13:17:15 is-userspace: yes (after 20s)
+version: 0.4
+product: vsoc_arm64_only
+current-slot: a
+slot-count: 2
+unlocked: yes
+super-partition-name: super
+13:17:15 fastboot reboot bootloader
+Rebooting into bootloader                          OKAY [  0.002s]
+Finished. Total time: 0.002s
+13:17:23 is-userspace: no (after 8s)
+version-bootloader: U-Boot 2025.01-g9d63f7b17f69-ab16106771
+13:17:23 fastboot reboot
+Rebooting                                          OKAY [  0.000s]
+Finished. Total time: 0.000s
+13:19:39 adb boot_completed=1 after 136s

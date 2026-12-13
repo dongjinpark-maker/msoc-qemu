@@ -1,0 +1,74 @@
+# 2026-12-12  EPBL takes BL2's SMC: QEMU execution trace of the BL1 and EPBL blocks
+#
+# Firmware: build/msoc (the device firmware, built 23:17). Standalone run without disks, 20 s:
+# build/qemu/qemu-system-aarch64 -machine msoc,gic-version=3 -cpu max,sme=off -m 4096 -smp 4 -accel tcg -nodefaults
+#   -display none -net none -serial file:serial.txt -monitor none -bios build/msoc/rom.bin
+#   -drive if=pflash,unit=1,format=raw,readonly=on,file=build/msoc/boot0.img
+#   -d exec,in_asm -dfilter 0x02023000+0x2000 -D exec.log -no-reboot
+# -dfilter limits the log to code in 0x02023000..0x02024fff, the two blocks' load addresses.
+
+## symbols of epbl.elf (aarch64-linux-gnu-nm -n, build/tfa/msoc-gicv3-hafnium-ecdsa-p384-trusty/msoc/release)
+0000000002024000 T epbl_vectors
+0000000002024800 T _start
+0000000002024828 t smc_from_bl2
+0000000002024880 t unexpected
+0000000002024888 t stay
+000000000202488c t puts
+00000000020248b0 t bl2_entry
+00000000020248b8 t msg_bl2
+00000000020248d5 t msg_monitor
+00000000020248fa t msg_unexpected
+0000000002034920 T __bss_end__
+0000000002034920 T __bss_start
+0000000002034920 T __bss_start__
+0000000002034920 T __end__
+0000000002034920 T _bss_end__
+0000000002034920 T _edata
+0000000002034920 T _end
+
+## BL1 as built (objdump -d of fwbl1.elf)
+0000000002023000 <_start>:
+ 2023000:	58000050 	ldr	x16, 2023008 <next>
+ 2023004:	d61f0200 	br	x16
+0000000002023008 <next>:
+ 2023008:	02024800 	.word	0x02024800
+ 202300c:	00000000 	.word	0x00000000
+
+## translated blocks of the two address ranges, in the order of their first execution
+## (QEMU chains translated blocks, so the log does not give execution counts)
+0x02023000  BL1 _start
+0x02024800  EPBL _start+0x0
+0x02024808  EPBL _start+0x8
+0x0202480c  EPBL _start+0xc
+0x0202488c  EPBL puts+0x0
+0x02024898  EPBL puts+0xc
+0x0202489c  EPBL puts+0x10
+0x020248a0  EPBL puts+0x14
+0x020248a4  EPBL puts+0x18
+0x02024890  EPBL puts+0x4
+0x020248a8  EPBL puts+0x1c
+0x02024814  EPBL _start+0x14
+0x0202481c  EPBL _start+0x1c
+0x02024824  EPBL _start+0x24
+0x02024400  EPBL epbl_vectors+0x400
+0x02024828  EPBL smc_from_bl2+0x0
+0x02024838  EPBL smc_from_bl2+0x10
+0x02024840  EPBL smc_from_bl2+0x18
+0x02024848  EPBL smc_from_bl2+0x20
+0x0202485c  EPBL smc_from_bl2+0x34
+0x02024860  EPBL smc_from_bl2+0x38
+0x02024864  EPBL smc_from_bl2+0x3c
+0x0202486c  EPBL smc_from_bl2+0x44
+
+## console of the same run (stage lines)
+NOTICE:  iROM: Booting BL1
+NOTICE:  EPBL: Booting BL2
+NOTICE:  BL2: v2.14.0(release):sandbox/v2.14-dirty
+NOTICE:  EPBL: Booting EL3_Monitor
+NOTICE:  EL3_Monitor: v2.14.0(release):sandbox/v2.14-dirty
+welcome to lk
+
+# Reading: 0x02023000 is BL1. 0x02024800 is EPBL's entry (_start): it sets VBAR_EL3, prints and leaves
+# with ERET for BL2. 0x02024400 is the vector for a synchronous exception from a lower EL (AArch64): it is
+# first executed after everything _start does, and continues in smc_from_bl2, which prints and leaves with
+# ERET for the EL3 monitor. No other vector of the table appears in the log.

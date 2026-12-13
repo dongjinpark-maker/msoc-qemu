@@ -1,0 +1,53 @@
+waited 30 s for a quiet host
+2026-12-13 16:09:57  adb reboot (console log /var/tmp/cvd/1000/1797144766114261/home/cuttlefish/instances/cvd-1/logs/kernel.log, offset 1482375)
+
+phase                                    host s    step s    guest s
+firmware: first output                     9.63                     
+firmware: iROM -> BL1                      9.64      0.01           
+firmware: EPBL -> EL3_Monitor              9.76      0.12           
+LK starts                                 10.03      0.27           
+LK -> kernel                              11.18      1.15           
+kernel: first line                        11.23      0.05       0.00
+kernel: pKVM initialised                  13.14      1.91       1.52
+kernel: runs /init                        14.95      1.80       3.33
+init: first stage                         15.03      0.08       3.41
+init: second stage                        18.09      3.06       6.47
+init: starts zygote                       46.47     28.38      34.85
+init: starts bootanim                     66.43     19.96      54.81
+init: sys.boot_completed = 1             188.62    122.19     177.00
+adb: launcher in focus                   361.72    173.10           
+
+reboot command -> sys.boot_completed: 188.6 s
+reboot command -> launcher in focus:  361.7 s
+QEMU CPU time at sys.boot_completed: vCPU threads 515.5 s (user 489.8, system 25.7), other threads 22.1 s
+host load average: 3.67 4.00 3.69 before, 2.82 3.03 3.32 after
+host speed check (a fixed single-thread loop): 0.209 s before, 0.215 s after
+host power: AC1/online 1, BAT1/status Charging, BAT1/capacity 79
+other work on the host until sys.boot_completed: 0.3 CPUs on average, 0.7 in the busiest 10 s
+
+console silent for 1 s or more after /init started (guest clock):
+   12.5 s after    127.77: libbinder.AidlLazyServiceRegistrar: Shutdown prevented by forcePersist override flag.
+                        then: servicemanager: Caller(pid=1293,uid=1068,sid=u:r:secure_element:s0:c44,c260,c512,c768) Found android.hardware.
+    8.4 s after    204.98: type=1320 audit(1797146014.052:239): 
+                        then: type=1400 audit(1797146022.464:240): avc:  denied  { write } for  comm="binder:1868_1" name="logdr" dev="tmpfs
+    7.7 s after    156.28: init: Service 'idmap2d' (pid 1401) received SIGKILL
+                        then: servicemanager: Caller(pid=1260,uid=1002,sid=u:r:bluetooth:s0) Found android.hardware.bluetooth.IBluetoothHci/
+    6.3 s after    241.23: init: Untracked process (pid: 2225 name: (binder:428_2) ppid: 1 pgrp: 428 state: Z) did not have an associated
+                        then: servicemanager: Caller(pid=1181,uid=10089,sid=u:r:platform_app:s0:c512,c768) Found android.hardware.media.c2.I
+    5.2 s after    145.39: init: Control message: Processed ctl.start for 'idmap2d' from pid: 896 (system_server)
+                        then: servicemanager: Caller(pid=896,uid=1000,sid=u:r:system_server:s0) Found android.hardware.graphics.allocator.IA
+    5.1 s after    322.85: type=1320 audit(1797146131.936:283): 
+                        then: type=1400 audit(1797146137.072:284): avc:  denied  { write } for  comm="binder:2674_1" name="logdr" dev="tmpfs
+    5.1 s after    222.04: libbinder.BpBinder: onLastStrongRef automatically unlinking death recipients for binder (0xb4000075fc228170) w
+                        then: servicemanager: Caller(pid=896,uid=1000,sid=u:r:system_server:s0) Found android.hardware.media.c2.IComponentSt
+    4.6 s after    200.31: init: ... started service 'mediaextractor' has pid 1868
+                        then: type=1400 audit(1797146014.052:239): avc:  denied  { read } for  comm="binder:1868_1" name="u:object_r:misctrl
+    4.5 s after     96.56: healthd: battery none chg=
+                        then: servicemanager: Caller(pid=896,uid=1000,sid=u:r:system_server:s0) Found android.hardware.npu.IScheduling/defau
+    4.4 s after    288.01: type=1320 audit(1797146097.100:263): 
+                        then: type=1400 audit(1797146101.552:264): avc:  denied  { write } for  comm="binder:2622_1" name="logdr" dev="tmpfs
+    4.2 s after    165.03: servicemanager: Caller(pid=1260,uid=1002,sid=u:r:bluetooth:s0) Found android.hardware.bluetooth.gatt.IBluetoot
+                        then: servicemanager: Caller(pid=1260,uid=1002,sid=u:r:bluetooth:s0) Found android.hardware.bluetooth.audio.IBluetoo
+    4.1 s after    332.41: type=1320 audit(1797146141.516:287): 
+                        then: type=1400 audit(1797146145.628:288): avc:  denied  { write } for  comm="binder:2713_1" name="logdr" dev="tmpfs
+exit=0 (QEMU_SMP='4', guest nproc: 4)

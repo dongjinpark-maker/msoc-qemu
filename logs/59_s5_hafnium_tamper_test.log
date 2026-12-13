@@ -1,0 +1,98 @@
+PASS  unchanged image boots
+        NOTICE:  SB: bl2: signature OK (key 0/0, rollback count 0)
+        NOTICE:  BL1: Booting BL2
+        NOTICE:  SB: el3_mon: signature OK (key 0/0, rollback count 0)
+        NOTICE:  SB: spmc: signature OK (key 0/0, rollback count 0)
+        NOTICE:  SB: tos_fw_config: signature OK (key 0/0, rollback count 0)
+        NOTICE:  SB: tb_fw_config: signature OK (key 0/0, rollback count 0)
+        NOTICE:  SB: tzsw: signature OK (key 0/0, rollback count 0)
+        NOTICE:  SB: bootloader: signature OK (key 0/0, rollback count 0)
+        NOTICE:  BL1: Booting BL31
+        welcome to lk
+PASS  bl2: image byte changed
+        ERROR:   avb: avb_rsa.c:661: ERROR: Hash check failed.
+        ERROR:   SB: bl2: signature verification failed
+        ERROR:   Failure in post image load handling of BL2 (-80)
+PASS  bootloader: image byte changed
+        NOTICE:  SB: bl2: signature OK (key 0/0, rollback count 0)
+        NOTICE:  BL1: Booting BL2
+        NOTICE:  SB: el3_mon: signature OK (key 0/0, rollback count 0)
+        NOTICE:  SB: spmc: signature OK (key 0/0, rollback count 0)
+        NOTICE:  SB: tos_fw_config: signature OK (key 0/0, rollback count 0)
+        NOTICE:  SB: tb_fw_config: signature OK (key 0/0, rollback count 0)
+        NOTICE:  SB: tzsw: signature OK (key 0/0, rollback count 0)
+        ERROR:   avb: avb_rsa.c:661: ERROR: Hash check failed.
+        ERROR:   SB: bootloader: signature verification failed
+        ERROR:   BL2: Failure in post image load handling (-80)
+PASS  el3_mon: image byte changed
+        NOTICE:  SB: bl2: signature OK (key 0/0, rollback count 0)
+        NOTICE:  BL1: Booting BL2
+        ERROR:   avb: avb_rsa.c:661: ERROR: Hash check failed.
+        ERROR:   SB: el3_mon: signature verification failed
+        ERROR:   BL2: Failure in post image load handling (-80)
+PASS  spmc: image byte changed
+        NOTICE:  SB: bl2: signature OK (key 0/0, rollback count 0)
+        NOTICE:  BL1: Booting BL2
+        NOTICE:  SB: el3_mon: signature OK (key 0/0, rollback count 0)
+        ERROR:   avb: avb_rsa.c:661: ERROR: Hash check failed.
+        ERROR:   SB: spmc: signature verification failed
+        ERROR:   BL2: Failure in post image load handling (-80)
+PASS  tos_fw_config: image byte changed
+        NOTICE:  SB: bl2: signature OK (key 0/0, rollback count 0)
+        NOTICE:  BL1: Booting BL2
+        NOTICE:  SB: el3_mon: signature OK (key 0/0, rollback count 0)
+        NOTICE:  SB: spmc: signature OK (key 0/0, rollback count 0)
+        ERROR:   avb: avb_rsa.c:661: ERROR: Hash check failed.
+        ERROR:   SB: tos_fw_config: signature verification failed
+        ERROR:   BL2: Failure in post image load handling (-80)
+PASS  tb_fw_config: image byte changed
+        NOTICE:  SB: bl2: signature OK (key 0/0, rollback count 0)
+        NOTICE:  BL1: Booting BL2
+        NOTICE:  SB: el3_mon: signature OK (key 0/0, rollback count 0)
+        NOTICE:  SB: spmc: signature OK (key 0/0, rollback count 0)
+        NOTICE:  SB: tos_fw_config: signature OK (key 0/0, rollback count 0)
+        ERROR:   avb: avb_rsa.c:661: ERROR: Hash check failed.
+        ERROR:   SB: tb_fw_config: signature verification failed
+        ERROR:   BL2: Failure in post image load handling (-80)
+PASS  tzsw: image byte changed
+        NOTICE:  SB: bl2: signature OK (key 0/0, rollback count 0)
+        NOTICE:  BL1: Booting BL2
+        NOTICE:  SB: el3_mon: signature OK (key 0/0, rollback count 0)
+        NOTICE:  SB: spmc: signature OK (key 0/0, rollback count 0)
+        NOTICE:  SB: tos_fw_config: signature OK (key 0/0, rollback count 0)
+        NOTICE:  SB: tb_fw_config: signature OK (key 0/0, rollback count 0)
+        ERROR:   avb: avb_rsa.c:661: ERROR: Hash check failed.
+        ERROR:   SB: tzsw: signature verification failed
+        ERROR:   BL2: Failure in post image load handling (-80)
+PASS  bootloader: rollback count changed
+        NOTICE:  SB: bl2: signature OK (key 0/0, rollback count 0)
+        NOTICE:  BL1: Booting BL2
+        NOTICE:  SB: el3_mon: signature OK (key 0/0, rollback count 0)
+        NOTICE:  SB: spmc: signature OK (key 0/0, rollback count 0)
+        NOTICE:  SB: tos_fw_config: signature OK (key 0/0, rollback count 0)
+        NOTICE:  SB: tb_fw_config: signature OK (key 0/0, rollback count 0)
+        NOTICE:  SB: tzsw: signature OK (key 0/0, rollback count 0)
+        ERROR:   avb: avb_rsa.c:661: ERROR: Hash check failed.
+        ERROR:   SB: bootloader: signature verification failed
+        ERROR:   BL2: Failure in post image load handling (-80)
+PASS  el3_mon: signature byte changed
+        NOTICE:  SB: bl2: signature OK (key 0/0, rollback count 0)
+        NOTICE:  BL1: Booting BL2
+        ERROR:   avb: avb_rsa.c:655: ERROR: Padding check failed.
+        ERROR:   SB: el3_mon: signature verification failed
+        ERROR:   BL2: Failure in post image load handling (-80)
+PASS  bootloader: signed with another key
+        NOTICE:  SB: bl2: signature OK (key 0/0, rollback count 0)
+        NOTICE:  BL1: Booting BL2
+        NOTICE:  SB: el3_mon: signature OK (key 0/0, rollback count 0)
+        NOTICE:  SB: spmc: signature OK (key 0/0, rollback count 0)
+        NOTICE:  SB: tos_fw_config: signature OK (key 0/0, rollback count 0)
+        NOTICE:  SB: tb_fw_config: signature OK (key 0/0, rollback count 0)
+        NOTICE:  SB: tzsw: signature OK (key 0/0, rollback count 0)
+        ERROR:   avb: avb_rsa.c:655: ERROR: Padding check failed.
+        ERROR:   SB: bootloader: signature verification failed
+        ERROR:   BL2: Failure in post image load handling (-80)
+PASS  bl2: rollback count below the ROM's minimum
+        ERROR:   SB: bl2: rollback count 0 is below the minimum 1
+        ERROR:   Failure in post image load handling of BL2 (-80)
+RESULT PASS

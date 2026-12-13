@@ -1,0 +1,24 @@
+fill_lo                    195378614
+fill_hi                    224697092
+jmp_hit_lo                 2450683334
+jmp_hit_hi                 1519684589
+jmp_miss_lo                283356072
+jmp_miss_hi                464395726
+flush_idx_call             1409240
+flush_idx_nothing_dirty    24405
+flush_range_call           13153140
+flush_range_whole_idx      9940534
+flush_page_call            33912
+flush_page_whole_idx       47
+asid_change                1106082
+flush_all_cpus_synced      10259
+fill_by_idx                0
+flush_idx_cleaned          2306870
+idx  0: fills 209849299 flushes 405680
+idx  1: fills 27898267 flushes 0
+idx  2: fills 533674 flushes 6330
+idx  3: fills 181688795 flushes 1373854
+idx  7: fills 4617 flushes 304
+idx  8: fills 69493 flushes 5655
+idx 10: fills 633 flushes 25
+idx 12: fills 30928 flushes 2798

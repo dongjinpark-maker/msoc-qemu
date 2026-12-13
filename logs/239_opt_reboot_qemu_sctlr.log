@@ -1,0 +1,113 @@
+2026-12-13 11:49:16  adb reboot (console log /var/tmp/cvd/1000/1797125582132657/home/cuttlefish/instances/cvd-1/logs/kernel.log, offset 5596987)
+
+phase                                    host s    step s    guest s
+firmware: first output                     7.47                     
+firmware: iROM -> BL1                      7.48      0.01           
+firmware: EPBL -> EL3_Monitor              7.59      0.10           
+LK starts                                  7.94      0.35           
+LK -> kernel                               8.98      1.04           
+kernel: first line                         9.04      0.06       0.00
+kernel: pKVM initialised                  11.21      2.17       1.75
+kernel: runs /init                        13.01      1.81       3.55
+init: first stage                         13.08      0.06       3.61
+init: second stage                        15.88      2.80       6.41
+init: starts zygote                       40.19     24.32      30.73
+init: starts bootanim                     58.27     18.08      48.82
+init: sys.boot_completed = 1             163.74    105.46     154.28
+adb: launcher in focus                   383.91    220.17           
+
+reboot command -> sys.boot_completed: 163.7 s
+reboot command -> launcher in focus:  383.9 s
+QEMU CPU time at sys.boot_completed: vCPU threads 450.7 s (user 425.4, system 25.3), other threads 15.2 s
+host load average: 5.68 6.17 7.96 before, 11.36 7.32 7.54 after
+
+console silent for 1 s or more after /init started (guest clock):
+   11.3 s after    217.28: servicemanager: Caller(pid=621,uid=1000,sid=u:r:hal_sensors_default:s0) Found android.system.suspend.ISystemSu
+                        then: init: Untracked process (pid: 2189 name: (cmd) ppid: 1 pgrp: 2185 state: Z) received SIGHUP
+    7.8 s after    179.60: init: ... started service 'mediaextractor' has pid 1842
+                        then: servicemanager: Caller(pid=1316,uid=1000,sid=u:r:system_app:s0) Found android.hardware.dumpstate.IDumpstateDev
+    7.5 s after    228.58: init: Untracked process (pid: 2187 name: (input) ppid: 1 pgrp: 2185 state: Z) did not have an associated servi
+                        then: type=1400 audit(1797130402.044:252): avc:  denied  { write } for  comm="binder:2202_1" name="logdr" dev="tmpfs
+    7.1 s after    303.01: type=1320 audit(1797130468.864:271): 
+                        then: type=1400 audit(1797130476.024:272): avc:  denied  { write } for  comm="binder:2547_1" name="logdr" dev="tmpfs
+    7.0 s after    188.18: libbinder.BpBinder: onLastStrongRef automatically unlinking death recipients for binder (0xb400007a88409f50) w
+                        then: servicemanager: Caller(pid=894,uid=1000,sid=u:r:system_server:s0) Found android.hardware.media.c2.IComponentSt
+    6.2 s after    296.74: init: Untracked process (pid: 2546 name: (cmd) ppid: 1 pgrp: 2537 state: Z) did not have an associated service
+                        then: type=1400 audit(1797130468.864:271): avc:  denied  { read } for  comm="binder:2547_1" name="u:object_r:misctrl
+    6.1 s after    276.49: type=1320 audit(1797130442.304:263): 
+                        then: type=1400 audit(1797130448.548:264): avc:  denied  { write } for  comm="binder:2528_1" name="logdr" dev="tmpfs
+    6.1 s after    351.15: type=1320 audit(1797130517.040:287): 
+                        then: type=1400 audit(1797130523.160:288): avc:  denied  { write } for  comm="binder:2615_1" name="logdr" dev="tmpfs
+    6.1 s after    256.84: init: ... started service 'mediaextractor' has pid 2526
+                        then: type=1400 audit(1797130428.840:259): avc:  denied  { read } for  comm="binder:2526_1" name="u:object_r:misctrl
+    5.8 s after    361.91: type=1320 audit(1797130527.796:291): 
+                        then: type=1400 audit(1797130533.652:292): avc:  denied  { write } for  comm="binder:2640_1" name="logdr" dev="tmpfs
+    5.6 s after    262.94: type=1320 audit(1797130428.840:259): 
+                        then: rust_binder: Failed to allocate buffer. len:104, is_oneway:true
+    5.2 s after    341.35: type=1320 audit(1797130507.264:283): 
+                        then: type=1400 audit(1797130512.496:284): avc:  denied  { write } for  comm="binder:2605_1" name="logdr" dev="tmpfs
+exit=0
+Accelerator settings:
+one-insn-per-tb: off
+
+Translation buffer state:
+gen code size       717506787/1073577984
+TB count            1208287
+TB avg target size  20 max=1208 bytes
+TB avg host size    347 bytes (expansion ratio: 17.0)
+cross page TB count 0 (0%)
+direct jump count   750372 (62%) (2 jumps=560020 46%)
+TB hash buckets     471996/524288 (90.03% head buckets used)
+TB hash occupancy   51.73% avg chain occ. Histogram: [0,10)%|▃ ▇  █▂▆▁▄|[90,100]%
+TB hash avg chain   1.095 buckets. Histogram: 1|█▁▁|3
+
+Statistics:
+TB flush count      1
+TB invalidate count 28777
+TLB full flushes    0
+TLB partial flushes 35287
+TLB elided flushes  302703
+msoc fill_lo                  131111539
+msoc fill_hi                  59071529
+msoc jmp_hit_lo               2283003203
+msoc jmp_hit_hi               1429187859
+msoc jmp_miss_lo              260739476
+msoc jmp_miss_hi              276046158
+msoc flush_idx_call           48283
+msoc flush_idx_nothing_dirty  22797
+msoc flush_range_call         11355299
+msoc flush_range_few_bits     0
+msoc flush_page_call          33692
+msoc flush_page_whole_idx     42
+msoc asid_change              1105876
+msoc flush_all_cpus_synced    9722
+msoc asid_change_whole        26
+msoc asid_change_low_half     342359
+msoc range: nothing there         9752588
+msoc range: all, whole flush      341961
+msoc range: entries tested        1250034
+msoc range: tlb big, whole flush  6571
+msoc tlbi vmalle1is           8063
+msoc tlbi aside1is            1631
+msoc tlbi vmalle1             35
+msoc tlbi aside1              0
+msoc tlbi alle1is/vmalls12e1is 10
+msoc tlbi alle1/vmalls12e1    4
+msoc vmid change              382
+msoc security state change    580
+msoc sctlr: keys/tcf0, no flush 236172
+msoc sctlr: other, flush      1033
+msoc tcr_el1/el2 write        1168
+msoc hcr: mmu bits changed    3770
+msoc idx  0 fills 133721315 whole flushes 6832
+msoc idx  2 fills 241629 whole flushes 2131
+msoc idx  3 fills 25686638 whole flushes 19525
+msoc idx  7 fills 15818 whole flushes 315
+msoc idx  8 fills 47025 whole flushes 4418
+msoc idx 10 fills 633 whole flushes 25
+msoc idx 12 fills 25737 whole flushes 2041
+msoc idx 16 fills 22562 whole flushes 1649
+msoc idx 17 fills 30378433 whole flushes 340
+msoc idx 18 fills 33210 whole flushes 5891
+msoc idx 19 fills 10068 whole flushes 463
+

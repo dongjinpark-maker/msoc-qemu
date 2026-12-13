@@ -1,0 +1,82 @@
+diff --git a/hw/arm/meson.build b/hw/arm/meson.build
+index 4233a80..049bf10 100644
+--- a/hw/arm/meson.build
++++ b/hw/arm/meson.build
+@@ -1,5 +1,5 @@
+ arm_common_ss = ss.source_set()
+-arm_common_ss.add(when: 'CONFIG_ARM_VIRT', if_true: files('virt.c'))
++arm_common_ss.add(when: 'CONFIG_ARM_VIRT', if_true: files('virt.c', 'msoc.c'))
+ arm_common_ss.add(when: 'CONFIG_ACPI', if_true: files('virt-acpi-build.c'))
+ arm_common_ss.add(when: 'CONFIG_DIGIC', if_true: files('digic_boards.c'))
+ arm_common_ss.add(when: 'CONFIG_EMCRAFT_SF2', if_true: files('msf2-som.c'))
+diff --git a/hw/arm/virt.c b/hw/arm/virt.c
+index 219597c..5d253f5 100644
+--- a/hw/arm/virt.c
++++ b/hw/arm/virt.c
+@@ -2532,10 +2532,14 @@ static void virt_set_memmap(VirtMachineState *vms, int pa_bits)
+     hwaddr base, device_memory_base, device_memory_size, memtop;
+     int i;
+ 
++    const MemMapEntry *base_map = vms->base_memmap ? vms->base_memmap : base_memmap;
++
+     vms->memmap = extended_memmap;
+ 
+-    for (i = 0; i < ARRAY_SIZE(base_memmap); i++) {
+-        vms->memmap[i] = base_memmap[i];
++    /* a derived machine provides all VIRT_LOWMEMMAP_LAST entries */
++    for (i = 0; i < (vms->base_memmap ? VIRT_LOWMEMMAP_LAST : ARRAY_SIZE(base_memmap));
++         i++) {
++        vms->memmap[i] = base_map[i];
+     }
+ 
+     if (ms->ram_slots > ACPI_MAX_RAM_SLOTS) {
+@@ -3824,14 +3828,14 @@ static void virt_machine_device_pre_plug_cb(HotplugHandler *hotplug_dev,
+             return;
+         case VIRT_MSI_CTRL_ITS:
+             /* GITS_TRANSLATER page */
+-            db_start = base_memmap[VIRT_GIC_ITS].base + 0x10000;
+-            db_end = base_memmap[VIRT_GIC_ITS].base +
+-                     base_memmap[VIRT_GIC_ITS].size - 1;
++            db_start = vms->memmap[VIRT_GIC_ITS].base + 0x10000;
++            db_end = vms->memmap[VIRT_GIC_ITS].base +
++                     vms->memmap[VIRT_GIC_ITS].size - 1;
+             break;
+         case VIRT_MSI_CTRL_GICV2M:
+             /* MSI_SETSPI_NS page */
+-            db_start = base_memmap[VIRT_GIC_V2M].base;
+-            db_end = db_start + base_memmap[VIRT_GIC_V2M].size - 1;
++            db_start = vms->memmap[VIRT_GIC_V2M].base;
++            db_end = db_start + vms->memmap[VIRT_GIC_V2M].size - 1;
+             break;
+         case VIRT_MSI_CTRL_AUTO:
+         case VIRT_MSI_LEGACY_OPT_ITS_OFF:
+@@ -3886,10 +3890,10 @@ static void virt_machine_device_pre_plug_cb(HotplugHandler *hotplug_dev,
+ 
+             if (vms->msi_controller == VIRT_MSI_CTRL_ITS) {
+                 /* GITS_TRANSLATER page + offset */
+-                db_start = base_memmap[VIRT_GIC_ITS].base + 0x10000 + 0x40;
++                db_start = vms->memmap[VIRT_GIC_ITS].base + 0x10000 + 0x40;
+             } else if (vms->msi_controller == VIRT_MSI_CTRL_GICV2M) {
+                 /* MSI_SETSPI_NS page + offset */
+-                db_start = base_memmap[VIRT_GIC_V2M].base + 0x40;
++                db_start = vms->memmap[VIRT_GIC_V2M].base + 0x40;
+             }
+             object_property_set_uint(OBJECT(dev), "msi-gpa", db_start,
+                                      &error_abort);
+diff --git a/include/hw/arm/virt.h b/include/hw/arm/virt.h
+index 22e66d1..1c2fed2 100644
+--- a/include/hw/arm/virt.h
++++ b/include/hw/arm/virt.h
+@@ -161,6 +161,12 @@ struct VirtMachineClass {
+ 
+ struct VirtMachineState {
+     MachineState parent;
++    /*
++     * Low memory map of a machine derived from virt: VIRT_LOWMEMMAP_LAST entries,
++     * indexed like the default one. Set before the virt init runs; NULL selects the
++     * default virt map.
++     */
++    const MemMapEntry *base_memmap;
+     Notifier machine_done;
+     DeviceState *platform_bus_dev;
+     FWCfgState *fw_cfg;

@@ -1,0 +1,53 @@
+# 2026-12-12  BL1 and EPBL (tfa/plat/msoc/stage_stub.S) are executed: QEMU execution trace
+#
+# Firmware: build/msoc (the device firmware, built 22:24). Standalone run without disks, 20 s:
+# build/qemu/qemu-system-aarch64 -machine msoc,gic-version=3 -cpu max,sme=off -m 4096 -smp 4 -accel tcg -nodefaults
+#   -display none -net none -serial file:serial.txt -monitor none -bios build/msoc/rom.bin
+#   -drive if=pflash,unit=1,format=raw,readonly=on,file=build/msoc/boot0.img
+#   -d exec,in_asm -dfilter 0x02023000+0x2000 -D exec.log -no-reboot
+# -dfilter limits the log to code in 0x02023000..0x02024fff, the two blocks' load addresses.
+
+## the two blocks as built (objdump -d of fwbl1.elf and epbl.elf)
+0000000002023000 <_start>:
+ 2023000:	58000050 	ldr	x16, 2023008 <next>
+ 2023004:	d61f0200 	br	x16
+
+0000000002023008 <next>:
+ 2023008:	02024000 	.word	0x02024000
+ 202300c:	00000000 	.word	0x00000000
+0000000002024000 <_start>:
+ 2024000:	58000050 	ldr	x16, 2024008 <next>
+ 2024004:	d61f0200 	br	x16
+
+0000000002024008 <next>:
+ 2024008:	020cb000 	.word	0x020cb000
+ 202400c:	00000000 	.word	0x00000000
+
+## bl2_entrypoint of the BL2 in the same build
+00000000020cb000 T bl2_entrypoint
+
+## exec.log without the "Linking TBs" lines: translated blocks and their executions
+----------------
+IN: 
+0x02023000:  
+OBJD-T: 5000005800021fd6
+
+Trace 0: 0x7f75240b93c0 [680000004004/0000000002023000/00000521/ff028000] 
+----------------
+IN: 
+0x02024000:  
+OBJD-T: 5000005800021fd6
+
+Trace 0: 0x7f75240b9540 [680000004404/0000000002024000/00000521/ff028000] 
+Trace lines in the whole log: 2
+
+## console of the same run, up to BL2's first lines
+NOTICE:  Booting Trusted Firmware
+NOTICE:  iROM: v2.14.0(release):sandbox/v2.14-dirty
+NOTICE:  iROM: Built : 22:24:17, Dec 12 2026
+NOTICE:  SB: fwbl1: signature OK (ECDSA P-384, key 0/0, rollback count 0)
+NOTICE:  SB: epbl: signature OK (ECDSA P-384, key 0/0, rollback count 0)
+NOTICE:  SB: bl2: signature OK (ECDSA P-384, key 0/0, rollback count 0)
+NOTICE:  iROM: Booting BL1
+NOTICE:  BL2: v2.14.0(release):sandbox/v2.14-dirty
+NOTICE:  BL2: Built : 22:24:18, Dec 12 2026

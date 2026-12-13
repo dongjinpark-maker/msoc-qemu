@@ -1,0 +1,21 @@
+/*
+ * msoc: list of secure partitions for BL2 (TB_FW_CONFIG), with the test partition.
+ * Same as trusty/project/msoc-hafnium/tb_fw_config.dts except for the partition.
+ */
+/dts-v1/;
+
+/ {
+    tb_fw-config {
+        compatible = "arm,tb_fw";
+        /* Disable authentication for development */
+        disable_auth = <0x0>;
+    };
+    secure-partitions {
+        compatible = "arm,sp";
+        msoc-test {
+            uuid = "b9eedc68-1cd4-4df4-8ba1-7daf7303ef56";
+            load-address = <0x04000000>;
+            owner = "Plat";
+        };
+    };
+};

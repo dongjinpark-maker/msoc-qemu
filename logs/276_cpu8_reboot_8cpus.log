@@ -1,0 +1,53 @@
+waited 30 s for a quiet host
+2026-12-13 16:02:45  adb reboot (console log /var/tmp/cvd/1000/1797144766114261/home/cuttlefish/instances/cvd-1/logs/kernel.log, offset 709243)
+
+phase                                    host s    step s    guest s
+firmware: first output                    10.25                     
+firmware: iROM -> BL1                     10.26      0.01           
+firmware: EPBL -> EL3_Monitor             10.38      0.12           
+LK starts                                 10.68      0.30           
+LK -> kernel                              11.85      1.17           
+kernel: first line                        11.91      0.06       0.00
+kernel: pKVM initialised                  14.48      2.57       2.16
+kernel: runs /init                        16.51      2.03       4.18
+init: first stage                         16.59      0.08       4.27
+init: second stage                        19.69      3.11       7.37
+init: starts zygote                       51.81     32.11      39.48
+init: starts bootanim                     82.92     31.11      70.60
+init: sys.boot_completed = 1             223.07    140.15     210.75
+adb: launcher in focus                   398.41    175.34           
+
+reboot command -> sys.boot_completed: 223.1 s
+reboot command -> launcher in focus:  398.4 s
+QEMU CPU time at sys.boot_completed: vCPU threads 837.4 s (user 743.8, system 93.6), other threads 35.7 s
+host load average: 4.98 4.35 3.61 before, 3.67 4.00 3.69 after
+host speed check (a fixed single-thread loop): 0.219 s before, 0.221 s after
+host power: AC1/online 1, BAT1/status Charging, BAT1/capacity 79
+other work on the host until sys.boot_completed: 0.4 CPUs on average, 0.6 in the busiest 10 s
+
+console silent for 1 s or more after /init started (guest clock):
+   15.0 s after    269.26: init: Untracked process (pid: 2107 name: (input) ppid: 1 pgrp: 2104 state: Z) did not have an associated servi
+                        then: type=1400 audit(1797145662.656:248): avc:  denied  { write } for  comm="binder:2268_1" name="logdr" dev="tmpfs
+    7.3 s after    236.26: type=1320 audit(1797145614.584:239): 
+                        then: servicemanager: Caller(pid=973,uid=1000,sid=u:r:system_server:s0) Found android.hardware.media.c2.IComponentSt
+    7.3 s after    291.54: init: Untracked process (pid: 2385 name: (cmd) ppid: 1 pgrp: 2378 state: Z) did not have an associated service
+                        then: type=1400 audit(1797145677.240:252): avc:  denied  { write } for  comm="binder:2536_1" name="logdr" dev="tmpfs
+    6.6 s after    222.32: servicemanager: Caller(pid=1823,uid=1013,sid=u:r:mediacodeclist_generator:s0) Found android.hardware.media.c2.
+                        then: type=1400 audit(1797145607.328:236): avc:  denied  { write } for  comm="binder:1521_1" name="logdr" dev="tmpfs
+    6.2 s after    303.50: type=1320 audit(1797145681.884:255): 
+                        then: rust_binder: Failed to allocate buffer. len:104, is_oneway:true
+    5.9 s after    369.09: type=1320 audit(1797145747.412:279): 
+                        then: type=1400 audit(1797145753.348:280): avc:  denied  { write } for  comm="binder:2736_1" name="logdr" dev="tmpfs
+    5.7 s after    164.79: libbinder.AidlLazyServiceRegistrar: Shutdown prevented by forcePersist override flag.
+                        then: servicemanager: Caller(pid=1380,uid=1068,sid=u:r:secure_element:s0:c44,c260,c512,c768) Found android.hardware.
+    5.6 s after    230.56: init: ... started service 'mediaextractor' has pid 1949
+                        then: type=1400 audit(1797145614.584:239): avc:  denied  { read } for  comm="binder:1949_1" name="u:object_r:misctrl
+    5.6 s after    202.85: servicemanager: Caller(pid=1353,uid=1002,sid=u:r:bluetooth:s0) Found android.hardware.bluetooth.audio.IBluetoo
+                        then: servicemanager: Caller(pid=1636,uid=10084,sid=u:r:priv_app:s0:c512,c768) Found android.hardware.graphics.alloc
+    5.5 s after    126.77: healthd: battery none chg=
+                        then: servicemanager: Caller(pid=973,uid=1000,sid=u:r:system_server:s0) Found android.hardware.npu.IScheduling/defau
+    5.1 s after    336.99: init: Untracked process (pid: 2651 name: (input) ppid: 1 pgrp: 2649 state: Z) did not have an associated servi
+                        then: type=1400 audit(1797145720.500:268): avc:  denied  { write } for  comm="binder:2659_1" name="logdr" dev="tmpfs
+    5.0 s after    184.13: servicemanager: Caller(pid=1370,uid=1027,sid=u:r:nfc:s0) Found android.system.suspend.ISystemSuspend/default i
+                        then: init: Sending SIGKILL to service 'idmap2d' (pid 1495) process group...
+exit=0 (QEMU_SMP='', guest nproc: 8)

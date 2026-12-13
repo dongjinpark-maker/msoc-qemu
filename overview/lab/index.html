@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>msoc · SoC 실습 — 주소 하나가 하드웨어에 닿기까지</title>
+<link rel="stylesheet" href="../style.css">
+<style>
+.wrap{max-width:1220px}
+header a{font-weight:650}
+.brand{color:var(--lime)}
+main{padding-top:44px}
+h1{font-size:clamp(32px,3.6vw,54px)}
+.intro{max-width:790px}
+p{color:#bcc3cf;line-height:1.75}
+strong{color:white}
+.lab{display:grid;grid-template-columns:minmax(235px,26%) 1fr;margin:31px 0 40px;border:1px solid #333c48;border-radius:18px;overflow:hidden;background:#10141a}
+#menu{padding:14px;background:#0c0f14;border-right:1px solid var(--line)}
+#menu button{justify-content:space-between;padding:13px 14px;width:100%;font-weight:650;color:#d9dee7;text-align:left;border-radius:8px}
+#menu button:hover{background:#ffffff0b}
+#menu small{font:12px monospace;color:var(--muted)}
+#menu [aria-pressed=true]{background:#b1f95c18;color:var(--lime);box-shadow:inset 3px 0 var(--lime)}
+#menu [aria-pressed=true] small{color:inherit}
+#panel{min-width:0;padding:28px 32px}
+#panel h2{margin:6px 0 12px;line-height:1.4}
+#panel p{font-size:15.5px}
+#flow{display:flex;align-items:center;gap:8px;margin:20px 0}
+.node{flex:1;min-width:0;font-size:15px;font-weight:650;line-height:1.35;text-align:center;border:1px solid #435269;border-radius:9px;padding:16px 5px;background:#19202b}
+.node small{font:12px/1.5 monospace;display:block;margin-top:6px;color:#b2c5dc}
+.node:last-child{color:var(--lime);border-color:#62893a;background:#142316}
+.wire{flex:0 1 42px;background:#475b6f;height:2px;position:relative}
+.wire:before{content:"";position:absolute;background:var(--lime);width:7px;height:7px;border-radius:100%;top:-2.5px;animation:pass 1.5s infinite both;box-shadow:0 0 12px 1px #b1f95c}
+.wire:nth-child(4):before{animation-delay:.65s}
+@keyframes pass{0%{left:0;opacity:0}12%,40%{opacity:1}55%,100%{left:95%;opacity:0}}
+@media(prefers-reduced-motion:reduce){.wire:before{animation:none}}
+#panel h3{font-size:16px;color:#a6d7fd;margin:14px 0 4px}
+#panel a,.section a{color:var(--lime);font-size:14px;text-decoration:underline;text-underline-offset:4px}
+#panel a{display:inline-block;margin:18px 16px 0 0}
+.section h2{font-size:clamp(22px,3vw,32px);margin-bottom:12px}
+.switches{display:flex;flex-wrap:wrap;gap:10px;margin:24px 0 18px}
+.switches button{border:1px solid #3f4856;border-radius:9px;font-size:15px;font-weight:600;padding:8px 16px}
+.switches [aria-pressed=true]{background:var(--lime);color:#12170a}
+.readout{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:10px 0 18px}
+.readout div{padding:20px;background:#121820;border:1px solid #293240;border-radius:10px}
+.readout b{color:var(--lime);display:block;font:600 clamp(18px,2vw,27px) monospace;margin-top:8px}
+.section p{max-width:860px}
+.section p+p{margin-top:13px}
+pre{border:1px solid #2a3540;color:#cbe3f9}
+fieldset{margin:12px 0;padding:18px;border:1px solid #354551;border-radius:10px;display:flex;flex-wrap:wrap;gap:15px}
+label{cursor:pointer}
+input{accent-color:var(--lime)}
+output{color:var(--lime);font-weight:650}
+@media(max-width:850px){
+ .lab{grid-template-columns:1fr}#menu{display:grid;grid-template-columns:1fr 1fr;border:0;gap:4px}
+ #menu button{font-size:14px;padding:9px;flex-wrap:wrap}
+ #panel{padding:19px}.readout{grid-template-columns:1fr}.readout div{display:flex;align-items:center;justify-content:space-between;padding:12px}.readout b{margin:0}
+ .wire{flex-basis:16px}.node,.node small{font-size:12px}
+}
+@media(max-width:580px){
+ main{padding-top:24px}#flow{flex-direction:column;gap:4px}.node{width:100%;padding:10px}.node small{display:inline;margin-left:12px}.wire{width:2px;height:12px}.wire:before{animation:none}
+ .switches button{font-size:13px;padding:7px 11px}#menu small{width:100%}#menu button{gap:3px}
+}
+</style>
+</head>
+<body>
+<header><div class="wrap bar"><a class="brand" href="../index.html">msoc <span>SoC 실습</span></a><a href="../index.html">← 부팅 시퀀스</a></div></header>
+<main class="wrap">
+<div class="kicker">01 / ADDRESS DECODE</div>
+<h1>CPU가 이 주소에 접근하면?</h1>
+<p class="intro">주소를 골라 명령이 어디에 도착하는지 확인하세요. 아래 값은 2026년 12월 12일에 로컬 QEMU에서 얻은 기록입니다. 움직이는 점은 주소가 해석되는 순서를 보여줍니다. 버스의 클록 주기를 나타내지 않습니다.</p>
+<div class="lab">
+<div id="menu" role="group" aria-label="물리 주소 선택"></div>
+<article id="panel" aria-live="polite"></article>
+</div>
+<section class="section" id="reset-lab">
+<div class="kicker">02 / RESET DOMAINS</div>
+<h2>리셋 뒤에도 어떤 값이 남을까?</h2>
+<p>테스트 ROM이 PMU의 INFORM0과 DRAM 한 곳에 같은 값을 쓴 뒤 <code>0x11863A00</code>의 bit 1을 설정했습니다. 실행 조건을 바꿔 관찰값을 비교하세요.</p>
+<div class="switches" id="resetModes">
+<button>리셋 요청 전</button><button>같은 프로세스에서 리셋</button><button>새 프로세스로 시작</button>
+</div>
+<div class="readout" aria-live="polite"></div>
+<p id="explain"></p>
+<p><a href="../../tfa/plat/msoc/msoc_pm.c">TF-A의 PSCI reset</a>　<a href="../../scripts/qemu_reset_watch.py">Cuttlefish의 재시작 처리</a>　<a href="observed.txt">테스트 ROM 관찰값</a></p>
+</section>
+<section class="section">
+<div class="kicker">03 / RTL → FIRMWARE</div>
+<h2>UART에 썼는데 출력이 없다면</h2>
+<p>아래는 신호를 거꾸로 추적하는 연습을 위한 <strong>가상의 RTL 조건식</strong>입니다. 목표 칩의 실제 회로는 제공되지 않았습니다. 버스가 쓰기를 수락했다고 가정합니다. FIFO에 데이터가 들어갈 조건과 핀에서 신호가 보일 조건을 따로 바꿔 보세요.</p>
+<pre>assign fifo_push = wr_data_reg &amp;&amp; reset_n &amp;&amp; uart_en &amp;&amp; !fifo_full;
+assign tx_to_pad = tx_active &amp;&amp; pinmux_uart;</pre>
+<fieldset id="gates"><legend>wr_data_reg = 1 · 동작 클록 정상</legend>
+<label><input type="checkbox" checked> reset_n</label><label><input type="checkbox"> uart_en</label>
+<label><input type="checkbox"> fifo_full</label><label><input type="checkbox" checked> tx_active</label>
+<label><input type="checkbox"> pinmux_uart</label>
+</fieldset>
+<output id="conditions" aria-live="polite"></output>
+<p id="hint"></p>
+<p>두 식은 같은 순간의 조합 논리입니다. 지금 전송 중인 바이트는 이전에 FIFO에 들어간 것일 수 있습니다. 실제 RTL에서는 FIFO pop, 송신 상태 머신, 분주기와 패드 설정도 따로 추적합니다.</p>
+<details><summary>RTL에서 초기화 순서와 시험 조건을 뽑는 방법</summary>
+<div class="prose">
+<p><strong>① 출력에서 출발합니다.</strong> 첫 UART 문자가 목표라면 TX pad부터 pinmux, shifter, FIFO, 레지스터 write enable, 주소 디코더 순서로 생산자를 찾습니다. 각 블록의 전원·클록·리셋 입력까지 올라갑니다.</p>
+<p><strong>② 하드웨어 조건을 SW 단계로 옮깁니다.</strong> 각 비트의 reset 값, 접근 폭, 쓰기 조건, 읽기 부작용, 완료 신호와 실패 경로를 기록합니다. 완료 비트가 다른 클록 도메인에서 오면 동기화와 응답 지연도 확인합니다.</p>
+<p><strong>③ 성공과 실패를 쌍으로 시험합니다.</strong> UART를 켠 뒤 문자를 쓰는 경우와 켜기 전에 쓰는 경우를 비교합니다. 파형에 실제로 나타난 주소·데이터·응답·상태 전이를 QEMU 추적과 대조합니다. 스펙에 근거가 없는 지연은 실험 변수로 표시합니다.</p>
+<p><strong>④ 같은 펌웨어를 비교합니다.</strong> CPU 기능, 리셋 벡터, ROM 배치와 보드 설정이 맞으면 같은 바이너리를 실행합니다. 다르면 플랫폼 초기화 부분을 분리합니다. 외부 발진기, PHY 보정, 보드 배선은 해당 IP 자료와 보드 정보로 확인합니다.</p>
+</div></details>
+</section>
+<section class="section">
+<div class="kicker">04 / EVIDENCE</div>
+<h2>무엇을 실제로 실행했나</h2>
+<p><strong>프로젝트 펌웨어 · 4 vCPU</strong> — QEMU 11.1.0, TCG, max,sme=off, GICv3, 4 GiB 구성입니다. 정지 상태의 메모리 맵을 확인한 뒤 별도 실행에서 TF-A, Hafnium, Trusty와 LK까지 추적했습니다. Android 디스크 없이 실행해 LK 셸로 들어갔습니다. 디스크가 없으면 fastboot는 DHCP 응답을 10초 기다린 뒤 네트워크 없음(-13)으로 끝나고 셸은 계속 동작합니다. 12월 12일 오전의 기록에서는 이 시점에 thread_lock 단언 실패로 멈췄습니다. 원인은 LK 단일 CPU 빌드의 arm64 <code>arch_spin_trylock()</code>이 lock 값을 쓰지 않는 것이었고 <code>patches/lk/0008</code>로 고쳤습니다. console의 단계 이름은 Exynos 표기입니다. iROM은 TF-A BL1, EL3_Monitor는 TF-A BL31입니다. <a href="firmware.txt">펌웨어 실행 기록</a></p>
+<p><strong>테스트 ROM · 1 vCPU</strong> — iROM 대신 작은 AArch64 프로그램을 로드해 MMU 설정 전의 동작을 비교했습니다. 아래 명령은 저장소 루트에서 실행하며 기존 QEMU 빌드와 펌웨어, AArch64 GNU binutils가 필요합니다. Cuttlefish 기기에는 접근하지 않습니다.</p>
+<pre>python3 overview/lab/probe.py</pre>
+<p><a href="probe.S">테스트 ROM 소스</a>　<a href="probe.py">실행 스크립트</a>　<a href="observed.txt">메모리 맵과 관찰값</a>　<a href="../../machine/hw/arm/msoc.c">머신 정의</a></p>
+<p>미구현 주소의 쓰기는 이 QEMU 모델만을 대상으로 합니다. 실제 칩에서는 주소의 용도와 쓰기 부작용을 RTL과 사양에서 먼저 확인하세요.</p>
+</section>
+<footer>msoc / SoC 실습<a href="../index.html">부팅 시퀀스로 돌아가기 ↑</a></footer>
+</main>
+<script src="lab.js"></script>
+</body>
+</html>

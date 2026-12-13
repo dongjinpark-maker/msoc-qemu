@@ -1,0 +1,79 @@
+target/arm: set the event register on a failed store-exclusive
+
+Backport of QEMU commit 5a050f59c1b9e4f97253d5028a72aa3d45ba5e8a ("target/arm: set the
+event register on a failed store-exclusive", 2026-12-01, in v11.2.0-rc) to v11.1.0.
+The diff is the upstream one, unchanged.
+
+Since v11.1.0 a WFE on an A-profile CPU really sleeps when the Event Register is clear and
+the CPU is not inside an exclusive region (target/arm/tcg/op_helper.c, HELPER(wfe)). A
+store-exclusive ends the exclusive region whether it succeeds or not. Spin locks that go
+back to WFE after a failed store-exclusive, such as arch_spin_lock of LK (Trusty):
+
+      sevl
+  1:  wfe
+      ldaxr   x2, [x0]
+      cbnz    x2, 1b
+      stxr    w2, x1, [x0]
+      cbnz    w2, 1b
+
+then sleep in that WFE. On hardware the store of the other CPU that made the STXR fail
+cleared this CPU's global monitor, which sets the Event Register, and the WFE completes.
+In QEMU the CPU slept until an interrupt, an SEV or the timer event stream woke it.
+
+Seen on msoc with Trusty as a Hafnium partition and the Linux Trusty driver loaded: two
+Trusty CPUs lost the race for thread_lock while handling the managed exit interrupt.
+Hafnium keeps non-secure interrupts masked (ICC_PMR_EL1 = 0x80) from the managed exit
+until the partition gives up the CPU, Trusty does not use the event stream, and its
+unlock is a plain store. The two CPUs never woke up, the lock was free, and Linux
+reported a hard lockup (logs/138, logs/140).
+
+diff --git a/target/arm/tcg/translate-a64.c b/target/arm/tcg/translate-a64.c
+index 1780490..23340aa 100644
+--- a/target/arm/tcg/translate-a64.c
++++ b/target/arm/tcg/translate-a64.c
+@@ -3517,10 +3517,19 @@ static void gen_store_exclusive(DisasContext *s, int rd, int rt, int rt2,
+         tcg_gen_setcond_i64(TCG_COND_NE, tmp, tmp, cpu_exclusive_val);
+     }
+     tcg_gen_mov_i64(cpu_reg(s, rd), tmp);
+-    tcg_gen_br(done_label);
++    tcg_gen_brcondi_i64(TCG_COND_EQ, tmp, 0, done_label);
+ 
+     gen_set_label(fail_label);
+     tcg_gen_movi_i64(cpu_reg(s, rd), 1);
++    /*
++     * A failing store-exclusive means the global monitor for this CPU
++     * was cleared, which is a transition that sets the event register.
++     * Architecturally the transition and the wakeup event should have
++     * happened when the store by the other CPU occurred; because we
++     * don't model the local or global monitors we do it here, which is
++     * late but good enough for the usual "lock loop with a WFE" idiom.
++     */
++    gen_event_reg();
+     gen_set_label(done_label);
+     tcg_gen_movi_i64(cpu_exclusive_addr, -1);
+ }
+diff --git a/target/arm/tcg/translate.c b/target/arm/tcg/translate.c
+index 055f3c5..56503a1 100644
+--- a/target/arm/tcg/translate.c
++++ b/target/arm/tcg/translate.c
+@@ -2118,10 +2118,19 @@ static void gen_store_exclusive(DisasContext *s, int rd, int rt, int rt2,
+         tcg_gen_setcond_i32(TCG_COND_NE, t0, t0, t2);
+     }
+     tcg_gen_mov_i32(cpu_R[rd], t0);
+-    tcg_gen_br(done_label);
++    tcg_gen_brcondi_i32(TCG_COND_EQ, t0, 0, done_label);
+ 
+     gen_set_label(fail_label);
+     tcg_gen_movi_i32(cpu_R[rd], 1);
++    /*
++     * A failing store-exclusive means the global monitor for this CPU
++     * was cleared, which is a transition that sets the event register.
++     * Architecturally the transition and the wakeup event should have
++     * happened when the store by the other CPU occurred; because we
++     * don't model the local or global monitors we do it here, which is
++     * late but good enough for the usual "lock loop with a WFE" idiom.
++     */
++    gen_event_reg();
+     gen_set_label(done_label);
+     tcg_gen_movi_i64(cpu_exclusive_addr, -1);
+ }

@@ -1,0 +1,61 @@
+# HISTORY.md — 합치기 전의 변경 이력
+
+2026-12-13에 git history를 commit 하나로 합쳤다(`plan.md` 4절 "저장소 정리"). 이 파일은 그 전 commit 38개(2026-12-10 21:34 ~ 12-13 22:10, tag 25개)가 무엇을 바꿨는지를 단계별로 줄여 적은 것이다. 단계마다의 결과와 알아 둘 것은 `plan.md` 4절, 구조는 `architecture.md`에 있다. 괄호 안은 그때의 tag 이름이다. tag는 지금 저장소에 없고, `plan.md`의 옛 기록에 이름으로만 남아 있다.
+
+## 2026-12-10 — 기본 동작에서 EL3 체인까지
+
+| 단계 | 바뀐 것 |
+|---|---|
+| S1 (`s1-done`) | 사전 빌드 Cuttlefish arm64 이미지(Android 17, build 17174557)를 `cvd`와 QEMU(TCG)로 부팅. WSL2에 없는 vhost-vsock을 QEMU wrapper와 adb proxy로 우회. smoke test 추가 |
+| S3a (`s3a-done`) | Cuttlefish에 들어 있는 QEMU 대신 source에서 빌드한 QEMU 11.1.0으로 같은 Android를 부팅 |
+| S3b (`s3b-done`) | upstream LK를 그 QEMU에서 단독 부팅. 필요한 LK 수정은 `patches/lk/`로 |
+| S3c (`s3c-boot`) | U-Boot 자리에 LK를 넣어 Android 부팅. Exynos850 LK의 부팅 흐름(`exynos_main`, boot 명령, fastboot)을 overlay(`bootloader/`)로 이식. AVB 검증, bootconfig, 부팅 mode 처리 |
+| S3d (`s3d-done`) | TF-A BL1 → BL2 → BL31 → LK의 EL3 체인으로 Android 부팅. LK fastboot. 이 단계에서 얻은 작업 규칙을 `plan.md`에 적음 |
+
+## 2026-12-11 — 자체 머신, 서명 검증, secure world, FF-A
+
+| 단계 | 바뀐 것 |
+|---|---|
+| S3e (`s3e-done`) | QEMU 머신 타입 `msoc`(`machine/hw/arm/msoc.c`): Exynos850을 참고한 memory map, 자체 TF-A 플랫폼(`tfa/plat/msoc`)과 LK 플랫폼. wrapper가 guest 재부팅 사이에 Cuttlefish sensor channel을 막아 줌 |
+| S3f (`s3f-done`) | 고정 slot의 boot storage(`boot0.img`)와 단계 사이 서명 검증. 변조 시험(`scripts/msoc_tamper_test.sh`) |
+| S4, S5 (`s4-done`, `s5-done`) | Trusty를 BL32로. kernel을 EL2에서 시작해 pKVM 사용. S-EL2에 Hafnium |
+| P-384 (`p384-done`) | 서명을 RSA에서 ECDSA P-384로(기본값) |
+| 문서 | 그때의 구성(`msoc`, P-384, Trusty, pKVM, Hafnium)으로 `architecture.md`와 overview page 정리 |
+| S2 (`s2-done`) | kernel module과 test program의 구조(`modules/`, `apps/`, `scripts/ko_build.sh`, `ko_test.sh`). 사전 빌드 GKI에 맞춰 out-of-tree로 빌드. sample `msoc_test` |
+| FF-A (`ffa-done`, `ffa-mem-notif-done`) | normal world에서 FF-A: kernel의 `arm_ffa`를 vendor module로, Hafnium 아래 test partition과 client module. 이어서 memory sharing과 notification |
+| Trusty partition (`trusty-sp-done`) | Trusty를 Hafnium의 secure partition으로 올리고 Android에서 FF-A로 호출 |
+| Trusty driver (`tipc-done`) | Trusty의 Linux driver를 vendor module로, TIPC 왕복. 멈춤의 원인이던 QEMU의 `WFE` 동작을 patch(`patches/qemu/0002`) |
+| 자동 로드 (`autoload-done`) | Trusty driver를 부팅 때 올림: vendor ramdisk 조각을 붙인 `vendor_boot`와 다시 서명한 vbmeta(`scripts/vendor_boot_build.sh`), launch의 이미지 선택 |
+
+## 2026-12-12 — 검토 반영, LK 수정, Exynos식 단계 구조
+
+| 단계 | 바뀐 것 |
+|---|---|
+| 자동 로드 검토 (`autoload-review-done`) | Codex 검토에서 나온 결함 10개를 code와 대조해 반영: image set을 만든 입력의 기록(`inputs.txt`)과 `--check`로 낡거나 섞인 set을 거부, module 의존 관계와 이름 충돌 처리, 검사 script(`scripts/vendor_boot_test.sh`) |
+| overview | Boot Explorer(부팅 순서 재생)와 SoC 실습 page |
+| LK trylock (`lk-trylock-done`) | 단일 CPU arm64 빌드의 `arch_spin_trylock()`이 lock을 잡지 않던 문제를 고침(`patches/lk/0008`). upstream의 수정(`700da55`, 2026-11-30)과 같은 세 줄임을 확인하고 upstream의 test로 검증. upstream에는 보내지 않기로 함 |
+| 단계 이름 (`exynos-names-done`) | 부팅 단계를 Exynos 표기로: iROM, BL1, EPBL, BL2, EL3_Monitor. console 출력도 같은 이름 |
+| BL1, EPBL (`bl1-epbl-stub-done`) | BL1과 EPBL을 다음 단계로 jump만 하는 4 KiB block으로 추가 |
+| EPBL at EL3 (`epbl-smc-done`) | EPBL이 EL3에 남아 BL2의 SMC를 받는 구조 |
+| BL2 at EL1 (`nsbl2-done`) | EPBL이 뒤의 이미지를 올리고 검증. BL2는 non-secure EL1에서 도는 초기화 단계. 기기에서 확인하고 문서 반영. 느렸던 한 번의 측정은 host 부하 탓임을 다시 재서 확인 |
+
+## 2026-12-13 — 동작 시간, CPU 8개, KeyMint와 Gatekeeper
+
+| 단계 | 바뀐 것 |
+|---|---|
+| 동작 시간 (`boot-time-done`) | firmware에 자체 SHA-384와 P-384 검증 code, guest RAM을 memfd로, QEMU patch(`patches/qemu/0003` ~ `0008`: TLB flush 줄이기, float 비교, counter register 읽기). firmware 3.55초 → 0.50초, reboot부터 `sys.boot_completed`까지 268.6초 → 135.6 ~ 153.7초(CPU 4개일 때). 측정 도구(`scripts/boot_timeline.py`, `fw_time.py`, `qprof/`) |
+| CPU 8개 (`cpu8-done`) | vCPU를 4개에서 8개로. QEMU가 모든 CPU의 TLB를 CPU를 세우지 않고 비우는 patch(`patches/qemu/0009`, `0010`) |
+| Trusty HAL (`trusty-hals-done`) | Android의 KeyMint, Gatekeeper, secure storage를 Trusty에서: odm partition에 Trusty용 HAL, RPMB는 host의 mock(`scripts/trusty_hals_build.sh`, `trusty_hals_test.sh`) |
+| 화면 | `scripts/screen_view.py`: 기기 화면을 browser로, mouse를 touch로 |
+| 이름 | `exynos_main`과 `lk-exynos`를 다른 이름으로 바꿨다가 되돌림. 저장소는 공개하지 않기로 함 |
+
+## 합친 뒤 (2026-12-13 밤 ~ 12-14)
+
+2026-12-14에 이 구간의 commit 9개도 하나로 합쳤다.
+
+| 날짜 | 바뀐 것 |
+|---|---|
+| 12-13 밤 | script 24개가 자기 위치에서 저장소를 찾게 함, `scripts/qemu_build.sh`. 다른 경로의 새 clone에서 받기부터 부팅과 시험까지 재현. 그때 찾은 것 둘을 고침: `rpmb_dev`가 `src/trusty` 안의 library를 가리키던 것, vbmeta 크기가 cvd의 padding에 따라 달라지던 것 |
+| 12-14 | 부팅 시간 재확인, `cvd start`에 flag가 필요하다는 기록. `README.md`와 이 파일 추가. 문서와 log에서 home 경로의 이름 제거. Boot Explorer를 KeyMint 이후의 상태로 고치고 발표 자료(`overview/briefing/`)를 넣음. `plan.md` 4절과 `logs/`를 줄임 |
+
+합치기 전의 commit 자체는 저장소에 없다. 합칠 때마다 만든 bundle(`build/git-history-2026-12-13.bundle`, `build/git-history-2026-12-14.bundle`)은 작업한 PC에만 있고 git에는 들어가지 않는다.

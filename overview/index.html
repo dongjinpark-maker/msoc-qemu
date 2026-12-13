@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0a0c10">
+<title>msoc · Boot Explorer — QEMU에서 Android 17까지</title>
+<meta name="description" content="커스텀 QEMU 머신 msoc의 부팅과 Trusty 통신을 6개의 3D 장면으로 재생하고 검증 기록과 비교합니다.">
+<link rel="stylesheet" href="style.css">
+<script defer src="content.js"></script>
+<script defer src="vendor/three.min.js"></script>
+<script defer src="scene.js"></script>
+<script defer src="player.js"></script>
+</head>
+<body>
+<header>
+  <div class="wrap bar">
+    <a class="brand" href="#player" aria-label="msoc Boot Explorer 처음으로">
+      <svg viewBox="0 0 36 36" width="35" height="35" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"><path d="M18 2 34 11 18 20 2 11Z" fill="currentColor"/><path d="m2 17 16 9 16-9M2 24l16 9 16-9"/><path d="m11 11 7-4 7 4-7 4Z" fill="#0a0c10" stroke="none"/></svg>
+      msoc <span>Boot Explorer</span>
+    </a>
+    <nav aria-label="주요 메뉴">
+      <a href="#player" aria-current="location">부팅 시퀀스</a><a href="lab/index.html">SoC 실습</a><a href="#results">검증 결과</a><a href="#guide">개발 가이드</a>
+    </nav>
+    <div class="utils"><span class="stamp"><i></i>2026.12.14 기준</span><button data-icon="keys" id="keys" aria-label="키보드 단축키"></button></div>
+  </div>
+</header>
+<main class="wrap">
+  <section id="player" tabindex="0" aria-label="부팅 시퀀스 플레이어">
+    <div class="stage">
+      <div id="art">
+        <img id="poster" src="shots/01.webp" alt="">
+        <canvas id="view" aria-label="드래그해서 시점을 바꿀 수 있는 3D 개념도"></canvas>
+      </div>
+      <div class="copy">
+        <div class="eyebrow"><span id="chapter"></span><b></b><span id="category"></span></div>
+        <h1 id="title"></h1>
+        <p id="summary"></p>
+        <div class="actions">
+          <button id="start" class="solid"></button>
+          <button id="detail" class="outline" data-icon="layers">상세 보기</button>
+        </div>
+      </div>
+      <div id="rotate"><button id="reset" data-icon="rotate" aria-label="시점 초기화">드래그로 회전</button></div>
+      <div id="steps" role="group" aria-label="챕터 내 구간" hidden></div>
+      <p id="caption" hidden><span></span></p>
+    </div>
+    <div id="controls">
+      <div id="track"><div id="segments"></div><input id="seek" type="range" min="0" max="90" step="0.1" value="0" aria-label="재생 위치"><output id="preview" hidden></output></div>
+      <div class="transport">
+        <button id="prev" data-icon="prev" aria-label="이전 챕터"></button>
+        <button id="play" aria-label="재생"></button>
+        <button id="next" data-icon="next" aria-label="다음 챕터"></button>
+        <button id="audio" aria-label="효과음 켜기" aria-pressed="false"></button>
+        <span class="time"><span id="clock">00:00</span><span> / </span><span id="duration"></span></span>
+        <div class="spacer"></div>
+        <button id="quiz" data-icon="quiz">퀴즈<span id="score">0/6</span></button>
+        <button id="cc" data-icon="cc" aria-label="자막 끄기" aria-pressed="true"></button>
+        <button id="speed" aria-label="재생 속도 전환">1×</button>
+        <button id="full" data-icon="full" aria-label="전체 화면"></button>
+      </div>
+    </div>
+    <dialog id="modal" aria-labelledby="modalTitle">
+      <div class="modalHead"><span class="mono" id="label"></span><button data-icon="close" aria-label="닫기" id="close"></button></div>
+      <div id="body"></div>
+    </dialog>
+  </section>
+  <section class="chapters" aria-labelledby="listTitle">
+    <div class="heading"><h2 id="listTitle">챕터 탐색</h2><span id="count"></span><div class="spacer"></div>
+      <button id="mode" data-icon="list">목록 보기</button>
+    </div>
+    <div id="cards"></div>
+  </section>
+  <section class="section" id="results">
+    <div class="kicker">VERIFICATION</div>
+    <h2>검증 결과</h2>
+    <p>12월 13일과 14일의 msoc 실행 기록입니다. 재부팅 명령을 보낸 뒤 어느 시점까지 기다리는지 선택하세요.</p>
+    <div class="timing">
+      <div class="timingTop"><h3>재부팅 후 언제 쓸 수 있을까요?</h3>
+        <div id="bootGroup" role="group" aria-label="비교할 시험"><button>최적화 단계</button><button>4 · 8 vCPU 반복 시험</button><button>KeyMint 위치</button></div>
+        <div id="milestone" role="group" aria-label="재부팅 측정 종료 시점"><button>부팅 완료 신호</button><button>홈 화면 진입</button></div>
+      </div>
+      <div id="timingRows"></div>
+      <p id="timingNote" aria-live="polite"></p>
+      <small>막대를 누르면 원본 로그가 열립니다. 각 행은 호스트에서 측정한 한 번의 실행입니다. 호스트 부하와 패치 버전에 따라 결과가 달라집니다.</small>
+    </div>
+    <div id="metrics"></div>
+    <div id="evidence"></div>
+  </section>
+  <section class="section" id="guide">
+    <div class="kicker">DEVELOPER GUIDE</div>
+    <h2>개발 가이드</h2>
+    <p>WSL2에서 빌드한 QEMU 11.1.0과 사전 빌드한 Cuttlefish Android 17 이미지(17174557)를 사용합니다.</p>
+    <div id="guides"></div>
+  </section>
+  <footer><span>msoc / Boot Explorer</span><a href="#player">맨 위로 ↑</a></footer>
+  <noscript>이 페이지의 재생과 검증 결과를 보려면 JavaScript를 켜 주세요.</noscript>
+</main>
+</body>
+</html>

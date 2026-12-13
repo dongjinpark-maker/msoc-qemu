@@ -1,0 +1,108 @@
+#!/bin/bash
+# Test on the running device that Android's KeyMint and Gatekeeper are the trusted apps in
+# Trusty (the device of scripts/s1_launch.sh with the set of scripts/trusty_hals_build.sh).
+#
+# Usage: scripts/trusty_hals_test.sh [--reboot]
+#   --reboot   also restart the device with the PIN set and unlock it with the PIN: the PIN
+#              is checked by Gatekeeper, and KeyMint accepts Gatekeeper's token to open the
+#              user's storage. Adds a boot (two to three minutes).
+# The test sets the PIN 1234 and removes it at the end. Exit 0 when every item passes.
+set -u
+ROOT=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)   # the repository
+ADB="$ROOT/cf/arm64/bin/adb -s 127.0.0.1:6620"
+REBOOT=0; [ "${1:-}" = "--reboot" ] && REBOOT=1
+KM=android.hardware.security.keymint-service.trusty_tee
+GK=android.hardware.gatekeeper-service.trusty
+PIN=1234
+fail=0
+ok()  { echo "PASS  $*"; }
+bad() { echo "FAIL  $*"; fail=1; }
+sh0() { timeout "${T:-60}" $ADB shell "su 0 sh -c '$1'" 2>&1 | tr -d '\r'; }
+
+$ADB get-state > /dev/null 2>&1 || $ROOT/cf/arm64/bin/adb connect 127.0.0.1:6620 > /dev/null 2>&1
+[ "$(sh0 'getprop sys.boot_completed')" = "1" ] || { echo "the device is not up (adb 127.0.0.1:6620)"; exit 2; }
+inst=$(ls -dt /var/tmp/cvd/$(id -u)/*/home/cuttlefish/instances/cvd-1 2>/dev/null | head -1)
+rpmb=$inst/msoc_rpmb/RPMB_DATA
+
+echo "== what Android runs"
+sel=$(sh0 'grep -E "hardware.(keymint|gatekeeper) " /proc/bootconfig' | tr -d '"' | awk '{print $3}' | tr '\n' ' ')
+[ "$sel" = "com.android.hardware.gatekeeper.cf_remote com.android.hardware.keymint.rust_cf_remote " ] \
+  && ok "HAL packages selected: $sel" || bad "HAL packages selected: $sel"
+check_proc() {   # service, program, domain, devices it has to hold open
+  local svc=$1 prog=$2 dom=$3 devs=$4 pid exe lab fds d
+  pid=$(sh0 "getprop init.svc_debug_pid.$svc")
+  [ "$(sh0 "getprop init.svc.$svc")" = "running" ] && [ -n "$pid" ] || { bad "$svc is not running"; return; }
+  exe=$(sh0 "readlink /proc/$pid/exe"); lab=$(sh0 "cat /proc/$pid/attr/current" | tr -d '\0')
+  fds=$(sh0 "ls -l /proc/$pid/fd" | grep -o -E '/dev/(trusty-ipc-dev0|vport[0-9]+p[0-9]+)' | sort -u | tr '\n' ' ')
+  [ "$exe" = "$prog" ] || { bad "$svc runs $exe, not $prog"; return; }
+  [ "$lab" = "u:r:$dom:s0" ] || { bad "$svc runs as $lab, not $dom"; return; }
+  for d in $devs; do case " $fds" in *" $d "*) ;; *) bad "$svc does not hold $d open ($fds)"; return ;; esac; done
+  ok "$svc: $exe, $dom, pid $pid, holds $fds"
+}
+check_proc vendor.keymint-rust       /odm/bin/hw/$KM        hal_keymint_default    "/dev/trusty-ipc-dev0"
+check_proc vendor.gatekeeper_default /odm/bin/hw/$GK        hal_gatekeeper_default "/dev/trusty-ipc-dev0"
+port=$(sh0 'for p in /sys/class/virtio-ports/*; do [ "$(cat $p/name 2>/dev/null)" = rpmb0 ] && basename $p; done' | tail -1)
+[ -n "$port" ] && ok "the RPMB port \"rpmb0\" is /dev/$port" || bad "no virtio serial port named rpmb0"
+check_proc storageproxyd             /odm/bin/storageproxyd tee                    "/dev/trusty-ipc-dev0 /dev/$port"
+other=$(sh0 'ps -A -o ARGS' | grep -E 'keymint|gatekeeper' | grep -v -E "$KM|$GK|^gatekeeperd" | tr '\n' ' ')
+[ -z "$other" ] && ok "no other KeyMint or Gatekeeper HAL process" || bad "other HAL processes: $other"
+den=$(sh0 'dmesg' | grep 'avc:  denied' | grep -c -E 'scontext=u:r:(tee|hal_keymint_default|hal_gatekeeper_default):')
+[ "$den" = "0" ] && ok "no SELinux denial for the three programs" || bad "$den SELinux denials for the three programs"
+
+echo "== KeyMint"
+sh0 'keystore_cli_v2 delete --name=msoc_test' > /dev/null
+out=$(T=120 sh0 'keystore_cli_v2 generate --name=msoc_test; keystore_cli_v2 get-chars --name=msoc_test')
+hw=$(echo "$out" | awk '/^Hardware:/{h=1; next} /^Software:/{h=0} h' | tr '\n' ' ')
+case "$hw" in *ALGORITHM*KEY_SIZE*ORIGIN*) ok "generated key: enforced by the secure side (ALGORITHM, KEY_SIZE, ORIGIN, ...)" ;;
+              *) bad "generated key is not enforced by the secure side: $(echo "$out" | tr '\n' ' ' | cut -c1-200)" ;; esac
+out=$(sh0 'keystore_cli_v2 sign-verify --name=msoc_test; keystore_cli_v2 delete --name=msoc_test')
+echo "$out" | grep -q 'Verify: OK' && ok "sign and verify with the key" || bad "sign and verify: $(echo "$out" | tr '\n' ' ')"
+
+echo "== Gatekeeper and secure storage"
+m0=$(stat -c %Y "$rpmb" 2>/dev/null || echo 0); s0=$(sh0 'stat -c %s /data/vendor/ss/0')
+out=$(sh0 "cmd lock_settings set-pin $PIN")
+echo "$out" | grep -q "Pin set to" && ok "PIN set" || bad "PIN not set: $out"
+out=$(sh0 "cmd lock_settings verify --old $PIN")
+echo "$out" | grep -q "verified successfully" && ok "the PIN is accepted" || bad "the PIN is not accepted: $out"
+out=$(sh0 "cmd lock_settings verify --old 9999")
+echo "$out" | grep -q "didn't match" && ok "a wrong PIN is refused" || bad "a wrong PIN: $out"
+out=$(sh0 "cmd lock_settings verify --old $PIN")
+echo "$out" | grep -q "verified successfully" && ok "the PIN is accepted after the wrong one" || bad "the PIN after the wrong one: $out"
+m1=$(stat -c %Y "$rpmb" 2>/dev/null || echo 0); s1=$(sh0 'stat -c %s /data/vendor/ss/0')
+[ "$m1" -gt "$m0" ] && ok "the RPMB device on the host was written ($(stat -c %s "$rpmb") bytes)" \
+  || bad "the RPMB data file on the host did not change ($rpmb)"
+[ "${s1:-0}" -gt 0 ] && ok "Trusty's file in /data/vendor/ss: $s0 -> $s1 bytes" || bad "/data/vendor/ss/0 is empty"
+
+echo "== used at the same time"
+out=$(T=400 sh0 '
+( n=0; i=0; while [ $i -lt 10 ]; do keystore_cli_v2 generate --name=msoc_a$i > /dev/null 2>&1 && keystore_cli_v2 sign-verify --name=msoc_a$i 2>&1 | grep -q "Verify: OK" && n=$((n+1)); keystore_cli_v2 delete --name=msoc_a$i > /dev/null 2>&1; i=$((i+1)); done; echo a=$n ) &
+( n=0; i=0; while [ $i -lt 10 ]; do keystore_cli_v2 generate --name=msoc_b$i > /dev/null 2>&1 && keystore_cli_v2 sign-verify --name=msoc_b$i 2>&1 | grep -q "Verify: OK" && n=$((n+1)); keystore_cli_v2 delete --name=msoc_b$i > /dev/null 2>&1; i=$((i+1)); done; echo b=$n ) &
+( n=0; i=0; while [ $i -lt 10 ]; do cmd lock_settings verify --old '$PIN' 2>&1 | grep -q "verified successfully" && n=$((n+1)); i=$((i+1)); done; echo g=$n ) &
+wait' | sort | tr '\n' ' ')
+[ "$out" = "a=10 b=10 g=10 " ] && ok "two key loops and one PIN loop at once: 10/10 each" || bad "loops at once: $out"
+
+if [ "$REBOOT" = "1" ]; then
+  echo "== restart with the PIN set"
+  log=$inst/logs/kernel.log; off=$(stat -c %s "$log"); t0=$(date +%s)
+  $ADB reboot
+  # the console log goes on across boots: only what comes after this point counts
+  until tail -c +$((off + 1)) "$log" | tr -d '\r' | grep -a -q "processing action (sys.boot_completed=1)"; do
+    sleep 5; [ $(( $(date +%s) - t0 )) -lt 900 ] || { bad "no boot completion within 900 s"; break; }
+  done
+  until [ "$(timeout 10 $ADB shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do
+    sleep 3; $ROOT/cf/arm64/bin/adb connect 127.0.0.1:6620 > /dev/null 2>&1
+  done
+  st=$(sh0 'am get-started-user-state 0')
+  [ "$st" = "RUNNING_LOCKED" ] && ok "after the restart the user is locked ($st)" || bad "after the restart: $st"
+  # the lock screen takes a while to accept keys after boot completion: try a few times
+  st=$(T=300 sh0 "n=0; while [ \$n -lt 6 ]; do
+         input keyevent 224; sleep 1; input keyevent 82; sleep 3; input text $PIN; sleep 1; input keyevent 66
+         i=0; while [ \$i -lt 8 ]; do s=\$(am get-started-user-state 0); [ \"\$s\" = RUNNING_UNLOCKED ] && break; sleep 2; i=\$((i+1)); done
+         [ \"\$s\" = RUNNING_UNLOCKED ] && break; n=\$((n+1)); done; echo \$s" | tail -1)
+  [ "$st" = "RUNNING_UNLOCKED" ] && ok "the PIN unlocks the user's storage ($st)" || bad "after the PIN: $st"
+fi
+
+out=$(sh0 "cmd lock_settings clear --old $PIN")
+echo "$out" | grep -q "Lock credential cleared" && ok "PIN removed" || bad "PIN not removed: $out"
+[ "$fail" = "0" ] && echo "RESULT PASS" || echo "RESULT FAIL"
+exit $fail

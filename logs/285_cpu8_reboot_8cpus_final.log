@@ -1,0 +1,53 @@
+waited 30 s for a quiet host
+2026-12-13 17:06:22  adb reboot (console log /var/tmp/cvd/1000/1797144766114261/home/cuttlefish/instances/cvd-1/logs/kernel.log, offset 7941219)
+
+phase                                    host s    step s    guest s
+firmware: first output                    12.73                     
+firmware: iROM -> BL1                     12.74      0.01           
+firmware: EPBL -> EL3_Monitor             12.86      0.11           
+LK starts                                 13.19      0.33           
+LK -> kernel                              14.41      1.23           
+kernel: first line                        14.49      0.07       0.00
+kernel: pKVM initialised                  16.28      1.79       1.38
+kernel: runs /init                        18.91      2.63       4.01
+init: first stage                         19.04      0.13       4.14
+init: second stage                        23.24      4.20       8.34
+init: starts zygote                       54.28     31.04      39.38
+init: starts bootanim                     66.06     11.78      51.16
+init: sys.boot_completed = 1             140.54     74.48     125.65
+adb: launcher in focus                   243.61    103.07           
+
+reboot command -> sys.boot_completed: 140.5 s
+reboot command -> launcher in focus:  243.6 s
+QEMU CPU time at sys.boot_completed: vCPU threads 492.4 s (user 433.8, system 58.6), other threads 22.4 s
+host load average: 3.98 3.20 3.32 before, 4.22 3.60 3.43 after
+host speed check (a fixed single-thread loop): 0.203 s before, 0.217 s after
+host power: AC1/online 1, BAT1/status Charging, BAT1/capacity 79
+other work on the host until sys.boot_completed: 0.1 CPUs on average, 0.5 in the busiest 10 s
+
+console silent for 1 s or more after /init started (guest clock):
+    4.5 s after     82.90: healthd: battery none chg=
+                        then: servicemanager: Caller(pid=959,uid=1000,sid=u:r:system_server:s0) Found android.hardware.npu.IScheduling/defau
+    4.1 s after    221.58: type=1320 audit(1797149418.440:283): 
+                        then: type=1400 audit(1797149422.556:284): avc:  denied  { write } for  comm="binder:2574_1" name="logdr" dev="tmpfs
+    4.1 s after    167.37: type=1320 audit(1797149364.232:247): 
+                        then: type=1400 audit(1797149368.312:248): avc:  denied  { write } for  comm="binder:2326_1" name="logdr" dev="tmpfs
+    3.8 s after    175.61: type=1320 audit(1797149372.448:251): 
+                        then: type=1400 audit(1797149376.288:252): avc:  denied  { write } for  comm="binder:2429_1" name="logdr" dev="tmpfs
+    3.7 s after    115.31: servicemanager: Caller(pid=1346,uid=1027,sid=u:r:nfc:s0) Found android.system.suspend.ISystemSuspend/default i
+                        then: type=1400 audit(1797149315.936:231): avc:  denied  { write } for  comm="binder:810_1" name="logdr" dev="tmpfs"
+    3.7 s after    214.47: type=1320 audit(1797149411.332:279): 
+                        then: audit: audit_lost=33 audit_rate_limit=5 audit_backlog_limit=64
+    3.2 s after    172.35: libprocessgroup: Removed cgroup /sys/fs/cgroup/system/uid_1000/pid_2428
+                        then: type=1400 audit(1797149372.448:251): avc:  denied  { read } for  comm="binder:2429_1" name="u:object_r:misctrl
+    3.1 s after    142.42: libprocessgroup: Removed cgroup /sys/fs/cgroup/system/uid_0/pid_532
+                        then: type=1400 audit(1797149342.428:236): avc:  denied  { write } for  comm="binder:1552_1" name="logdr" dev="tmpfs
+    3.0 s after    150.16: init: Untracked process (pid: 2074 name: (binder:481_2) ppid: 1 pgrp: 481 state: Z) did not have an associated
+                        then: servicemanager: Caller(pid=959,uid=1000,sid=u:r:system_server:s0) Found android.hardware.media.c2.IComponentSt
+    3.0 s after    119.79: init: ... started service 'mediaextractor' has pid 1552
+                        then: servicemanager: Caller(pid=1327,uid=1002,sid=u:r:bluetooth:s0) Found android.hardware.bluetooth.IBluetoothHci/
+    2.9 s after    197.39: type=1320 audit(1797149394.244:267): 
+                        then: type=1400 audit(1797149397.212:268): avc:  denied  { write } for  comm="binder:2522_1" name="logdr" dev="tmpfs
+    2.9 s after    135.25: servicemanager: Caller(pid=750,uid=1000,sid=u:r:surfaceflinger:s0) Found android.hardware.power.IPower/default
+                        then: servicemanager: Caller(pid=816,uid=1013,sid=u:r:mediaserver:s0) Since 'media.codeclist.generator' could not be
+exit=0 (guest nproc: 8)

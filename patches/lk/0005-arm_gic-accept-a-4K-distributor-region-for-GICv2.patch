@@ -1,0 +1,16 @@
+diff --git a/dev/interrupt/arm_gic/arm_gic.c b/dev/interrupt/arm_gic/arm_gic.c
+index 1ad23d6..3eddc5f 100644
+--- a/dev/interrupt/arm_gic/arm_gic.c
++++ b/dev/interrupt/arm_gic/arm_gic.c
+@@ -372,7 +372,10 @@ void arm_gic_init_map(const struct arm_gic_init_info *init_info) {
+ 
+     arm_gics[0].gic_revision = init_info->gic_revision;
+ 
+-    if (init_info->gicd_size < GICD_MIN_SIZE) {
++    /* a GICv2 distributor (GIC-400) is one 4K page; the 64K minimum is the GICv3 one */
++    const size_t gicd_min_size = (init_info->gic_revision == 2) ? 0x1000 : GICD_MIN_SIZE;
++
++    if (init_info->gicd_size < gicd_min_size) {
+         panic("%s: gicd mapping too small %zu\n", __func__,
+               init_info->gicd_size);
+     }

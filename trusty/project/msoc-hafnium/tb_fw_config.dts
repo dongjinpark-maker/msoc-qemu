@@ -1,0 +1,23 @@
+/*
+ * msoc: list of secure partitions for BL2 (TB_FW_CONFIG).
+ * Trusty's trusty/device/arm/generic-arm64/project/hafnium/tb_fw_config.dts with the addresses of the
+ * msoc machine: Hafnium at 0x02200000, Trusty at 0x04000000 (128 MiB), secure RAM
+ * 0x02020000..0x0fffffff, DRAM from 0x80000000.
+ */
+/dts-v1/;
+
+/ {
+    tb_fw-config {
+        compatible = "arm,tb_fw";
+        /* Disable authentication for development */
+        disable_auth = <0x0>;
+    };
+    secure-partitions {
+        compatible = "arm,sp";
+        trusty {
+            uuid = "40ee25f0-a2bc-304c-8c4c-a173c57d8af1";
+            load-address = <0x04000000>;
+            owner = "Plat";
+        };
+    };
+};

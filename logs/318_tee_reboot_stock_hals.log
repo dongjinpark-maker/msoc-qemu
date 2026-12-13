@@ -1,0 +1,52 @@
+waited 30 s for a quiet host
+2026-12-13 20:49:44  adb reboot (console log /var/tmp/cvd/1000/1797162076556794/home/cuttlefish/instances/cvd-1/logs/kernel.log, offset 1314679)
+
+phase                                    host s    step s    guest s
+firmware: first output                     6.43                     
+firmware: iROM -> BL1                      6.44      0.01           
+firmware: EPBL -> EL3_Monitor              6.56      0.11           
+LK starts                                  6.79      0.23           
+LK -> kernel                               7.85      1.06           
+kernel: first line                         7.90      0.05       0.00
+kernel: pKVM initialised                   9.22      1.32       1.00
+kernel: runs /init                        10.78      1.56       2.56
+init: first stage                         10.84      0.06       2.62
+init: second stage                        13.00      2.15       4.77
+init: starts zygote                       31.96     18.96      23.73
+init: starts bootanim                     42.16     10.20      33.93
+init: sys.boot_completed = 1             118.06     75.90     109.83
+adb: launcher in focus                   178.27     60.21           
+
+reboot command -> sys.boot_completed: 118.1 s
+reboot command -> launcher in focus:  178.3 s
+QEMU CPU time at sys.boot_completed: vCPU threads 474.6 s (user 437.5, system 37.1), other threads 18.8 s
+host load average: 4.87 3.88 3.45 before, 3.09 3.40 3.34 after
+host speed check (a fixed single-thread loop): 0.180 s before, 0.207 s after
+host power: AC1/online 1, BAT1/status Charging, BAT1/capacity 79
+other work on the host until sys.boot_completed: 0.1 CPUs on average, 0.4 in the busiest 10 s
+
+console silent for 1 s or more after /init started (guest clock):
+    5.0 s after     97.40: servicemanager: Caller(pid=1309,uid=1002,sid=u:r:bluetooth:s0) Found android.hardware.bluetooth.audio.IBluetoo
+                        then: servicemanager: Caller(pid=1604,uid=10084,sid=u:r:priv_app:s0:c512,c768) Found android.hardware.graphics.alloc
+    4.0 s after     77.61: libbinder.AidlLazyServiceRegistrar: Shutdown prevented by forcePersist override flag.
+                        then: servicemanager: Caller(pid=1334,uid=1068,sid=u:r:secure_element:s0:c44,c260,c512,c768) Found android.hardware.
+    3.8 s after     58.75: healthd: battery none chg=
+                        then: servicemanager: Caller(pid=953,uid=1000,sid=u:r:system_server:s0) Found android.hardware.npu.IScheduling/defau
+    3.6 s after    134.17: type=1320 audit(1797162726.984:243): 
+                        then: type=1400 audit(1797162730.628:244): avc:  denied  { write } for  comm="binder:2273_1" name="logdr" dev="tmpfs
+    3.3 s after    102.43: servicemanager: Caller(pid=1604,uid=10084,sid=u:r:priv_app:s0:c512,c768) Found mapper/minigbm in device VINTF 
+                        then: servicemanager: Caller(pid=1234,uid=10089,sid=u:r:platform_app:s0:c512,c768) Found android.hardware.media.c2.I
+    3.1 s after     86.71: servicemanager: Caller(pid=1342,uid=1001,sid=u:r:radio:s0) Found android.hardware.radio.config.IRadioConfig/de
+                        then: hrtimer: interrupt took 9816348 ns
+    3.0 s after    160.50: type=1320 audit(1797162753.308:263): 
+                        then: type=1400 audit(1797162756.364:264): avc:  denied  { write } for  comm="binder:2466_1" name="logdr" dev="tmpfs
+    2.9 s after    128.49: type=1320 audit(1797162721.312:239): 
+                        then: audit: audit_lost=3 audit_rate_limit=5 audit_backlog_limit=64
+    2.8 s after    164.08: libprocessgroup: Removed cgroup /sys/fs/cgroup/system/uid_1000/pid_2504
+                        then: type=1400 audit(1797162759.672:267): avc:  denied  { read } for  comm="binder:2505_1" name="u:object_r:misctrl
+    2.3 s after    158.21: init: ... started service 'mediaextractor' has pid 2466
+                        then: type=1400 audit(1797162753.308:263): avc:  denied  { read } for  comm="binder:2466_1" name="u:object_r:misctrl
+    2.1 s after    154.65: type=1320 audit(1797162747.472:259): 
+                        then: type=1400 audit(1797162749.544:260): avc:  denied  { write } for  comm="binder:2461_1" name="logdr" dev="tmpfs
+    2.1 s after    139.35: type=1320 audit(1797162732.168:247): 
+                        then: type=1400 audit(1797162734.236:248): avc:  denied  { write } for  comm="binder:2395_1" name="logdr" dev="tmpfs

@@ -1,0 +1,54 @@
+20:33:40 sample 1: uptime 207 s, bad console lines 0
+20:34:11 sample 2: uptime 237 s, bad console lines 0
+20:34:41 sample 3: uptime 268 s, bad console lines 0
+20:35:12 sample 4: uptime 299 s, bad console lines 0
+20:35:42 sample 5: uptime 329 s, bad console lines 0
+20:36:13 sample 6: uptime 359 s, bad console lines 0
+20:36:43 sample 7: uptime 390 s, bad console lines 0
+20:37:13 sample 8: uptime 420 s, bad console lines 0
+20:37:44 sample 9: uptime 451 s, bad console lines 0
+20:38:14 sample 10: uptime 481 s, bad console lines 0
+20:38:45 sample 11: uptime 511 s, bad console lines 0
+20:39:15 sample 12: uptime 542 s, bad console lines 0
+20:39:45 sample 13: uptime 572 s, bad console lines 0
+20:40:16 sample 14: uptime 602 s, bad console lines 0
+20:40:46 sample 15: uptime 633 s, bad console lines 0
+20:41:16 sample 16: uptime 663 s, bad console lines 0
+20:41:47 sample 17: uptime 693 s, bad console lines 0
+20:42:17 sample 18: uptime 724 s, bad console lines 0
+20:42:48 sample 19: uptime 754 s, bad console lines 0
+20:43:18 sample 20: uptime 785 s, bad console lines 0
+20:43:48 sample 21: uptime 815 s, bad console lines 0
+20:43:49 adb answered 21 of 21, modules: 6
+20:43:49 dmesg bad lines: 0
+20:43:56 ko_test trusty run 1 exit=0 PASS  50 more round trips, 20.8 ms each
+20:44:03 ko_test trusty run 2 exit=0 PASS  50 more round trips, 19.6 ms each
+20:44:11 ko_test trusty run 3 exit=0 PASS  50 more round trips, 17.7 ms each
+20:44:11 bad console lines at the end: 0
+
+---- script that produced this log ----
+#!/bin/bash
+# Driver loaded by first-stage init: 10.5 min of samples, then three TIPC test runs.
+cd /home/user/qemu || exit 1
+ADB="cf/arm64/bin/adb -s 127.0.0.1:6620"
+K=$(ls -dt /var/tmp/cvd/1000/*/home/cuttlefish/instances/cvd-1/logs | head -1)/kernel.log
+BAD='LOCKUP|soft lockup|rcu.*stall|rcu_preempt.*detected|Kernel panic|Internal error|BUG:|Unable to handle'
+console_bad() {
+  local from; from=$(grep -a -n 'Booting Linux on physical CPU' "$K" | tail -1 | cut -d: -f1)
+  tail -n +"${from:-1}" "$K" | grep -a -E "$BAD"
+}
+log() { echo "$(date '+%H:%M:%S') $*"; }
+answered=0
+for i in $(seq 1 21); do
+  u=$(timeout 15 $ADB shell 'cut -d. -f1 /proc/uptime' 2>/dev/null | tr -d '\r')
+  [ -n "$u" ] && answered=$((answered+1))
+  log "sample $i: uptime ${u:-no answer} s, bad console lines $(console_bad | wc -l)"
+  [ $i -lt 21 ] && sleep 30
+done
+log "adb answered $answered of 21, modules: $(timeout 20 $ADB shell "su 0 grep -c -E '^(trusty|ffa)' /proc/modules" | tr -d '\r')"
+log "dmesg bad lines: $(timeout 30 $ADB shell 'su 0 dmesg' 2>/dev/null | grep -c -E "$BAD")"
+for r in 1 2 3; do
+  scripts/ko_test.sh trusty > /tmp/claude-1000/s/875653951888/scratchpad/soak_ko_$r.log 2>&1
+  log "ko_test trusty run $r exit=$? $(grep -E 'round trips' /tmp/claude-1000/s/875653951888/scratchpad/soak_ko_$r.log | sed 's/^ *//')"
+done
+log "bad console lines at the end: $(console_bad | wc -l)"

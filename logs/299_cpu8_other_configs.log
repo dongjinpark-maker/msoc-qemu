@@ -1,0 +1,42 @@
+=== MSOC_SECURE_OS=hafnium MSOC_SP=testsp, 8 CPUs
+    (scripts/lk_run_standalone.sh with BOOT_CHAIN=msoc; lines picked from the console)
+[8001 0] msoc test partition: waiting for messages
+NOTICE: Finished bootstrapping all SPs on CPU0
+secure OS: no Trusty dispatcher (monitor answered -1)
+[    0.180657][    T1] smp: Brought up 1 node, 8 CPUs
+[    0.184504][    T1] CPU: All CPU(s) started at EL2
+[    1.014239][    T1] kvm [1]: Protected hVHE mode initialized successfully
+[    2.525273][    T1] Run /init as init process
+
+=== MSOC_SECURE_OS=none, 8 CPUs
+    (scripts/lk_run_standalone.sh with BOOT_CHAIN=msoc; lines picked from the console)
+secure OS: no Trusty dispatcher (monitor answered -1)
+[    0.181711][    T1] smp: Brought up 1 node, 8 CPUs
+[    0.185767][    T1] CPU: All CPU(s) started at EL2
+[    1.060442][    T1] kvm [1]: Protected hVHE mode initialized successfully
+[    2.539239][    T1] Run /init as init process
+
+=== MSOC_SECURE_OS=trusty (Trusty under the TF-A dispatcher), 8 CPUs: CPUs 4 to 7 do not come up
+    (scripts/lk_run_standalone.sh with BOOT_CHAIN=msoc; lines picked from the console)
+secure OS: Trusty (Project: generic-arm64, Build: local, Built: 07:49:52 Dec 11 2026)
+[    5.707588][    T1] CPU4: failed to come online
+[    5.710641][    T1] CPU4: failed in unknown state : 0x0
+[   11.058502][    T1] CPU5: failed to come online
+[   11.058701][    T1] CPU5: failed in unknown state : 0x0
+[   16.451243][    T1] CPU6: failed to come online
+[   16.451484][    T1] CPU6: failed in unknown state : 0x0
+[   21.826307][    T1] CPU7: failed to come online
+[   21.826513][    T1] CPU7: failed in unknown state : 0x0
+[   21.826927][    T1] smp: Brought up 1 node, 4 CPUs
+[   21.827236][    T1] CPU: All CPU(s) started at EL2
+[   22.657238][    T1] kvm [1]: Protected hVHE mode initialized successfully
+[   24.206832][    T1] Run /init as init process
+
+=== MSOC_SECURE_OS=trusty, 4 CPUs (what scripts/tfa_build.sh now builds for this configuration)
+    (scripts/lk_run_standalone.sh with BOOT_CHAIN=msoc; lines picked from the console)
+secure OS: Trusty (Project: generic-arm64, Build: local, Built: 07:49:52 Dec 11 2026)
+[    0.145892][    T1] smp: Brought up 1 node, 4 CPUs
+[    0.149128][    T1] CPU: All CPU(s) started at EL2
+[    0.811247][    T1] kvm [1]: Protected hVHE mode initialized successfully
+[    2.065472][    T1] Run /init as init process
+

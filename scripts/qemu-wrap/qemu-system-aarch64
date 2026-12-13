@@ -1,0 +1,270 @@
+#!/bin/bash
+# Wrapper that Cuttlefish launches in place of the bundled QEMU (--qemu_binary_dir).
+# Cuttlefish parses QEMU's stdout, so everything this script logs goes to files, never stdout.
+#
+# What it does:
+#  1. Adds LD_LIBRARY_PATH for libasound.so.2 (extracted locally, not installed system-wide).
+#  2. Optionally overrides -cpu (QEMU_CPU_OVERRIDE, e.g. "max,pauth=off,sve=off").
+#  3. WSL2 vsock workaround. The WSL2 kernel has no CONFIG_VHOST_VSOCK, so /dev/vhost-vsock is
+#     missing and "-device vhost-vsock-pci-non-transitional,guest-cid=N" makes QEMU exit.
+#     When /dev/vhost-vsock is missing this script:
+#       - starts the userspace vhost_device_vsock daemon and rewrites the device to
+#         vhost-user-vsock-pci-non-transitional (host reaches guest vsock ports through the
+#         unix socket /tmp/cf_vhu_vsock_<cid>/vm.vsock, see scripts/vsock_tcp_proxy.py);
+#       - adds -no-reboot and an extra QMP socket, and restarts QEMU + daemon on every guest
+#         reboot (see scripts/qemu_reset_watch.py for why).
+#     If /dev/vhost-vsock exists (e.g. a custom WSL2 kernel), none of this is applied and the
+#     script just execs QEMU.
+#
+#  4. Bootloader selection (BOOTLOADER_SELECT). Cuttlefish passes its U-Boot as "-bios".
+#     lk:  that pair is replaced by "-kernel <LK ELF>": QEMU loads the ELF into RAM, starts
+#          it at EL1 and leaves the device tree at the start of RAM, which is what LK
+#          expects (see plan.md S3c).
+#     tfa: "-bios" points at build/tfa/flash.bin (TF-A BL1 + FIP with BL2, BL31 and LK as
+#          BL33) and ",secure=on" is added to -machine, so the CPU starts at EL3 in the
+#          secure flash (see plan.md S3d).
+#
+#  6. Sensor data gate (SENSORS_GATE, default on; only with the vsock workaround of item 2).
+#     Cuttlefish's sensors_simulator keeps writing sensor data to its guest channel. After a
+#     guest reboot the new sensors HAL starts reading in the middle of that stream and hangs,
+#     and Android does not finish booting. scripts/sensors_gate.py sits on that channel and
+#     lets data through only once the guest HAL is up (plan.md, section 4, 2026-12-11).
+#
+#  5. Machine selection (MACHINE_SELECT). With msoc, "-machine virt,..." becomes
+#     "-machine msoc,..." (the project's machine type, in the source-built QEMU only),
+#     "-bios" points at its boot ROM (build/msoc/rom.bin) and the boot storage image
+#     (build/msoc/boot0.img, signed BL1/EPBL/BL2/EL3_Monitor/secure OS/LK) is added as the second flash. msoc
+#     always boots through TF-A, whatever BOOTLOADER_SELECT says. The GIC version and extra
+#     CPU options come from build/msoc/machine.conf, which scripts/tfa_build.sh msoc writes
+#     next to the images, so machine and firmware agree.
+#
+#  7. Guest RAM (QEMU_RAM, default memfd). Cuttlefish backs the guest's RAM with a file in
+#     the instance directory (memory-backend-file, share=on, prealloc=on): shared memory is
+#     what the vhost-user devices need, but a file on a disk file system also means that the
+#     host keeps writing the guest's RAM out to that disk, tens of MiB a second while the
+#     guest runs, and that every QEMU start first touches the whole file. With memfd the
+#     same object is created as memory-backend-memfd: still shared, never written to disk.
+#     QEMU_RAM=file leaves Cuttlefish's arguments alone.
+#
+#  8. Profiling (QEMU_PROFILE=1). QEMU is started with scripts/qprof (build/qprof/qprof.so)
+#     preloaded; the samples go to build/qprof/dev.<pid>.<n> when QEMU exits, which it does
+#     on every guest reboot, or when build/qprof/dev.dump is created. The setting is read
+#     again before every QEMU start, so a guest reboot turns profiling on or off.
+#     Report: scripts/qprof/qprof_report.py.
+#
+#  9. Number of CPUs for a comparison (QEMU_SMP=N). The device has the number given to
+#     "cvd create --cpus" (scripts/s1_launch.sh takes it from the firmware's machine.conf).
+#     With QEMU_SMP set, QEMU is started with N instead, without making a new device; read
+#     before every QEMU start like QEMU_PROFILE. Not more than the firmware supports
+#     (MSOC_CPUS). Leave it empty for normal use.
+#
+# 10. RPMB device for Trusty's secure storage (RPMB_MOCK=1, msoc only). The device is the
+#     program rpmb_dev of the Trusty build (host_tools/rpmb_dev) with its data in the
+#     instance directory, so it lives as long as the device's /data. QEMU gets one more
+#     virtio serial device, after all the others, with the port "rpmb0"; Android's
+#     storageproxyd passes Trusty's RPMB frames through it (/dev/vport14p1 in
+#     android/odm-trusty). Without the program nothing is added.
+#
+# Settings: scripts/qemu-wrap/config.sh (QEMU_SELECT, BOOTLOADER_SELECT, MACHINE_SELECT,
+# QEMU_CPU_OVERRIDE, QEMU_RAM, QEMU_PROFILE, QEMU_SMP, RPMB_MOCK).
+# QEMU_REAL in the environment overrides the selection when the script is run by hand.
+ROOT=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)   # the repository
+# scripts/qemu-wrap/config.sh selects the QEMU binary (QEMU_SELECT=bundled|built) and may set
+# QEMU_CPU_OVERRIDE. It is a file, not an environment variable, because cvd does not reliably
+# pass the caller's environment down to this script.
+[ -f "$ROOT/scripts/qemu-wrap/config.sh" ] && . "$ROOT/scripts/qemu-wrap/config.sh"
+case "${QEMU_SELECT:-bundled}" in
+  built) REAL="$ROOT/build/qemu/qemu-system-aarch64" ;;   # source build of src/qemu (see plan.md S3a)
+  *)     REAL="$ROOT/cf/arm64/bin/x86_64-linux-gnu/qemu/qemu-system-aarch64" ;;
+esac
+REAL="${QEMU_REAL:-$REAL}"
+LK_ELF="${LK_ELF:-$ROOT/build/lk/build-qemu-virt-arm64-android/lk.elf}"
+TFA_FLASH="${TFA_FLASH:-$ROOT/build/tfa/flash.bin}"
+MSOC_ROM="${MSOC_ROM:-$ROOT/build/msoc/rom.bin}"
+MSOC_BOOT0="${MSOC_BOOT0:-$ROOT/build/msoc/boot0.img}"
+# msoc: GIC version and CPU options the firmware was built for (written by tfa_build.sh)
+MSOC_GIC_VERSION=3; MSOC_CPU_OPTS=""
+if [ "${MACHINE_SELECT:-virt}" = "msoc" ] && [ -f "$ROOT/build/msoc/machine.conf" ]; then
+  . "$ROOT/build/msoc/machine.conf"
+fi
+VSOCKD="$ROOT/cf/arm64/bin/vhost_device_vsock"
+RPMBD="${RPMBD:-$ROOT/build/trusty-hafnium/build-msoc-trusty-hafnium/host_tools/rpmb_dev}"
+# its libc++.so, copied there by scripts/trusty_build.sh (the program names the one in src/trusty)
+RPMB_LIB="$(dirname "$RPMBD")/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+inst=""
+LOG="$ROOT/logs/qemu_wrap.log"
+export LD_LIBRARY_PATH="$ROOT/cf/hostlibs/root/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+
+args=()
+prev=""
+cid=""
+d=""
+for a in "$@"; do
+  if [ -z "$inst" ] && [[ "$a" =~ (/[^,=]*/instances/cvd-[0-9]+)/ ]]; then inst="${BASH_REMATCH[1]}"; fi
+  if [ "$prev" = "-cpu" ] && [ -n "$QEMU_CPU_OVERRIDE" ]; then
+    a="$QEMU_CPU_OVERRIDE"
+  fi
+  if [ "$prev" = "-cpu" ] && [ "${MACHINE_SELECT:-virt}" = "msoc" ] && [ -n "$MSOC_CPU_OPTS" ]; then
+    a="$a,$MSOC_CPU_OPTS"       # e.g. sme=off when the firmware carries a secure OS
+  fi
+  if [ "${MACHINE_SELECT:-virt}" = "msoc" ]; then
+    # the machine starts in EL3 by itself: no ",secure=on", and always the TF-A chain
+    if [ "$prev" = "-bios" ]; then a="$MSOC_ROM"; fi
+    if [ "$prev" = "-machine" ]; then
+      # Cuttlefish asks for a GICv2. msoc runs with the version its firmware is built for
+      # (GICv3 by default; pKVM does not support a GICv2 host).
+      a="msoc${a#virt}"; a="${a/gic-version=2/gic-version=$MSOC_GIC_VERSION}"
+    fi
+  elif [ "${BOOTLOADER_SELECT:-uboot}" = "lk" ]; then
+    if [ "$prev" = "-bios" ]; then
+      unset 'args[${#args[@]}-1]'   # drop the preceding "-bios"
+      args+=("-kernel" "$LK_ELF")
+      prev="$a"; continue
+    fi
+  elif [ "${BOOTLOADER_SELECT:-uboot}" = "tfa" ]; then
+    if [ "$prev" = "-bios" ]; then a="$TFA_FLASH"; fi
+    if [ "$prev" = "-machine" ]; then a="$a,secure=on"; fi
+  fi
+  if [ "$prev" = "-object" ] && [[ "$a" == memory-backend-file,* ]] && [ "${QEMU_RAM:-memfd}" = "memfd" ]; then
+    # same id and size, shared, without the file: "memory-backend-file,size=4096M,prealloc=on,
+    # share=on,mem-path=<file>,id=vm_ram" -> "memory-backend-memfd,size=4096M,share=on,id=vm_ram"
+    m="memory-backend-memfd"
+    IFS=',' read -ra parts <<< "${a#memory-backend-file,}"
+    for part in "${parts[@]}"; do
+      case "$part" in
+        mem-path=*|prealloc=*) ;;
+        *) m="$m,$part" ;;
+      esac
+    done
+    a="$m"
+  fi
+  if [ "$prev" = "-device" ] && [[ "$a" == vhost-vsock-pci-non-transitional,guest-cid=* ]] && [ ! -e /dev/vhost-vsock ]; then
+    cid="${a##*guest-cid=}"; cid="${cid%%,*}"
+    d="/tmp/cf_vhu_vsock_${cid}"
+    unset 'args[${#args[@]}-1]'   # drop the preceding "-device"
+    args+=("-chardev" "socket,id=vhuvsock${cid},path=$d/vhost.sock"
+           "-device" "vhost-user-vsock-pci-non-transitional,chardev=vhuvsock${cid}"
+           "-qmp" "unix:$d/qmp.sock,server=on,wait=off" "-no-reboot")
+    prev="$a"; continue
+  fi
+  args+=("$a")
+  prev="$a"
+done
+# msoc: the boot ROM (-bios, flash0) reads the signed images from the boot storage (flash1)
+if [ "${MACHINE_SELECT:-virt}" = "msoc" ]; then
+  args+=("-drive" "if=pflash,unit=1,format=raw,readonly=on,file=$MSOC_BOOT0")
+fi
+
+# RPMB mock: the last virtio device, so that the others keep their places
+rpmb_data=""
+if [ -n "$cid" ] && [ -n "$inst" ] && [ "${MACHINE_SELECT:-virt}" = "msoc" ] && [ "${RPMB_MOCK:-1}" = "1" ] && [ -x "$RPMBD" ]; then
+  rpmb_data="$inst/msoc_rpmb/RPMB_DATA"
+  args+=("-chardev" "socket,id=rpmb0,path=$d/rpmb.sock"
+         "-device" "virtio-serial-pci-non-transitional,id=msoc-rpmb,max_ports=2"
+         "-device" "virtserialport,bus=msoc-rpmb.0,chardev=rpmb0,name=rpmb0")
+fi
+
+# Sensor channels: remember Cuttlefish's FIFOs and point QEMU at the gate's.
+gdata=""; gctl=""
+if [ -n "$cid" ] && [ "${SENSORS_GATE:-1}" = "1" ]; then
+  for i in "${!args[@]}"; do
+    case "${args[$i]}" in
+      pipe,id=*,path=*/sensors_data_fifo_vm)
+        gdata="${args[$i]##*path=}"; args[$i]="${args[$i]%%path=*}path=$d/sensors_data" ;;
+      pipe,id=*,path=*/sensors_control_fifo_vm)
+        gctl="${args[$i]##*path=}"; args[$i]="${args[$i]%%path=*}path=$d/sensors_control" ;;
+    esac
+  done
+fi
+{ date '+%F %T'; printf '%q ' "$REAL" "${args[@]}"; echo; } >> "$ROOT/logs/qemu_cmdline.log"
+
+# Profiler for QEMU itself (QPROF_MATCH keeps it out of the helpers started from here)
+QPROF_SO=""
+if [ "${QEMU_PROFILE:-0}" = "1" ] && [ -f "$ROOT/build/qprof/qprof.so" ]; then
+  QPROF_SO="$ROOT/build/qprof/qprof.so"
+fi
+
+if [ -z "$cid" ]; then
+  if [ -n "$QPROF_SO" ]; then
+    export LD_PRELOAD="$QPROF_SO" QPROF_MATCH=qemu-system-aarch64 QPROF_OUT="$ROOT/build/qprof/dev"
+  fi
+  exec "$REAL" "${args[@]}"
+fi
+
+qpid=""; dpid=""; wpid=""; gpid=""; rpid=""
+cleanup() { [ -n "$qpid" ] && kill "$qpid" 2>/dev/null; [ -n "$dpid" ] && kill "$dpid" 2>/dev/null; [ -n "$wpid" ] && kill "$wpid" 2>/dev/null; [ -n "$gpid" ] && kill "$gpid" 2>/dev/null; [ -n "$rpid" ] && kill "$rpid" 2>/dev/null; }
+trap 'cleanup; exit 143' TERM INT HUP
+mkdir -p "$d"
+if [ -n "$gdata" ] && [ -n "$gctl" ]; then
+  # QEMU opens <path>.in to read and <path>.out to write. The gate carries data towards the
+  # guest and control towards the host; the other two directions go straight to Cuttlefish.
+  rm -f "$d/sensors_data.in" "$d/sensors_control.out"
+  mkfifo -m 600 "$d/sensors_data.in" "$d/sensors_control.out"
+  ln -sfn "$gdata.out" "$d/sensors_data.out"
+  ln -sfn "$gctl.in" "$d/sensors_control.in"
+  "$ROOT/scripts/sensors_gate.py" --host-data "$gdata.in" --guest-data "$d/sensors_data.in" \
+      --guest-ctl "$d/sensors_control.out" --host-ctl "$gctl.out" \
+      >> "$ROOT/logs/sensors_gate.log" 2>&1 < /dev/null &
+  gpid=$!
+fi
+n=0
+while true; do
+  n=$((n+1))
+  rm -f "$d/vhost.sock" "$d/vm.vsock" "$d/qmp.sock" "$d/restart"
+  "$VSOCKD" --guest-cid "$cid" --socket "$d/vhost.sock" --uds-path "$d/vm.vsock" >> "$ROOT/logs/vhost_device_vsock.log" 2>&1 < /dev/null &
+  dpid=$!
+  for i in $(seq 1 50); do [ -S "$d/vhost.sock" ] && break; sleep 0.1; done
+  rpid=""
+  if [ -n "$rpmb_data" ]; then
+    if [ ! -s "$rpmb_data" ]; then
+      mkdir -p "$(dirname "$rpmb_data")"
+      LD_LIBRARY_PATH="$RPMB_LIB" "$RPMBD" --dev "$rpmb_data" --init --size 2048 >> "$ROOT/logs/rpmb_dev.log" 2>&1 < /dev/null
+      echo "$(date '+%F %T') new RPMB data file $rpmb_data" >> "$LOG"
+    fi
+    rm -f "$d/rpmb.sock"
+    LD_LIBRARY_PATH="$RPMB_LIB" "$RPMBD" --dev "$rpmb_data" --sock "$d/rpmb.sock" >> "$ROOT/logs/rpmb_dev.log" 2>&1 < /dev/null &
+    rpid=$!
+    for i in $(seq 1 50); do [ -S "$d/rpmb.sock" ] && break; sleep 0.1; done
+    if [ ! -S "$d/rpmb.sock" ]; then
+      # QEMU would only say that it cannot connect; say why
+      echo "$(date '+%F %T') rpmb_dev did not start: $(tail -1 "$ROOT/logs/rpmb_dev.log")" | tee -a "$LOG" >&2
+      cleanup; exit 1
+    fi
+  fi
+  QPROF_SO=""
+  if [ "$(. "$ROOT/scripts/qemu-wrap/config.sh" 2>/dev/null; echo "${QEMU_PROFILE:-0}")" = "1" ] &&
+     [ -f "$ROOT/build/qprof/qprof.so" ]; then
+    QPROF_SO="$ROOT/build/qprof/qprof.so"
+  fi
+  run_args=("${args[@]}")
+  smp=$(. "$ROOT/scripts/qemu-wrap/config.sh" 2>/dev/null; echo "${QEMU_SMP:-}")
+  case "$smp" in
+    [1-9]|[1-9][0-9])
+      for i in "${!run_args[@]}"; do
+        if [ "${run_args[$i]}" = "-smp" ]; then run_args[$((i+1))]="$smp,cores=$smp,threads=1"; fi
+      done ;;
+    *) smp="" ;;
+  esac
+  # A run after a guest reboot: the gate closes again. Not for the first run: the gate starts
+  # closed, and SIGUSR1 before it has set its handler ends it (seen on a busy host: no
+  # gate, the sensors HAL never registers and Android does not finish booting).
+  [ -n "$gpid" ] && [ "$n" -gt 1 ] && kill -USR1 "$gpid" 2>/dev/null
+  if [ -n "$QPROF_SO" ]; then
+    LD_PRELOAD="$QPROF_SO" QPROF_MATCH=qemu-system-aarch64 QPROF_OUT="$ROOT/build/qprof/dev" "$REAL" "${run_args[@]}" &
+  else
+    "$REAL" "${run_args[@]}" &
+  fi
+  qpid=$!
+  "$ROOT/scripts/qemu_reset_watch.py" --dir "$d" --qemu-pid "$qpid" --wrapper-pid $$ >> "$ROOT/logs/vhost_device_vsock.log" 2>&1 < /dev/null &
+  wpid=$!
+  echo "$(date '+%F %T') run #$n: qemu pid=$qpid vsock daemon pid=$dpid cid=$cid dir=$d${smp:+ QEMU_SMP=$smp}${rpid:+ rpmb_dev pid=$rpid}" >> "$LOG"
+  wait "$qpid"; rc=$?
+  kill "$dpid" "$wpid" $rpid 2>/dev/null; wait "$dpid" "$wpid" $rpid 2>/dev/null
+  if [ -f "$d/restart" ]; then
+    echo "$(date '+%F %T') guest reboot: restarting QEMU" >> "$LOG"
+    continue
+  fi
+  echo "$(date '+%F %T') QEMU exited rc=$rc" >> "$LOG"
+  [ -n "$gpid" ] && kill "$gpid" 2>/dev/null
+  exit $rc
+done

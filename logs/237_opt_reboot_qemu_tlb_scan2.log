@@ -1,0 +1,56 @@
+2026-12-13 11:22:51  adb reboot (console log /var/tmp/cvd/1000/1797125582132657/home/cuttlefish/instances/cvd-1/logs/kernel.log, offset 4007578)
+exit=143
+Accelerator settings:
+one-insn-per-tb: off
+
+Translation buffer state:
+gen code size       710405363/1073577984
+TB count            1197904
+TB avg target size  20 max=1208 bytes
+TB avg host size    346 bytes (expansion ratio: 17.0)
+cross page TB count 0 (0%)
+direct jump count   737656 (61%) (2 jumps=551922 46%)
+TB hash buckets     470942/524288 (89.83% head buckets used)
+TB hash occupancy   51.45% avg chain occ. Histogram: [0,10)%|▃ ▇  █▂▆▁▄|[90,100]%
+TB hash avg chain   1.092 buckets. Histogram: 1|█▁▁|3
+
+Statistics:
+TB flush count      1
+TB invalidate count 28703
+TLB full flushes    0
+TLB partial flushes 443087
+TLB elided flushes  4282431
+msoc fill_lo                  143069860
+msoc fill_hi                  130151486
+msoc jmp_hit_lo               1612603070
+msoc jmp_hit_hi               1614771154
+msoc jmp_miss_lo              226086373
+msoc jmp_miss_hi              355025925
+msoc flush_idx_call           330717
+msoc flush_idx_nothing_dirty  23334
+msoc flush_range_call         8101200
+msoc flush_range_scan         3474883
+msoc flush_page_call          33680
+msoc flush_page_whole_idx     30
+msoc asid_change              1634457
+msoc flush_all_cpus_synced    12678
+msoc asid_change_whole        52
+msoc asid_change_low_half     476038
+msoc tlbi vmalle1is           14985
+msoc tlbi aside1is            274529
+msoc tlbi vmalle1             35
+msoc tlbi aside1              0
+msoc tlbi alle1is/vmalls12e1is 10
+msoc tlbi alle1/vmalls12e1    4
+msoc vmid change              456
+msoc security state change    654
+msoc idx  0 fills 142592184 whole flushes 132120
+msoc idx  2 fills 145681 whole flushes 1347
+msoc idx  3 fills 100192229 whole flushes 301631
+msoc idx  7 fills 2635 whole flushes 325
+msoc idx  8 fills 67772 whole flushes 5302
+msoc idx 10 fills 633 whole flushes 25
+msoc idx 12 fills 28248 whole flushes 2337
+msoc idx 16 fills 26266 whole flushes 1909
+msoc idx 17 fills 27832512 whole flushes 269781
+

@@ -1,0 +1,52 @@
+2026-12-13 17:28:43  adb reboot (console log /var/tmp/cvd/1000/1797144766114261/home/cuttlefish/instances/cvd-1/logs/kernel.log, offset 10788763)
+
+phase                                    host s    step s    guest s
+firmware: first output                     5.61                     
+firmware: iROM -> BL1                      5.62      0.01           
+firmware: EPBL -> EL3_Monitor              5.72      0.10           
+LK starts                                  5.96      0.24           
+LK -> kernel                               6.97      1.01           
+kernel: first line                         7.04      0.06       0.00
+kernel: pKVM initialised                   8.32      1.28       0.97
+kernel: runs /init                         9.85      1.54       2.50
+init: first stage                          9.92      0.06       2.56
+init: second stage                        12.01      2.09       4.65
+init: starts zygote                       31.62     19.62      24.27
+init: starts bootanim                     41.69     10.07      34.34
+init: sys.boot_completed = 1             105.39     63.70      98.03
+adb: launcher in focus                   179.53     74.14           
+
+reboot command -> sys.boot_completed: 105.4 s
+reboot command -> launcher in focus:  179.5 s
+QEMU CPU time at sys.boot_completed: vCPU threads 403.7 s (user 374.0, system 29.7), other threads 16.0 s
+host load average: 0.52 1.52 2.22 before, 3.61 2.54 2.49 after
+host speed check (a fixed single-thread loop): 0.172 s before, 0.206 s after
+host power: AC1/online 1, BAT1/status Charging, BAT1/capacity 79
+other work on the host until sys.boot_completed: 0.2 CPUs on average, 0.4 in the busiest 10 s
+
+console silent for 1 s or more after /init started (guest clock):
+    3.4 s after    131.76: type=1320 audit(1797150662.588:251): 
+                        then: type=1400 audit(1797150666.024:252): avc:  denied  { write } for  comm="binder:2395_1" name="logdr" dev="tmpfs
+    3.3 s after     87.82: servicemanager: Caller(pid=1240,uid=10089,sid=u:r:platform_app:s0:c512,c768) Found mapper/minigbm in device VI
+                        then: type=1400 audit(1797150621.968:231): avc:  denied  { write } for  comm="binder:806_1" name="logdr" dev="tmpfs"
+    3.2 s after     60.08: healthd: battery none chg=
+                        then: servicemanager: Caller(pid=957,uid=1000,sid=u:r:system_server:s0) Found android.hardware.npu.IScheduling/defau
+    3.1 s after    126.34: type=1320 audit(1797150657.160:247): 
+                        then: type=1400 audit(1797150660.284:248): avc:  denied  { write } for  comm="binder:2248_1" name="logdr" dev="tmpfs
+    2.5 s after    120.95: servicemanager: Caller(pid=1240,uid=10089,sid=u:r:platform_app:s0:c512,c768) Found android.hardware.media.c2.I
+                        then: type=1400 audit(1797150654.252:244): avc:  denied  { write } for  comm="mediaextractor" name="logdr" dev="tmpf
+    2.4 s after    167.88: type=1320 audit(1797150698.708:279): 
+                        then: type=1400 audit(1797150701.172:280): avc:  denied  { write } for  comm="binder:2570_1" name="logdr" dev="tmpfs
+    2.4 s after    112.91: libprocessgroup: Removed cgroup /sys/fs/cgroup/system/uid_0/pid_529
+                        then: init: Untracked process (pid: 2070 name: (binder:478_5) ppid: 1 pgrp: 478 state: Z) received SIGTERM
+    2.3 s after    110.31: servicemanager: Caller(pid=1792,uid=10073,sid=u:r:untrusted_app_30:s0:c73,c256,c512,c768) Found mapper/minigbm
+                        then: type=1400 audit(1797150643.408:239): avc:  denied  { read } for  comm="binder:1943_1" name="u:object_r:misctrl
+    2.3 s after    152.40: type=1320 audit(1797150683.228:267): 
+                        then: type=1400 audit(1797150685.492:268): avc:  denied  { write } for  comm="binder:2540_1" name="logdr" dev="tmpfs
+    2.2 s after     84.65: servicemanager: Caller(pid=1373,uid=1000,sid=u:r:system_app:s0) Found mapper/minigbm in device VINTF manifest.
+                        then: servicemanager: Caller(pid=1361,uid=1001,sid=u:r:radio:s0) Found android.hardware.radio.data.IRadioData/slot1 
+    2.2 s after    136.01: libprocessgroup: Removed cgroup /sys/fs/cgroup/system/uid_1000/pid_2482
+                        then: type=1400 audit(1797150669.028:255): avc:  denied  { read } for  comm="binder:2485_1" name="u:object_r:misctrl
+    2.2 s after    160.89: init: ... started service 'mediaextractor' has pid 2567
+                        then: type=1400 audit(1797150693.888:275): avc:  denied  { read } for  comm="binder:2567_1" name="u:object_r:misctrl
+exit=0 (QEMU_SMP='', guest nproc: 8; before the reboot: waited 20 s; other work -0.0 CPUs, device QEMU 1.0 CPUs)

@@ -1,0 +1,52 @@
+2026-12-13 17:33:45  adb reboot (console log /var/tmp/cvd/1000/1797144766114261/home/cuttlefish/instances/cvd-1/logs/kernel.log, offset 11591615)
+
+phase                                    host s    step s    guest s
+firmware: first output                     6.43                     
+firmware: iROM -> BL1                      6.44      0.01           
+firmware: EPBL -> EL3_Monitor              6.54      0.10           
+LK starts                                  6.76      0.22           
+LK -> kernel                               7.79      1.02           
+kernel: first line                         7.84      0.05       0.00
+kernel: pKVM initialised                   9.02      1.18       0.86
+kernel: runs /init                        10.46      1.44       2.30
+init: first stage                         10.51      0.05       2.35
+init: second stage                        12.59      2.07       4.42
+init: starts zygote                       31.71     19.13      23.55
+init: starts bootanim                     42.08     10.37      33.92
+init: sys.boot_completed = 1             117.57     75.49     109.41
+adb: launcher in focus                   216.94     99.37           
+
+reboot command -> sys.boot_completed: 117.6 s
+reboot command -> launcher in focus:  216.9 s
+QEMU CPU time at sys.boot_completed: vCPU threads 329.6 s (user 323.4, system 6.2), other threads 12.5 s
+host load average: 1.52 2.12 2.34 before, 3.39 2.64 2.49 after
+host speed check (a fixed single-thread loop): 0.177 s before, 0.217 s after
+host power: AC1/online 1, BAT1/status Charging, BAT1/capacity 79
+other work on the host until sys.boot_completed: 0.3 CPUs on average, 0.5 in the busiest 10 s
+
+console silent for 1 s or more after /init started (guest clock):
+    7.3 s after    118.68: init: ... started service 'mediaextractor' has pid 1771
+                        then: servicemanager: Caller(pid=1522,uid=10084,sid=u:r:priv_app:s0:c512,c768) Found android.hardware.graphics.alloc
+    6.9 s after    129.09: libbinder.BpBinder: onLastStrongRef automatically unlinking death recipients for binder (0xb400006e8cc112c0) w
+                        then: servicemanager: Caller(pid=894,uid=1000,sid=u:r:system_server:s0) Found android.hardware.media.c2.IComponentSt
+    3.5 s after     94.65: init: Control message: Processed ctl.start for 'idmap2d' from pid: 894 (system_server)
+                        then: servicemanager: Caller(pid=894,uid=1000,sid=u:r:system_server:s0) Found android.hardware.graphics.allocator.IA
+    3.1 s after    145.48: GceEventReporter: VIRTUAL_DEVICE_BOOT_STARTED
+                        then: GceEventReporter: VIRTUAL_DEVICE_BOOT_COMPLETED
+    3.1 s after     59.60: healthd: battery none chg=
+                        then: servicemanager: Caller(pid=894,uid=1000,sid=u:r:system_server:s0) Found android.hardware.npu.IScheduling/defau
+    3.0 s after    140.46: init: ... started service 'mediaextractor' has pid 2115
+                        then: servicemanager: Caller(pid=1171,uid=10089,sid=u:r:platform_app:s0:c512,c768) Found android.hardware.media.c2.I
+    2.9 s after     99.96: servicemanager: Caller(pid=1249,uid=1002,sid=u:r:bluetooth:s0) Found android.hardware.bluetooth.gatt.IBluetoot
+                        then: servicemanager: Caller(pid=1249,uid=1002,sid=u:r:bluetooth:s0) Found android.hardware.bluetooth.audio.IBluetoo
+    2.8 s after     82.46: libbinder.AidlLazyServiceRegistrar: Shutdown prevented by forcePersist override flag.
+                        then: servicemanager: Caller(pid=1271,uid=1068,sid=u:r:secure_element:s0:c44,c260,c512,c768) Found android.hardware.
+    2.5 s after    200.50: type=1320 audit(1797151034.464:287): 
+                        then: type=1400 audit(1797151036.976:288): avc:  denied  { write } for  comm="binder:2598_1" name="logdr" dev="tmpfs
+    2.4 s after    183.37: init: ... started service 'mediaextractor' has pid 2545
+                        then: type=1400 audit(1797151019.748:275): avc:  denied  { read } for  comm="binder:2545_1" name="u:object_r:misctrl
+    2.3 s after     80.16: servicemanager: Caller(pid=894,uid=1000,sid=u:r:system_server:s0) Found android.hardware.gnss.IGnss/default in
+                        then: servicemanager: Notifying apexservice they don't (previously: do) have clients when we now have no record of a
+    2.3 s after    155.57: type=1320 audit(1797150989.536:251): 
+                        then: type=1400 audit(1797150991.832:252): avc:  denied  { write } for  comm="binder:2321_1" name="logdr" dev="tmpfs
+exit=0 (QEMU_SMP='4', guest nproc: 4; before the reboot: waited 120 s; other work 0.1 CPUs, device QEMU 1.0 CPUs)

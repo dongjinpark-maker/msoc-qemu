@@ -1,0 +1,29 @@
+kernel: 6.18.32-android17-5-g7db742ad9d16-ab16041044-4k
+module: 6.18.32-android17-5-g7db742ad9d16-ab16041044-4k SMP preempt mod_unload modversions aarch64
+PASS  push to /data/local/tmp/msoc
+PASS  insmod ffa-core.ko
+PASS  insmod ffa-module.ko
+PASS  insmod msoc_trusty_test.ko
+        PASS  direct request to partition 0x8001 from cpu 3: idle query -> 1
+        PASS  version string, 71 characters: Project: msoc-trusty-hafnium, Build: local, Built: 14:09:55 Dec 11 2026
+        PASS  CPUs Trusty is built for: 32
+        PASS  unknown message is refused (-8)
+        PASS  cpu 0: Trusty's context answers, FFA_RUN 0, idle afterwards 1
+        PASS  cpu 1: Trusty's context answers, FFA_RUN 0, idle afterwards 1
+        PASS  cpu 2: Trusty's context answers, FFA_RUN 0, idle afterwards 1
+        PASS  cpu 3: Trusty's context answers, FFA_RUN 0, idle afterwards 1
+        PASS  nopcall (0)
+        PASS  Trusty asked for the CPU: schedule receiver callbacks 0 -> 1, FFA_RUN by the module 0 -> 1, failed 0
+        PASS  API version 5
+        PASS  standard call queued (0)
+        PASS  standard call done by a Trusty thread, result 0 after 2 queries
+        RESULT PASS
+PASS  test program msoc_trusty_test
+PASS  rmmod msoc_trusty_test
+PASS  rmmod ffa_module
+PASS  rmmod ffa_core
+kernel log:
+        [  512.451944] ARM FF-A: Driver version 1.2
+        [  512.452437] ARM FF-A: Firmware version 1.2 found
+        [  513.782331] msoc_trusty_test arm-ffa-1: msoc_trusty_test: bound to partition 0x8001
+RESULT PASS

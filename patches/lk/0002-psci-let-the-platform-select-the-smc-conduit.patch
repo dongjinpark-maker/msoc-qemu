@@ -1,0 +1,56 @@
+diff --git a/dev/power/psci/include/dev/power/psci.h b/dev/power/psci/include/dev/power/psci.h
+index 8ab43d0..1777cc3 100644
+--- a/dev/power/psci/include/dev/power/psci.h
++++ b/dev/power/psci/include/dev/power/psci.h
+@@ -7,11 +7,13 @@
+  */
+ #pragma once
+ 
++#include <stdbool.h>
+ #include <sys/types.h>
+ #include <lk/compiler.h>
+ 
+ __BEGIN_CDECLS
+ 
++void psci_set_conduit_smc(bool smc);
+ uint32_t psci_version(void);
+ int psci_cpu_on(ulong mpidr, ulong entrypoint, uint32_t cpu_num);
+ void psci_system_off(void);
+diff --git a/dev/power/psci/psci.c b/dev/power/psci/psci.c
+index b2428e6..ef75759 100644
+--- a/dev/power/psci/psci.c
++++ b/dev/power/psci/psci.c
+@@ -45,6 +45,18 @@ enum psci_function {
+ 
+ static bool psci_present = false;
+ 
++/*
++ * Conduit override. psci_call picks SMC when LK was entered at EL2 and HVC otherwise. That is
++ * wrong when EL3 firmware starts LK at EL1 on a machine without EL2: the firmware answers
++ * SMC and HVC is undefined. A platform that knows (e.g. from the device tree's psci node)
++ * sets this before the first PSCI call.
++ */
++uint32_t psci_force_smc;
++
++void psci_set_conduit_smc(bool smc) {
++    psci_force_smc = smc;
++}
++
+ /* low level ASM routine to make the raw PSCI call */
+ int psci_call(ulong arg0, ulong arg1, ulong arg2, ulong arg3);
+ 
+diff --git a/dev/power/psci/psci_asm.S b/dev/power/psci/psci_asm.S
+index 9ba1d05..ac6dc42 100644
+--- a/dev/power/psci/psci_asm.S
++++ b/dev/power/psci/psci_asm.S
+@@ -20,6 +20,10 @@ FUNCTION(psci_call)
+     adrp    x9, arm64_boot_el
+     ldr     x9, [x9, #:lo12:arm64_boot_el]
+     tbnz    x9, #3, .Lsmc
++    /* ... or if the platform said the firmware's conduit is SMC */
++    adrp    x9, psci_force_smc
++    ldr     w9, [x9, #:lo12:psci_force_smc]
++    cbnz    w9, .Lsmc
+     hvc     #0
+     ret
+ .Lsmc:

@@ -1,0 +1,33 @@
+# console of the device created 2026-12-12 from the rebuilt build/android: the three boots of logs/182 (first, fastbootd, reboot)
+# lines: fragment load and AVB result of the bootloader, first-stage init loading the boot-list modules, TIPC online
+459:Load msoc_dlkm        From: 0xB92F5623   To: 0x912F4623   size: 0x152454
+484:AVB: suffix[_a] OK, device unlocked (1109 ms)
+503:[    0.000000][    T0] Booting Linux on physical CPU 0x0000000000 [0x000f0510]
+971:[    4.147775][    T1] init: Loaded kernel module /lib/modules/ffa-core.ko
+976:[    4.178849][    T1] init: Loaded kernel module /lib/modules/ffa-module.ko
+978:[    4.196906][    T1] init: Loaded kernel module /lib/modules/trusty-core.ko
+983:[    4.283212][    T1] init: Loaded kernel module /lib/modules/trusty-ffa.ko
+985:[    4.297960][    T1] init: Loaded kernel module /lib/modules/trusty-ipc.ko
+990:[    4.354582][   T61] trusty_ipc virtio14: is online
+991:[    4.356181][    T1] init: Loaded kernel module /lib/modules/trusty-virtio.ko
+6990:Load msoc_dlkm        From: 0xB92F5623   To: 0x912F4623   size: 0x152454
+7015:AVB: suffix[_a] OK, device unlocked (851 ms)
+7035:[    0.000000][    T0] Booting Linux on physical CPU 0x0000000000 [0x000f0510]
+7504:[    4.277841][    T1] init: Loaded kernel module /lib/modules/ffa-core.ko
+7509:[    4.309977][    T1] init: Loaded kernel module /lib/modules/ffa-module.ko
+7511:[    4.325167][    T1] init: Loaded kernel module /lib/modules/trusty-core.ko
+7516:[    4.435515][    T1] init: Loaded kernel module /lib/modules/trusty-ffa.ko
+7518:[    4.450789][    T1] init: Loaded kernel module /lib/modules/trusty-ipc.ko
+7523:[    4.506298][   T62] trusty_ipc virtio14: is online
+7524:[    4.508144][    T1] init: Loaded kernel module /lib/modules/trusty-virtio.ko
+8810:Load msoc_dlkm        From: 0xB92F5623   To: 0x912F4623   size: 0x152454
+8835:AVB: suffix[_a] OK, device unlocked (761 ms)
+8854:[    0.000000][    T0] Booting Linux on physical CPU 0x0000000000 [0x000f0510]
+9322:[    4.043871][    T1] init: Loaded kernel module /lib/modules/ffa-core.ko
+9327:[    4.074244][    T1] init: Loaded kernel module /lib/modules/ffa-module.ko
+9329:[    4.088783][    T1] init: Loaded kernel module /lib/modules/trusty-core.ko
+9334:[    4.180731][    T1] init: Loaded kernel module /lib/modules/trusty-ffa.ko
+9336:[    4.195615][    T1] init: Loaded kernel module /lib/modules/trusty-ipc.ko
+9340:[    4.260352][   T61] trusty_ipc virtio14: is online
+9342:[    4.271159][    T1] init: Loaded kernel module /lib/modules/trusty-virtio.ko
+# lines matching LOCKUP|soft lockup|rcu.*stall|Kernel panic|Internal error|BUG:|Unable to handle: 0

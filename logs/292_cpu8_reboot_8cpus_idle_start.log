@@ -1,0 +1,52 @@
+2026-12-13 17:39:14  adb reboot (console log /var/tmp/cvd/1000/1797144766114261/home/cuttlefish/instances/cvd-1/logs/kernel.log, offset 12400888)
+
+phase                                    host s    step s    guest s
+firmware: first output                     5.76                     
+firmware: iROM -> BL1                      5.78      0.01           
+firmware: EPBL -> EL3_Monitor              5.89      0.11           
+LK starts                                  6.13      0.24           
+LK -> kernel                               7.15      1.02           
+kernel: first line                         7.20      0.05       0.00
+kernel: pKVM initialised                   8.48      1.28       0.95
+kernel: runs /init                        10.02      1.55       2.50
+init: first stage                         10.12      0.09       2.59
+init: second stage                        12.44      2.33       4.92
+init: starts zygote                       32.37     19.92      24.84
+init: starts bootanim                     42.55     10.19      35.03
+init: sys.boot_completed = 1             105.23     62.68      97.71
+adb: launcher in focus                   187.10     81.87           
+
+reboot command -> sys.boot_completed: 105.2 s
+reboot command -> launcher in focus:  187.1 s
+QEMU CPU time at sys.boot_completed: vCPU threads 404.7 s (user 380.1, system 24.6), other threads 16.0 s
+host load average: 1.54 2.23 2.36 before, 4.03 3.12 2.68 after
+host speed check (a fixed single-thread loop): 0.176 s before, 0.211 s after
+host power: AC1/online 1, BAT1/status Charging, BAT1/capacity 79
+other work on the host until sys.boot_completed: 0.3 CPUs on average, 0.4 in the busiest 10 s
+
+console silent for 1 s or more after /init started (guest clock):
+    5.7 s after     90.59: servicemanager: Caller(pid=1362,uid=1027,sid=u:r:nfc:s0) Found android.system.suspend.ISystemSuspend/default i
+                        then: servicemanager: Caller(pid=1343,uid=1002,sid=u:r:bluetooth:s0) Found android.hardware.bluetooth.IBluetoothHci/
+    3.9 s after     59.49: healthd: battery none chg=
+                        then: servicemanager: Caller(pid=957,uid=1000,sid=u:r:system_server:s0) Found android.hardware.npu.IScheduling/defau
+    3.0 s after    173.22: init: ... started service 'mediaextractor' has pid 2585
+                        then: type=1400 audit(1797151339.088:287): avc:  denied  { read } for  comm="binder:2585_1" name="u:object_r:misctrl
+    2.8 s after    134.40: type=1320 audit(1797151297.216:255): 
+                        then: type=1400 audit(1797151300.068:256): avc:  denied  { write } for  comm="binder:2427_1" name="logdr" dev="tmpfs
+    2.8 s after    164.87: type=1320 audit(1797151327.720:279): 
+                        then: audit: audit_lost=31 audit_rate_limit=5 audit_backlog_limit=64
+    2.6 s after    128.23: type=1320 audit(1797151291.072:251): 
+                        then: init: Untracked process (pid: 1936 name: (cmd) ppid: 1 pgrp: 1924 state: Z) received SIGHUP
+    2.3 s after    176.23: type=1320 audit(1797151339.088:287): 
+                        then: type=1400 audit(1797151341.416:288): avc:  denied  { write } for  comm="binder:2585_1" name="logdr" dev="tmpfs
+    2.3 s after    169.44: type=1320 audit(1797151332.292:283): 
+                        then: type=1400 audit(1797151334.612:284): avc:  denied  { write } for  comm="binder:2569_1" name="logdr" dev="tmpfs
+    2.2 s after    103.43: libprocessgroup: Removed cgroup /sys/fs/cgroup/system/uid_1086/pid_1702
+                        then: servicemanager: Caller(pid=750,uid=1000,sid=u:r:surfaceflinger:s0) Found android.hardware.power.IPower/default
+    2.2 s after    154.13: type=1320 audit(1797151316.988:271): 
+                        then: type=1400 audit(1797151319.188:272): avc:  denied  { write } for  comm="binder:2537_1" name="logdr" dev="tmpfs
+    2.2 s after    132.17: libprocessgroup: Removed cgroup /sys/fs/cgroup/system/uid_1000/pid_2424
+                        then: type=1400 audit(1797151297.216:255): avc:  denied  { read } for  comm="binder:2427_1" name="u:object_r:misctrl
+    2.2 s after    116.08: type=1320 audit(1797151278.912:243): 
+                        then: servicemanager: Notifying android.hardware.dumpstate.IDumpstateDevice/default they don't (previously: do) have
+exit=0 (QEMU_SMP='', guest nproc: 8; before the reboot: waited 110 s; other work 0.2 CPUs, device QEMU 1.0 CPUs)

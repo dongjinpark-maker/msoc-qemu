@@ -1,0 +1,14 @@
+diff --git a/engine.mk b/engine.mk
+index 0cd4bb5..a25ae07 100644
+--- a/engine.mk
++++ b/engine.mk
+@@ -63,7 +63,9 @@ GLOBAL_COMPILEFLAGS += -fno-builtin
+ GLOBAL_COMPILEFLAGS += -fno-delete-null-pointer-checks
+ GLOBAL_COMPILEFLAGS += -D__UFS_CAL_LK__
+ GLOBAL_CFLAGS := --std=gnu11 -Werror-implicit-function-declaration -Wstrict-prototypes -Wwrite-strings
++ifneq ($(WERROR),0)
+ GLOBAL_CFLAGS += -Werror
++endif
+ GLOBAL_CPPFLAGS := --std=c++11 -fno-exceptions -fno-rtti -fno-threadsafe-statics
+ #GLOBAL_CPPFLAGS += -Weffc++
+ GLOBAL_ASMFLAGS := -DASSEMBLY

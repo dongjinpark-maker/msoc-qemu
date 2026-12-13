@@ -1,0 +1,587 @@
+          insmod-1873    [003] d....   184.218690: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x84000064 x1=0xc400008b x3=0x0 x4=0x0
+          insmod-1873    [003] d..1.   184.220074: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000060 r1=0x0 r2=0xffffffffffffffff r3=0x0
+          insmod-1873    [003] d....   184.234488: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x84000068 x1=0xf025ee40 x3=0x73a14c8c x4=0xf18a7dc5
+          insmod-1873    [003] d..1.   184.234919: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000061 r1=0x0 r2=0x1 r3=0x0
+          insmod-1873    [003] d....   184.234978: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x84000068 x1=0xf025ee40 x3=0x73a14c8c x4=0xf18a7dc5
+          insmod-1873    [003] d..1.   184.235375: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000061 r1=0x0 r2=0x1 r3=0x18
+          insmod-1873    [003] d....   184.235523: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x84000065 x1=0x0 x3=0x0 x4=0x0
+          insmod-1873    [003] d..1.   184.235733: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000061 r1=0x0 r2=0x0 r3=0x0
+          insmod-1873    [003] d....   184.252895: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.254057: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x47
+          insmod-1873    [003] d....   184.254283: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.254894: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x50
+          insmod-1873    [003] d....   184.254987: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.257015: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x72
+          insmod-1873    [003] d....   184.257073: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.257390: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x6f
+          insmod-1873    [003] d....   184.257435: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.258637: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x6a
+          insmod-1873    [003] d....   184.258693: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.259103: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x65
+          insmod-1873    [003] d....   184.259156: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.259411: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x63
+          insmod-1873    [003] d....   184.259451: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.259687: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x74
+          insmod-1873    [003] d....   184.259727: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.260426: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x3a
+          insmod-1873    [003] d....   184.260669: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.261069: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x20
+          insmod-1873    [003] d....   184.261118: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.261395: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x6d
+          insmod-1873    [003] d....   184.261436: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.261642: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x73
+          insmod-1873    [003] d....   184.261678: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.261886: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x6f
+          insmod-1873    [003] d....   184.261924: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.262279: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x63
+          insmod-1873    [003] d....   184.262330: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.262612: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x2d
+          insmod-1873    [003] d....   184.262655: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.262930: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x74
+          insmod-1873    [003] d....   184.262974: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.263243: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x72
+          insmod-1873    [003] d....   184.263284: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.263511: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x75
+          insmod-1873    [003] d....   184.263549: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.265521: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x73
+          insmod-1873    [003] d....   184.265583: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.265877: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x74
+          insmod-1873    [003] d....   184.265924: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.266335: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x79
+          insmod-1873    [003] d....   184.266564: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.266909: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x2d
+          insmod-1873    [003] d....   184.266958: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.267184: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x68
+          insmod-1873    [003] d....   184.267222: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.267425: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x61
+          insmod-1873    [003] d....   184.267461: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.267818: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x66
+          insmod-1873    [003] d....   184.267880: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.269152: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x6e
+          insmod-1873    [003] d....   184.269234: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.270096: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x69
+          insmod-1873    [003] d....   184.270416: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.271220: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x75
+          insmod-1873    [003] d....   184.271325: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.272131: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x6d
+          insmod-1873    [003] d....   184.273273: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.273784: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x2c
+          insmod-1873    [003] d....   184.273842: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.274063: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x20
+          insmod-1873    [003] d....   184.274109: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.274334: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x42
+          insmod-1873    [003] d....   184.274735: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.275322: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x75
+          insmod-1873    [003] d....   184.275381: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.275695: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x69
+          insmod-1873    [003] d....   184.275737: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.276927: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x6c
+          insmod-1873    [003] d....   184.277075: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.277612: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x64
+          insmod-1873    [003] d....   184.277753: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.278184: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x3a
+          insmod-1873    [003] d....   184.278232: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.279279: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x20
+          insmod-1873    [003] d....   184.279348: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.281012: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x6c
+          insmod-1873    [003] d....   184.281074: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.281396: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x6f
+          insmod-1873    [003] d....   184.281495: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.281744: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x63
+          insmod-1873    [003] d....   184.281783: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.281982: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x61
+          insmod-1873    [003] d....   184.282017: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.282225: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x6c
+          insmod-1873    [003] d....   184.282261: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.282783: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x2c
+          insmod-1873    [003] d....   184.282831: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.283289: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x20
+          insmod-1873    [003] d....   184.283340: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.283572: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x42
+          insmod-1873    [003] d....   184.283610: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.283813: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x75
+          insmod-1873    [003] d....   184.283849: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.285086: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x69
+          insmod-1873    [003] d....   184.285136: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.285848: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x6c
+          insmod-1873    [003] d....   184.285896: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.286312: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x74
+          insmod-1873    [003] d....   184.286354: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.286883: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x3a
+          insmod-1873    [003] d....   184.286932: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.287492: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x20
+          insmod-1873    [003] d....   184.287547: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.288004: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x31
+          insmod-1873    [003] d....   184.288346: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.288866: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x34
+          insmod-1873    [003] d....   184.288916: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.289299: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x3a
+          insmod-1873    [003] d....   184.289353: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.289928: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x30
+          insmod-1873    [003] d....   184.289978: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.290224: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x39
+          insmod-1873    [003] d....   184.290263: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.290481: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x3a
+          insmod-1873    [003] d....   184.290517: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.290908: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x35
+          insmod-1873    [003] d....   184.290957: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.291423: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x35
+          insmod-1873    [003] d....   184.291472: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.292421: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x20
+          insmod-1873    [003] d....   184.292469: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.292901: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x44
+          insmod-1873    [003] d....   184.292949: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.293249: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x65
+          insmod-1873    [003] d....   184.293295: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.293644: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x63
+          insmod-1873    [003] d....   184.293692: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.294379: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x20
+          insmod-1873    [003] d....   184.294535: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.295014: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x31
+          insmod-1873    [003] d....   184.295061: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.295309: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x31
+          insmod-1873    [003] d....   184.295349: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.295560: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x20
+          insmod-1873    [003] d....   184.295603: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.295797: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x32
+          insmod-1873    [003] d....   184.295831: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.296757: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x30
+          insmod-1873    [003] d....   184.296943: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.297448: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x32
+          insmod-1873    [003] d....   184.297496: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000a
+          insmod-1873    [003] d..1.   184.298102: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x36
+          insmod-1873    [003] d....   184.299335: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x0 x4=0xbc00000b
+          insmod-1873    [003] d..1.   184.300445: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x5
+          insmod-1873    [001] d....   184.334114: enq: (trusty_enqueue_nop_on_cpu+0x0/0x27c [trusty_core]) cpu=0
+          insmod-1873    [001] d....   184.334859: enq: (trusty_enqueue_nop_on_cpu+0x0/0x27c [trusty_core]) cpu=1
+    trusty-nop-0-1885    [000] d..1.   184.335197: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-1-1886    [001] d..1.   184.335198: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-1-1886    [001] d..2.   184.335695: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010001 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..2.   184.335696: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-1-1886    [001] d..3.   184.336872: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..3.   184.337138: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..1.   184.337602: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..2.   184.337650: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-1-1886    [001] d..1.   184.338166: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-1-1886    [001] d..2.   184.338298: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010001 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..3.   184.339989: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-1-1886    [001] d..3.   184.340901: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..1.   184.340990: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..2.   184.341036: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+     kworker/1:2-410     [001] d....   184.341403: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0xc4000083 x1=0x0 x3=0x0 x4=0x0
+     kworker/1:2-410     [001] d..1.   184.341817: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0xc4000061 r1=0x0 r2=0x1080 r3=0x18001
+     kworker/1:2-410     [001] d....   184.342275: enq: (trusty_enqueue_nop_on_cpu+0x0/0x27c [trusty_core]) cpu=1
+    trusty-nop-1-1886    [001] d..1.   184.344693: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-1-1886    [001] d..2.   184.344759: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010001 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..3.   184.344793: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+     kworker/2:1-45      [002] d....   184.345668: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0xc4000083 x1=0x0 x3=0x0 x4=0x0
+     kworker/2:1-45      [002] d..1.   184.346229: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0xc4000061 r1=0x0 r2=0x1080 r3=0x28001
+     kworker/2:1-45      [002] d....   184.346417: enq: (trusty_enqueue_nop_on_cpu+0x0/0x27c [trusty_core]) cpu=2
+    trusty-nop-2-1887    [002] d..1.   184.347116: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-2-1887    [002] d..2.   184.347285: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010002 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..1.   184.348537: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..2.   184.348786: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-1-1886    [001] d..3.   184.349658: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-2-1887    [002] d..3.   184.350150: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-1-1886    [001] d..1.   184.350171: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-1-1886    [001] d..2.   184.350209: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010001 x3=0x0 x4=0x0
+     kworker/3:2-592     [003] d....   184.350313: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0xc4000083 x1=0x0 x3=0x0 x4=0x0
+    trusty-nop-2-1887    [002] d..1.   184.350570: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-2-1887    [002] d..2.   184.350607: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010002 x3=0x0 x4=0x0
+     kworker/3:2-592     [003] d..1.   184.351058: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0xc4000061 r1=0x0 r2=0x1080 r3=0x38001
+    trusty-nop-1-1886    [001] d..3.   184.351063: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+     kworker/3:2-592     [003] d....   184.351224: enq: (trusty_enqueue_nop_on_cpu+0x0/0x27c [trusty_core]) cpu=3
+    trusty-nop-3-1888    [003] d..1.   184.351444: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.351475: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-2-1887    [002] d..3.   184.351752: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-2-1887    [002] d..1.   184.351842: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-1-1886    [001] d..1.   184.351894: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-2-1887    [002] d..2.   184.352019: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010002 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..3.   184.352837: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..3.   184.353045: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-1-1886    [001] dN.2.   184.353233: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010001 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..1.   184.353633: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.353811: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..1.   184.354823: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..2.   184.355136: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..3.   184.355786: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-2-1887    [002] d..3.   184.356272: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-1-1886    [001] dN.3.   184.356756: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..3.   184.356876: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..1.   184.357090: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.357126: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..1.   184.357159: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..2.   184.357261: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+          insmod-1873    [001] d....   184.357296: enq: (trusty_enqueue_nop_on_cpu+0x0/0x27c [trusty_core]) cpu=2
+          insmod-1873    [001] d....   184.357540: enq: (trusty_enqueue_nop_on_cpu+0x0/0x27c [trusty_core]) cpu=3
+    trusty-nop-3-1888    [003] dn.3.   184.358591: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..1.   184.358806: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.358840: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-2-1887    [002] d..1.   184.360823: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-2-1887    [002] d..2.   184.360874: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010002 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..3.   184.361751: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..3.   184.361808: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..1.   184.361936: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..2.   184.361967: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..3.   184.362273: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..1.   184.362318: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+     kworker/3:2-592     [003] d....   184.362333: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0xc4000083 x1=0x0 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..2.   184.362345: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+     kworker/3:2-592     [003] d..1.   184.362757: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0xc4000061 r1=0x0 r2=0x1080 r3=0x38001
+    trusty-nop-0-1885    [000] d..3.   184.362777: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..1.   184.362821: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..2.   184.362846: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+     kworker/3:2-592     [003] d....   184.362933: enq: (trusty_enqueue_nop_on_cpu+0x0/0x27c [trusty_core]) cpu=3
+    trusty-nop-3-1888    [003] d..1.   184.363068: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..3.   184.363083: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..2.   184.363098: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..1.   184.363121: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..2.   184.363305: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-2-1887    [002] d..3.   184.364416: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..3.   184.364534: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..3.   184.364666: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..1.   184.364785: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..2.   184.364818: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-2-1887    [002] d..1.   184.364876: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..1.   184.364878: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.364915: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-2-1887    [002] dn.2.   184.364917: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010002 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..3.   184.365983: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..1.   184.366033: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..2.   184.366066: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-2-1887    [002] dn.3.   184.366090: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..3.   184.366321: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..1.   184.366361: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..2.   184.366390: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..3.   184.366612: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..1.   184.366649: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..2.   184.366672: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..3.   184.366881: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..1.   184.366917: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..2.   184.366939: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-2-1887    [002] d..1.   184.367042: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-2-1887    [002] d..2.   184.367101: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010002 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..3.   184.367165: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..1.   184.367243: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..2.   184.367309: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-2-1887    [002] d..3.   184.367721: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-2-1887    [002] d..1.   184.367769: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-2-1887    [002] d..2.   184.367796: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010002 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..3.   184.367854: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..1.   184.367904: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..2.   184.367931: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-2-1887    [002] d..3.   184.368694: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..3.   184.369333: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..3.   184.369455: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..1.   184.369806: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..1.   184.369809: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..2.   184.369851: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..2.   184.369851: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..3.   184.370629: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..1.   184.370684: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..2.   184.370716: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..3.   184.370746: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..1.   184.370847: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.371038: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..3.   184.371330: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..1.   184.371376: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..2.   184.371401: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..3.   184.371743: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..1.   184.371816: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.371926: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..3.   184.372082: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..3.   184.372735: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..1.   184.373196: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.373230: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..3.   184.374028: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..1.   184.374079: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.374219: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..3.   184.375221: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..1.   184.375273: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.375438: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..3.   184.376170: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-2-1887    [002] d..1.   184.376605: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..1.   184.376628: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-2-1887    [002] d..2.   184.376675: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010002 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..2.   184.376678: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..1.   184.376799: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.376954: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..3.   184.377457: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-2-1887    [002] d..3.   184.377489: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..1.   184.377505: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-2-1887    [002] d..1.   184.377540: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..2.   184.377546: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..3.   184.377563: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-2-1887    [002] d..2.   184.377568: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010002 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..1.   184.377611: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.377772: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..3.   184.378236: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..1.   184.378381: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..2.   184.378417: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-2-1887    [002] d..3.   184.378437: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-2-1887    [002] d..1.   184.378492: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..3.   184.378502: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-2-1887    [002] d..2.   184.378519: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010002 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..1.   184.378551: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.378656: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-2-1887    [002] d..3.   184.379029: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-2-1887    [002] d..1.   184.379080: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-2-1887    [002] d..2.   184.379112: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010002 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..3.   184.379161: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..1.   184.379270: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..2.   184.379315: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..3.   184.379652: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..1.   184.379699: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.379869: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-2-1887    [002] d..3.   184.379912: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..3.   184.380134: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-1-1886    [001] d..1.   184.380377: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..1.   184.380444: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-1-1886    [001] d..2.   184.380468: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010001 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..2.   184.380486: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-1-1886    [001] d..3.   184.381012: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-1-1886    [001] d..1.   184.381098: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-1-1886    [001] d..2.   184.381297: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010001 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..3.   184.381698: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] dn.3.   184.382216: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-1-1886    [001] d..3.   184.383067: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..1.   184.383662: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..2.   184.383713: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..1.   184.383807: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.383854: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..3.   184.384127: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..1.   184.384495: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..2.   184.384547: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..3.   184.384992: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+          insmod-1873    [001] d....   184.385014: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0xc4000073 x1=0x70 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..3.   184.385203: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..1.   184.385251: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..1.   184.385267: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.385299: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..2.   184.385306: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..3.   184.385803: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..3.   184.385815: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..1.   184.385846: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..1.   184.385863: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..2.   184.385877: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..2.   184.385892: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..3.   184.386290: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..1.   184.386341: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..2.   184.386367: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..3.   184.386499: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..1.   184.386569: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.386596: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..3.   184.389607: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..3.   184.389645: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-1-1886    [001] d..1.   184.389879: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-1-1886    [001] d..2.   184.389932: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010001 x3=0x0 x4=0x0
+    trusty-nop-1-1886    [001] d..3.   184.390292: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..1.   184.390322: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-1-1886    [001] d..1.   184.390341: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..2.   184.390354: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-1-1886    [001] d..2.   184.390368: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010001 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..1.   184.390534: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.390592: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-2-1887    [002] d..1.   184.390939: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..3.   184.391101: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..1.   184.391159: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-2-1887    [002] d..2.   184.391162: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010002 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..2.   184.391191: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-1-1886    [001] d..3.   184.391513: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-1-1886    [001] d..1.   184.391584: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-1-1886    [001] d..2.   184.391720: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010001 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..3.   184.391728: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-2-1887    [002] d..3.   184.391792: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-2-1887    [002] d..1.   184.391844: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..1.   184.391865: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-2-1887    [002] d..2.   184.391938: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010002 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..3.   184.392041: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..1.   184.392358: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.392377: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..2.   184.392404: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..3.   184.393365: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..3.   184.393383: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..1.   184.393419: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-1-1886    [001] d..3.   184.393444: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..1.   184.393461: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..2.   184.393487: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..2.   184.393492: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-2-1887    [002] d..3.   184.393749: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..3.   184.394023: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..3.   184.394036: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..1.   184.394073: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..1.   184.394086: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..2.   184.394109: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..2.   184.394171: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..3.   184.394462: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..1.   184.394507: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..3.   184.394517: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..2.   184.394533: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..1.   184.394564: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.394620: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..3.   184.394883: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..3.   184.394919: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..1.   184.394926: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..2.   184.394952: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..1.   184.394972: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.395024: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..3.   184.395283: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..1.   184.395326: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..2.   184.395351: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..3.   184.395423: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..1.   184.395476: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.395622: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..3.   184.396519: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..3.   184.396532: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..1.   184.396729: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.396759: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..3.   184.397050: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..1.   184.397095: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.397120: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..3.   184.397359: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..1.   184.397401: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.397427: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..3.   184.397663: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..1.   184.397704: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.397727: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..3.   184.397952: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..1.   184.397991: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.398013: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..3.   184.398257: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..1.   184.398300: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.398324: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..3.   184.398552: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..1.   184.398591: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.398614: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..3.   184.398857: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..1.   184.398898: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.398922: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..3.   184.399150: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..1.   184.399191: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.399215: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..3.   184.399437: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..1.   184.399527: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.399560: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..3.   184.399854: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..1.   184.399899: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.399923: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..1.   184.400532: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-2-1887    [002] d..1.   184.400576: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..2.   184.400616: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-2-1887    [002] d..2.   184.400635: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010002 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..3.   184.400888: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..3.   184.401120: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..1.   184.401178: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-2-1887    [002] d..3.   184.401187: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..1.   184.401191: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..2.   184.401223: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-2-1887    [002] d..1.   184.401261: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.401297: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-2-1887    [002] d..2.   184.401322: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010002 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..3.   184.401939: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-2-1887    [002] d..3.   184.401939: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..3.   184.401952: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..1.   184.402019: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..1.   184.402021: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-2-1887    [002] d..1.   184.402024: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-2-1887    [002] d..2.   184.402068: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010002 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..2.   184.402068: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..2.   184.402070: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..3.   184.402712: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..3.   184.402713: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..1.   184.402799: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..1.   184.402801: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..2.   184.402855: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..2.   184.402856: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-1-1886    [001] d..1.   184.402866: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-1-1886    [001] d..2.   184.402945: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010001 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..3.   184.404492: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-1-1886    [001] d..3.   184.404519: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-2-1887    [002] d..3.   184.404810: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..3.   184.404811: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..1.   184.405347: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.405443: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-1-1886    [001] d..1.   184.405473: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-1-1886    [001] d..2.   184.405529: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010001 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..3.   184.406549: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..1.   184.406669: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.406709: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..3.   184.407514: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..1.   184.407598: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.407675: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-1-1886    [001] d..3.   184.408898: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..3.   184.408922: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..1.   184.409292: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.409348: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+          insmod-1873    [001] d..1.   184.409818: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000061 r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..3.   184.410006: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..1.   184.410058: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.410091: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+          insmod-1873    [001] d....   184.410274: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000004 a0=0x0
+          insmod-1873    [001] d....   184.410408: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x1 x4=0x3c000004
+    trusty-nop-3-1888    [003] d..3.   184.410824: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..1.   184.410907: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.410940: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+          insmod-1873    [001] d..1.   184.411419: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x0
+          insmod-1873    [001] d....   184.411902: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x2 x4=0x0
+    trusty-nop-0-1885    [000] d..1.   184.412543: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-2-1887    [002] d..1.   184.412590: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..2.   184.412606: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-2-1887    [002] d..2.   184.412651: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010002 x3=0x0 x4=0x0
+    trusty-nop-2-1887    [002] d..3.   184.414538: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-2-1887    [002] d..1.   184.414737: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-2-1887    [002] d..2.   184.414772: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010002 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..3.   184.415416: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..3.   184.415516: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+          insmod-1873    [001] d..1.   184.415579: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0xfffffff3
+    trusty-nop-0-1885    [000] d..1.   184.415627: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..2.   184.415656: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..1.   184.415673: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.415708: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-2-1887    [002] d..3.   184.417103: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..3.   184.417175: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..3.   184.417434: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..1.   184.417690: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.417726: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+     kworker/1:2-410     [001] d....   184.419659: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0xc4000083 x1=0x0 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..1.   184.420371: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..2.   184.420483: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..3.   184.420635: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+     kworker/1:2-410     [001] d..1.   184.420650: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0xc4000061 r1=0x0 r2=0x1080 r3=0x18001
+     kworker/1:2-410     [001] d....   184.420859: enq: (trusty_enqueue_nop_on_cpu+0x0/0x27c [trusty_core]) cpu=1
+    trusty-nop-3-1888    [003] d..1.   184.420966: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.421001: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..3.   184.421409: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..1.   184.421455: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..2.   184.421487: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-1-1886    [001] d..1.   184.421855: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-1-1886    [001] d..2.   184.421905: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010001 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] dn.3.   184.422206: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-1-1886    [001] d..3.   184.422919: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-1-1886    [001] d..1.   184.423077: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..1.   184.423128: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-1-1886    [001] d..2.   184.423131: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010001 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..2.   184.423244: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-3-1888    [003] d..3.   184.424983: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-1-1886    [001] d..3.   184.425180: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..1.   184.425226: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-0-1885    [000] d..3.   184.425243: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-3-1888    [003] d..2.   184.425281: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010003 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..1.   184.428367: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-3-1888    [003] d..3.   184.428401: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-0-1885    [000] d..2.   184.428417: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010000 x3=0x0 x4=0x0
+    trusty-nop-2-1887    [002] d..1.   184.428610: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-2-1887    [002] d..2.   184.428719: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010002 x3=0x0 x4=0x0
+    trusty-nop-0-1885    [000] d..3.   184.428904: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-2-1887    [002] d..3.   184.429053: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+     kworker/1:2-410     [001] d....   184.430326: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0xc4000083 x1=0x0 x3=0x0 x4=0x0
+     kworker/1:2-410     [001] d..1.   184.431162: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0xc4000061 r1=0x0 r2=0x1080 r3=0x18001
+     kworker/1:2-410     [001] d....   184.431524: enq: (trusty_enqueue_nop_on_cpu+0x0/0x27c [trusty_core]) cpu=1
+    trusty-nop-1-1886    [001] d..1.   184.431881: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-1-1886    [001] d..2.   184.432116: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010001 x3=0x0 x4=0x0
+    trusty-nop-1-1886    [001] d..3.   184.433397: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+    trusty-nop-1-1886    [001] d..1.   184.433810: stdcall: (trusty_std_call32+0x0/0x2c0 [trusty_core]) nr=0x3c000003 a0=0x0
+    trusty-nop-1-1886    [001] d..2.   184.433882: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006d x1=0x80010001 x3=0x0 x4=0x0
+    trusty-nop-1-1886    [001] d..3.   184.434641: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x8400006b r1=0x0 r2=0x0 r3=0x0
+          insmod-1873    [001] d....   184.436060: smc: (arm_smccc_1_2_smc+0x0/0x68) f=0x8400006f x1=0x8001 x3=0x2 x4=0x0
+          insmod-1873    [001] d..1.   184.436543: smcret: (__arm_ffa_fn_smc+0x10/0x20 [ffa_module] <- arm_smccc_1_2_smc) r0=0x84000070 r1=0x80010000 r2=0x0 r3=0x0

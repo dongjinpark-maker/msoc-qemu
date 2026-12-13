@@ -1,0 +1,52 @@
+waited 30 s for a quiet host
+2026-12-13 15:33:35  adb reboot (console log /var/tmp/cvd/1000/1797138635569374/home/cuttlefish/instances/cvd-1/logs/kernel.log, offset 4922984)
+
+phase                                    host s    step s    guest s
+firmware: first output                     8.14                     
+firmware: iROM -> BL1                      8.15      0.01           
+firmware: EPBL -> EL3_Monitor              8.27      0.11           
+LK starts                                  8.64      0.38           
+LK -> kernel                               9.75      1.11           
+kernel: first line                         9.80      0.05       0.00
+kernel: pKVM initialised                  12.05      2.25       1.83
+kernel: runs /init                        13.76      1.71       3.54
+init: first stage                         13.83      0.07       3.61
+init: second stage                        16.48      2.65       6.26
+init: starts zygote                       43.99     27.51      33.77
+init: starts bootanim                     62.86     18.87      52.64
+init: sys.boot_completed = 1             190.52    127.66     180.30
+adb: launcher in focus                   365.43    174.91           
+
+reboot command -> sys.boot_completed: 190.5 s
+reboot command -> launcher in focus:  365.4 s
+QEMU CPU time at sys.boot_completed: vCPU threads 530.8 s (user 504.9, system 25.9), other threads 22.0 s
+host load average: 1.19 2.45 3.88 before, 2.57 2.58 3.41 after
+host speed check (a fixed single-thread loop): 0.175 s before, 0.228 s after
+other work on the host until sys.boot_completed: 0.2 CPUs on average, 0.5 in the busiest 10 s
+
+console silent for 1 s or more after /init started (guest clock):
+   14.1 s after    161.67: servicemanager: Caller(pid=1259,uid=1002,sid=u:r:bluetooth:s0) Found android.hardware.bluetooth.audio.IBluetoo
+                        then: servicemanager: Caller(pid=1556,uid=10084,sid=u:r:priv_app:s0:c512,c768) Found android.hardware.graphics.alloc
+    6.4 s after    261.26: type=1320 audit(1797143887.148:259): 
+                        then: type=1400 audit(1797143893.568:260): avc:  denied  { write } for  comm="binder:2442_1" name="logdr" dev="tmpfs
+    5.7 s after    250.49: type=1320 audit(1797143876.364:255): 
+                        then: init: Untracked process (pid: 2292 name: (input) ppid: 1 pgrp: 2289 state: Z) exited with status 129
+    5.2 s after    282.35: libprocessgroup: Removed cgroup /sys/fs/cgroup/system/uid_0/pid_1714
+                        then: type=1400 audit(1797143913.492:268): avc:  denied  { write } for  comm="binder:2569_1" name="logdr" dev="tmpfs
+    5.2 s after    245.29: servicemanager: Caller(pid=620,uid=1000,sid=u:r:hal_sensors_default:s0) Found android.system.suspend.ISystemSu
+                        then: type=1400 audit(1797143876.364:255): avc:  denied  { read } for  comm="binder:2362_1" name="u:object_r:misctrl
+    5.0 s after    312.62: type=1320 audit(1797143938.488:279): 
+                        then: type=1400 audit(1797143943.528:280): avc:  denied  { write } for  comm="binder:2681_1" name="logdr" dev="tmpfs
+    5.0 s after    129.11: type=1320 audit(1797143755.008:234): 
+                        then: servicemanager: Caller(pid=1284,uid=1068,sid=u:r:secure_element:s0:c44,c260,c512,c768) Found android.hardware.
+    4.8 s after    329.42: type=1320 audit(1797143955.312:287): 
+                        then: type=1400 audit(1797143960.116:288): avc:  denied  { write } for  comm="mediaextractor" name="logdr" dev="tmpf
+    4.8 s after    347.50: type=1320 audit(1797143973.376:295): 
+                        then: audit: audit_lost=42 audit_rate_limit=5 audit_backlog_limit=64
+    4.7 s after    338.52: type=1320 audit(1797143964.396:291): 
+                        then: type=1400 audit(1797143969.156:292): avc:  denied  { write } for  comm="binder:2720_1" name="logdr" dev="tmpfs
+    4.4 s after     91.94: servicemanager: Caller(pid=895,uid=1000,sid=u:r:system_server:s0) Found android.hardware.sensors.ISensors/defa
+                        then: servicemanager: Caller(pid=895,uid=1000,sid=u:r:system_server:s0) Found android.hardware.npu.IScheduling/defau
+    4.3 s after    289.02: libprocessgroup: Removed cgroup /sys/fs/cgroup/system/uid_1000/pid_2624
+                        then: type=1400 audit(1797143919.224:271): avc:  denied  { read } for  comm="binder:2626_1" name="u:object_r:misctrl
+exit=0 (QEMU build: qemu-system-aarch64.p8)

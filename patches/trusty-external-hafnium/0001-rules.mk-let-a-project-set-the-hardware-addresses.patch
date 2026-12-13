@@ -1,0 +1,31 @@
+diff --git a/rules.mk b/rules.mk
+index 3e5c1ca..358c1ec 100644
+--- a/rules.mk
++++ b/rules.mk
+@@ -170,15 +170,21 @@ HAFNIUM_FLAGS += \
+ 	-DHF_NUM_INTIDS=1024 \
+ 	-DSECURE_WORLD=1 \
+ 
+-# Hardware flags
++# Hardware flags. The defaults are the QEMU "virt" machine; a project for another machine
++# with the same devices sets the HAFNIUM_HW_* variables before including this file.
++HAFNIUM_HW_GICD_BASE ?= 0x08000000
++HAFNIUM_HW_GICR_BASE ?= 0x080A0000
++HAFNIUM_HW_PL011_BASE ?= 0x09000000
++HAFNIUM_HW_ORIGIN_ADDRESS ?= 0xe200000
++
+ HAFNIUM_FLAGS += \
+ 	-DGIC_VERSION=3 \
+-	-DGICD_BASE=0x08000000 \
+-	-DGICR_BASE=0x080A0000 \
++	-DGICD_BASE=$(HAFNIUM_HW_GICD_BASE) \
++	-DGICR_BASE=$(HAFNIUM_HW_GICR_BASE) \
+ 	-DGICR_FRAMES=8 \
+-	-DPL011_BASE=0x09000000 \
++	-DPL011_BASE=$(HAFNIUM_HW_PL011_BASE) \
+ 
+-HAFNIUM_ORIGIN_ADDRESS := 0xe200000
++HAFNIUM_ORIGIN_ADDRESS := $(HAFNIUM_HW_ORIGIN_ADDRESS)
+ else
+ $(error unrecognized Hafnium platform: $(HAFNIUM_PLATFORM))
+ endif

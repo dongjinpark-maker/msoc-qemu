@@ -1,0 +1,89 @@
+18:48:30 boot_completed, uptime 205 s (boot after the panic of logs/169)
+18:48:51 ko_test trusty exit=0 (8 PASS lines)
+18:48:51 -- A: 2 rounds x 4 clients (one per CPU) x 100 round trips, no pause
+round 1 cpumask 4: OK 100 round trips
+round 1 cpumask 1: OK 100 round trips
+round 1 cpumask 8: TIMEOUT no response to request 33 of 100 within 5 s
+round 1 cpumask 2: TIMEOUT no response to request 40 of 100 within 5 s
+round 2 cpumask 1: OK 100 round trips
+round 2 cpumask 2: OK 100 round trips
+round 2 cpumask 8: TIMEOUT no response to request 32 of 100 within 5 s
+round 2 cpumask 4: TIMEOUT no response to request 43 of 100 within 5 s
+18:49:10 bad console lines: 0
+18:49:11 -- B: the same with a 5 ms pause after each response
+round 1 cpumask 1: OK 100 round trips
+round 1 cpumask 4: OK 100 round trips
+round 1 cpumask 2: OK 100 round trips
+round 1 cpumask 8: OK 100 round trips
+round 2 cpumask 8: OK 100 round trips
+round 2 cpumask 4: OK 100 round trips
+round 2 cpumask 1: OK 100 round trips
+round 2 cpumask 2: OK 100 round trips
+18:49:32 bad console lines: 0
+18:49:32 -- single client afterwards
+        PASS  50 more round trips, 33.1 ms each
+        RESULT PASS
+RESULT PASS
+18:49:44 bad console lines: 0, uptime 279 s
+18:49:44 == done
+
+== tools used above (not kept in the repository)
+-- par.sh
+#!/system/bin/sh
+# par.sh <rounds> <round trips> <gap us>: four clients at once, one pinned to each CPU
+cd /data/local/tmp/msoc
+r=1
+while [ $r -le $1 ]; do
+  for c in 1 2 4 8; do taskset $c ./tipc_stress $2 $3 "round $r cpumask $c:" & done
+  wait
+  r=$((r+1))
+done
+-- tipc_stress.c (built like apps/*: aarch64-linux-gnu-gcc -static -O2)
+/* Scratch stress client: N request/response round trips with the AVB app over TIPC, with an
+ * optional pause between a response and the next request, and a timeout on each response.
+ * usage: tipc_stress <round trips> <gap in microseconds> [<tag>] */
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <unistd.h>
+
+#define TIPC_IOC_CONNECT _IOW('r', 0x80, char *)
+struct avb_message { uint32_t cmd, result, payload[4]; };
+
+int main(int argc, char **argv)
+{
+	int n = argc > 1 ? atoi(argv[1]) : 50, gap = argc > 2 ? atoi(argv[2]) : 0, i;
+	const char *tag = argc > 3 ? argv[3] : "";
+	struct avb_message req = { .cmd = 2u << 1 }, resp;
+	struct pollfd p;
+	int fd = open("/dev/trusty-ipc-dev0", O_RDWR);
+
+	if (fd < 0 || ioctl(fd, TIPC_IOC_CONNECT, "com.android.trusty.avb")) {
+		printf("%s FAIL connect: %s\n", tag, strerror(errno));
+		return 1;
+	}
+	for (i = 0; i < n; i++) {
+		if (write(fd, &req, 8) != 8) {
+			printf("%s FAIL write %d: %s\n", tag, i, strerror(errno));
+			return 1;
+		}
+		p.fd = fd; p.events = POLLIN;
+		if (poll(&p, 1, 5000) <= 0) {
+			printf("%s TIMEOUT no response to request %d of %d within 5 s\n", tag, i + 1, n);
+			return 2;
+		}
+		if (read(fd, &resp, sizeof(resp)) != 12 || resp.result) {
+			printf("%s FAIL response %d\n", tag, i);
+			return 1;
+		}
+		if (gap)
+			usleep(gap);
+	}
+	printf("%s OK %d round trips\n", tag, n);
+	return 0;
+}

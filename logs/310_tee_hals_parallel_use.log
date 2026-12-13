@@ -1,0 +1,9 @@
+# KeyMint and Gatekeeper in Trusty, used at the same time (2026-12-13 20:18:54)
+# three loops at once on the device: scratch script hal_stress.sh 20 (keystore_cli_v2 generate/sign-verify/delete twice, cmd lock_settings verify)
+gatekeeper loop: 20/20 PIN checks
+keymint loop 1: 20/20 generate+sign+verify
+keymint loop 2: 20/20 generate+sign+verify
+    1m04.19s real     0m23.27s user     0m23.11s system
+vendor.keymint-rust=running pid=493
+vendor.gatekeeper_default=running pid=676
+storageproxyd=running pid=653

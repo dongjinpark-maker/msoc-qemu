@@ -1,0 +1,51 @@
+waited 50 s for a quiet host
+2026-12-13 14:01:13  adb reboot (console log /var/tmp/cvd/1000/1797136785725090/home/cuttlefish/instances/cvd-1/logs/kernel.log, offset 1670747)
+
+phase                                    host s    step s    guest s
+firmware: first output                     6.43                     
+firmware: iROM -> BL1                      6.44      0.01           
+firmware: EPBL -> EL3_Monitor              6.56      0.12           
+LK starts                                  6.94      0.39           
+LK -> kernel                               8.10      1.16           
+kernel: first line                         8.15      0.05       0.00
+kernel: pKVM initialised                  10.21      2.06       1.66
+kernel: runs /init                        11.84      1.63       3.28
+init: first stage                         11.89      0.05       3.34
+init: second stage                        14.18      2.29       5.62
+init: starts zygote                       37.39     23.21      28.84
+init: starts bootanim                     56.49     19.10      47.94
+init: sys.boot_completed = 1             153.67     97.18     145.11
+adb: launcher in focus                   266.17    112.51           
+
+reboot command -> sys.boot_completed: 153.7 s
+reboot command -> launcher in focus:  266.2 s
+QEMU CPU time at sys.boot_completed: vCPU threads 417.6 s (user 389.0, system 28.6), other threads 15.8 s
+host load average: 5.00 8.04 8.12 before, 2.91 4.75 6.62 after
+other work on the host until sys.boot_completed: 0.8 CPUs on average, 1.6 in the busiest 10 s
+
+console silent for 1 s or more after /init started (guest clock):
+    8.8 s after    133.52: servicemanager: Caller(pid=1250,uid=1002,sid=u:r:bluetooth:s0) Found android.hardware.bluetooth.audio.IBluetoo
+                        then: servicemanager: Caller(pid=1527,uid=10084,sid=u:r:priv_app:s0:c512,c768) Found android.hardware.graphics.alloc
+    7.1 s after    101.83: servicemanager: Caller(pid=892,uid=1000,sid=u:r:system_server:s0) Found android.hardware.gnss.IGnss/default in
+                        then: servicemanager: Caller(pid=1269,uid=1068,sid=u:r:secure_element:s0:c44,c260,c512,c768) Found android.hardware.
+    4.5 s after    170.39: libbinder.BpBinder: onLastStrongRef automatically unlinking death recipients for binder (0xb4000077e1226bf0) w
+                        then: servicemanager: Notifying android.hardware.dumpstate.IDumpstateDevice/default they don't (previously: do) have
+    3.6 s after    191.51: type=1320 audit(1797138273.604:255): 
+                        then: type=1400 audit(1797138277.236:256): avc:  denied  { write } for  comm="binder:2208_1" name="logdr" dev="tmpfs
+    3.6 s after    155.18: servicemanager: Caller(pid=1714,uid=1013,sid=u:r:mediacodeclist_generator:s0) Found android.hardware.media.c2.
+                        then: type=1400 audit(1797138240.884:240): avc:  denied  { write } for  comm="binder:1419_1" name="logdr" dev="tmpfs
+    3.4 s after    162.80: servicemanager: Caller(pid=1609,uid=10073,sid=u:r:untrusted_app_30:s0:c73,c256,c512,c768) Found mapper/minigbm
+                        then: type=1400 audit(1797138248.336:244): avc:  denied  { write } for  comm="binder:1789_1" name="logdr" dev="tmpfs
+    3.4 s after    247.43: type=1320 audit(1797138329.532:295): 
+                        then: type=1400 audit(1797138332.964:296): avc:  denied  { write } for  comm="binder:2496_1" name="logdr" dev="tmpfs
+    3.2 s after    231.81: type=1320 audit(1797138313.904:283): 
+                        then: audit: audit_lost=33 audit_rate_limit=5 audit_backlog_limit=64
+    3.1 s after    185.23: type=1320 audit(1797138267.336:251): 
+                        then: type=1400 audit(1797138270.460:252): avc:  denied  { write } for  comm="mediaextractor" name="logdr" dev="tmpf
+    3.0 s after    197.99: type=1320 audit(1797138280.064:259): 
+                        then: type=1400 audit(1797138283.108:260): avc:  denied  { write } for  comm="binder:2298_1" name="logdr" dev="tmpfs
+    2.9 s after    221.16: type=1320 audit(1797138303.268:275): 
+                        then: audit: audit_lost=27 audit_rate_limit=5 audit_backlog_limit=64
+    2.8 s after     79.92: libbinder.AidlLazyServiceRegistrar: Shutdown prevented by forcePersist override flag.
+                        then: servicemanager: Caller(pid=892,uid=1000,sid=u:r:system_server:s0) Found android.hardware.npu.IScheduling/defau
+exit=0

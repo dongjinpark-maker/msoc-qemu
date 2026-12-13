@@ -1,0 +1,30 @@
+# Prebuilt Android images and host tools (3 GB+). Re-create with scripts/s0_fetch.sh.
+/cf/
+
+# Logs that every run appends to. A snapshot of the QEMU command line is kept in logs/s1_qemu_cmdline.txt.
+/logs/qemu_cmdline.log
+/logs/qemu_wrap.log
+/logs/vhost_device_vsock.log
+/logs/vsock_tcp_proxy.log
+/logs/sensors_gate.log
+
+__pycache__/
+*.pyc
+
+# Smoke test output of each run
+/logs/smoke_*.log
+
+# Third-party source trees and build output (re-fetch from the pinned tags in plan.md)
+/src/
+/build/
+
+# Large build logs (re-create by building)
+/logs/12_qemu_configure.log
+/logs/13_qemu_build.log
+/logs/15_lk_exynos_*_build.log
+/logs/16_lk_upstream_build.log
+/logs/07_stop.log
+/logs/19_lk_android_build.log
+/logs/23_lk_bl33_build.log
+/logs/25_tfa_build.log
+/logs/rpmb_dev.log

@@ -1,0 +1,8 @@
+08:05:12 PASS  adb boot_completed (1s)
+08:05:13 PASS  build fingerprint (generic/aosp_cf_arm64_only_phone/vsoc_arm64_only:17/CP4A.261205.010/17174557:userdebug/test-keys)
+08:05:13 PASS  kernel release (6.18.32-android17-5-g7db742ad9d16-ab16041044-4k)
+08:06:36 PASS  launcher in focus (Launcher3)
+08:07:04 PASS  fastbootd (22s, product: vsoc_arm64_only)
+08:07:12 PASS  bootloader fastboot (8s, version-bootloader: LK-PCAMR_LOCAL)
+08:10:25 PASS  reboot to Android (183s)
+08:10:25 RESULT PASS total 314s

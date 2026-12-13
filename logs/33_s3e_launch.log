@@ -1,0 +1,31 @@
+cvd(2220945)  I 12-11 06:31:25 2220945 2220945 main.cc:141] version: 1.57.15 | VCS: de4c8b977427d96cb387876232f8492e1a765960
+SetFlagDefaultsFromConfig: No flag defaults to override.
+  Run `cvd logs` to report paths to device logs.
+  Point your browser to https://localhost:8443 to interact with the device.
+  Serial console is disabled; use -console=true to enable it.
+  Launcher Build ID: de4c8b977427d96cb387876232f8492e1a765960
+Virtual device booted successfully
+Requesting status for instance cvd-1
+run_cvd is active for instance cvd-1
+{
+	"group_name" : "cvd_1",
+	"instances" : 
+	[
+		{
+			"adb_port" : 6520,
+			"adb_serial" : "127.0.0.1:6520",
+			"assembly_dir" : "/var/tmp/cvd/1000/1796938285205623/home/cuttlefish/assembly",
+			"displays" : 
+			[
+				"720 x 1348 ( 280 )"
+			],
+			"instance_dir" : "/var/tmp/cvd/1000/1796938285205623/home/cuttlefish/instances/cvd-1",
+			"instance_name" : "1",
+			"status" : "Running",
+			"web_access" : "https://localhost:1443/devices/cvd_1-1-1/files/client.html",
+			"webrtc_device_id" : "cvd_1-1-1"
+		}
+	],
+	"metrics_dir" : "/var/tmp/cvd/1000/1796938285205623/home/metrics",
+	"start_time" : "2026-12-11 06:31:25"
+}

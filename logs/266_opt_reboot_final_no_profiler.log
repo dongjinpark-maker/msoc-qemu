@@ -1,0 +1,51 @@
+waited 30 s for a quiet host
+2026-12-13 14:26:04  adb reboot (console log /var/tmp/cvd/1000/1797138635569374/home/cuttlefish/instances/cvd-1/logs/kernel.log, offset 1509836)
+
+phase                                    host s    step s    guest s
+firmware: first output                     5.70                     
+firmware: iROM -> BL1                      5.71      0.01           
+firmware: EPBL -> EL3_Monitor              5.82      0.10           
+LK starts                                  6.13      0.31           
+LK -> kernel                               7.14      1.01           
+kernel: first line                         7.19      0.05       0.00
+kernel: pKVM initialised                   9.06      1.87       1.52
+kernel: runs /init                        10.53      1.47       2.99
+init: first stage                         10.57      0.04       3.04
+init: second stage                        12.60      2.03       5.06
+init: starts zygote                       32.93     20.33      25.39
+init: starts bootanim                     48.05     15.12      40.51
+init: sys.boot_completed = 1             135.56     87.52     128.02
+adb: launcher in focus                   233.71     98.15           
+
+reboot command -> sys.boot_completed: 135.6 s
+reboot command -> launcher in focus:  233.7 s
+QEMU CPU time at sys.boot_completed: vCPU threads 371.3 s (user 345.0, system 26.2), other threads 12.5 s
+host load average: 2.90 3.86 4.76 before, 3.42 3.53 4.38 after
+other work on the host until sys.boot_completed: 0.2 CPUs on average, 0.4 in the busiest 10 s
+
+console silent for 1 s or more after /init started (guest clock):
+    7.1 s after    138.66: init: ... started service 'mediaextractor' has pid 1780
+                        then: servicemanager: Caller(pid=1294,uid=1000,sid=u:r:system_app:s0) Found android.hardware.dumpstate.IDumpstateDev
+    6.1 s after    115.95: init: ... started service 'mediaextractor' has pid 1554
+                        then: servicemanager: Caller(pid=1532,uid=10084,sid=u:r:priv_app:s0:c512,c768) Found android.hardware.graphics.alloc
+    5.3 s after     88.68: libbinder.AidlLazyServiceRegistrar: Shutdown prevented by forcePersist override flag.
+                        then: servicemanager: Caller(pid=1265,uid=1068,sid=u:r:secure_element:s0:c44,c260,c512,c768) Found android.hardware.
+    5.0 s after    122.05: servicemanager: Caller(pid=1532,uid=10084,sid=u:r:priv_app:s0:c512,c768) Found mapper/minigbm in device VINTF 
+                        then: init: Service 'bootanim' (pid 821) exited with status 0 oneshot service took 86.459999 seconds in background
+    3.3 s after    112.18: servicemanager: Caller(pid=1248,uid=1002,sid=u:r:bluetooth:s0) Found android.hardware.bluetooth.audio.IBluetoo
+                        then: type=1400 audit(1797139687.852:235): avc:  denied  { write } for  comm="mediaextractor" name="logdr" dev="tmpf
+    3.3 s after    220.33: type=1320 audit(1797139792.636:287): 
+                        then: type=1400 audit(1797139795.956:288): avc:  denied  { write } for  comm="binder:2530_1" name="logdr" dev="tmpfs
+    3.3 s after    214.08: type=1320 audit(1797139786.388:283): 
+                        then: type=1400 audit(1797139789.656:284): avc:  denied  { write } for  comm="binder:2503_1" name="logdr" dev="tmpfs
+    3.1 s after    167.12: type=1320 audit(1797139739.424:251): 
+                        then: type=1400 audit(1797139742.564:252): avc:  denied  { write } for  comm="binder:2188_1" name="logdr" dev="tmpfs
+    3.1 s after    160.54: GceEventReporter: VIRTUAL_DEVICE_BOOT_COMPLETED
+                        then: init: Untracked process (pid: 1833 name: (input) ppid: 1 pgrp: 1831 state: Z) exited with status 129
+    3.1 s after     67.35: healthd: battery none chg=
+                        then: servicemanager: Caller(pid=893,uid=1000,sid=u:r:system_server:s0) Found android.hardware.npu.IScheduling/defau
+    3.0 s after    135.04: servicemanager: Caller(pid=1696,uid=1013,sid=u:r:mediacodeclist_generator:s0) Found android.hardware.media.c2.
+                        then: type=1400 audit(1797139710.340:240): avc:  denied  { write } for  comm="mediaextractor" name="logdr" dev="tmpf
+    2.9 s after    196.72: type=1320 audit(1797139769.028:271): 
+                        then: audit: audit_lost=24 audit_rate_limit=5 audit_backlog_limit=64
+exit=0

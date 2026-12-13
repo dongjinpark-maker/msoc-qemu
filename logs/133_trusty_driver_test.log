@@ -1,0 +1,29 @@
+kernel: 6.18.32-android17-5-g7db742ad9d16-ab16041044-4k
+module: 6.18.32-android17-5-g7db742ad9d16-ab16041044-4k SMP preempt mod_unload modversions aarch64
+PASS  push to /data/local/tmp/msoc
+PASS  insmod ffa-core.ko
+PASS  insmod ffa-module.ko
+PASS  insmod trusty-core.ko
+PASS  insmod trusty-ffa.ko
+PASS  insmod trusty-ipc.ko
+PASS  insmod trusty-virtio.ko
+        PASS  driver read Trusty's version: Project: msoc-trusty-hafnium, Build: local, Built: 14:09:55 Dec 11 2026
+        PASS  open /dev/trusty-ipc-dev0
+        PASS  connect to com.android.trusty.avb
+        PASS  AVB app answered: 12 bytes, cmd 0x5, result 0, version 1
+        PASS  50 more round trips, 28.6 ms each
+        PASS  connect to a port that does not exist is refused (Transport endpoint is not connected)
+        RESULT PASS
+PASS  test program trusty
+      the modules stay loaded (module.conf: KEEP)
+kernel log:
+        [  187.212337] ARM FF-A: Driver version 1.2
+        [  187.212766] ARM FF-A: Firmware version 1.2 found
+        [  187.520238] ARM FF-A: __do_sched_recv_cb: Invalid partition ID 0x8001
+        [  187.521461] ARM FF-A: __do_sched_recv_cb: Invalid partition ID 0x8001
+        [  187.524542] ARM FF-A: __do_sched_recv_cb: Invalid partition ID 0x8001
+        [  199.526428] trusty_ipc virtio14: vring0: va(id)  00000000352b4615(2) qsz 32 notifyid 1
+        [  199.529346] trusty_ipc virtio14: vring1: va(id)  000000008a7d1070(3) qsz 32 notifyid 2
+        [  199.604246] trusty_ipc virtio14: is online
+        [  199.612851] trusty_ipc virtio14: TIPC reusing mapped message buffers
+RESULT PASS

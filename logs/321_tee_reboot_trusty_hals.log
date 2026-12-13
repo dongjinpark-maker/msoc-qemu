@@ -1,0 +1,52 @@
+waited 30 s for a quiet host
+2026-12-13 20:57:44  adb reboot (console log /var/tmp/cvd/1000/1797162772613759/home/cuttlefish/instances/cvd-1/logs/kernel.log, offset 595950)
+
+phase                                    host s    step s    guest s
+firmware: first output                     7.20                     
+firmware: iROM -> BL1                      7.21      0.01           
+firmware: EPBL -> EL3_Monitor              7.31      0.10           
+LK starts                                  7.56      0.26           
+LK -> kernel                               8.64      1.08           
+kernel: first line                         8.70      0.05       0.00
+kernel: pKVM initialised                   9.95      1.25       0.94
+kernel: runs /init                        11.50      1.55       2.48
+init: first stage                         11.56      0.06       2.54
+init: second stage                        13.63      2.07       4.62
+init: starts zygote                       33.61     19.98      24.59
+init: starts bootanim                     44.52     10.91      35.51
+init: sys.boot_completed = 1             106.85     62.33      97.84
+adb: launcher in focus                   183.71     76.86           
+
+reboot command -> sys.boot_completed: 106.9 s
+reboot command -> launcher in focus:  183.7 s
+QEMU CPU time at sys.boot_completed: vCPU threads 397.9 s (user 381.1, system 16.8), other threads 16.5 s
+host load average: 6.58 4.82 3.90 before, 4.76 4.51 3.94 after
+host speed check (a fixed single-thread loop): 0.252 s before, 0.223 s after
+host power: AC1/online 1, BAT1/status Charging, BAT1/capacity 79
+other work on the host until sys.boot_completed: 0.4 CPUs on average, 0.9 in the busiest 10 s
+
+console silent for 1 s or more after /init started (guest clock):
+    3.6 s after    135.38: type=1320 audit(1797163208.200:255): 
+                        then: type=1400 audit(1797163211.848:256): avc:  denied  { write } for  comm="binder:2389_1" name="logdr" dev="tmpfs
+    3.5 s after     92.99: init: ... started service 'mediaextractor' has pid 1579
+                        then: init: Service 'bootanim' (pid 897) exited with status 0 oneshot service took 60.897999 seconds in background
+    3.4 s after     78.70: servicemanager: Caller(pid=965,uid=1000,sid=u:r:system_server:s0) Found android.hardware.gnss.IGnss/default in
+                        then: servicemanager: Caller(pid=1242,uid=10089,sid=u:r:platform_app:s0:c512,c768) Found android.hardware.graphics.a
+    3.3 s after     61.08: healthd: battery none chg=
+                        then: servicemanager: Caller(pid=965,uid=1000,sid=u:r:system_server:s0) Found android.hardware.npu.IScheduling/defau
+    2.9 s after    167.41: type=1320 audit(1797163240.232:279): 
+                        then: audit: audit_lost=30 audit_rate_limit=5 audit_backlog_limit=64
+    2.7 s after    129.87: init: Untracked process (pid: 1876 name: (cmd) ppid: 1 pgrp: 1868 state: Z) did not have an associated service
+                        then: audit: audit_lost=9 audit_rate_limit=5 audit_backlog_limit=64
+    2.7 s after     82.57: libbinder.AidlLazyServiceRegistrar: Shutdown prevented by forcePersist override flag.
+                        then: servicemanager: Caller(pid=1376,uid=1068,sid=u:r:secure_element:s0:c44,c260,c512,c768) Found android.hardware.
+    2.5 s after    154.53: init: ... started service 'mediaextractor' has pid 2542
+                        then: type=1400 audit(1797163229.908:271): avc:  denied  { read } for  comm="binder:2542_1" name="u:object_r:misctrl
+    2.4 s after     89.91: servicemanager: Caller(pid=1384,uid=1001,sid=u:r:radio:s0) Found android.hardware.radio.config.IRadioConfig/de
+                        then: type=1400 audit(1797163165.168:235): avc:  denied  { write } for  comm="binder:818_1" name="logdr" dev="tmpfs"
+    2.4 s after    127.14: init: ... started service 'mediaextractor' has pid 2272
+                        then: type=1400 audit(1797163202.328:251): avc:  denied  { read } for  comm="binder:2272_1" name="u:object_r:misctrl
+    2.3 s after    165.08: init: ... started service 'mediaextractor' has pid 2585
+                        then: type=1400 audit(1797163240.232:279): avc:  denied  { read } for  comm="binder:2585_1" name="u:object_r:misctrl
+    2.2 s after    124.33: servicemanager: Caller(pid=679,uid=1000,sid=u:r:hal_sensors_default:s0) Found android.system.suspend.ISystemSu
+                        then: type=1400 audit(1797163199.404:248): avc:  denied  { write } for  comm="binder:2103_1" name="logdr" dev="tmpfs

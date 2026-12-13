@@ -1,0 +1,41 @@
+# Android side of the Trusty services of the msoc device: KeyMint and Gatekeeper HALs that
+# pass every request to the trusted apps in Trusty, and the storage proxy that lets Trusty
+# keep files and reach the RPMB device. The programs come from the Android build that the
+# Trusty tree is tested with (scripts/trusty_hals_build.sh).
+#
+# The two HAL services carry the names of the services in Cuttlefish's host-backed HAL
+# packages (com.android.hardware.keymint.rust_cf_remote, com.android.hardware.gatekeeper.cf_remote),
+# which scripts/s1_launch.sh selects. init reads /odm/etc/init before it reads a package
+# and ignores a second definition of a service name, so these definitions run and the
+# packages only contribute their interface declarations.
+
+service vendor.keymint-rust /odm/bin/hw/android.hardware.security.keymint-service.trusty_tee \
+        --dev /dev/trusty-ipc-dev0
+    class early_hal
+    user nobody
+    group drmrpc
+    # The keymint service is not allowed to restart.
+    # If it crashes, a device restart is required.
+    oneshot
+
+service vendor.gatekeeper_default /odm/bin/hw/android.hardware.gatekeeper-service.trusty \
+        --dev /dev/trusty-ipc-dev0
+    class hal
+    user system
+    group system
+
+# The RPMB device is the virtio serial port "rpmb0" that scripts/qemu-wrap adds as the last
+# virtio device on the PCI bus; behind it is the mock program rpmb_dev on the host. The
+# number in the name is that device's place among the virtio devices: Cuttlefish has
+# fourteen (virtio0 to virtio13), so the port is vport14p1. Started early for RPMB alone,
+# and again when /data is there for Trusty's files.
+service storageproxyd /odm/bin/storageproxyd -d /dev/trusty-ipc-dev0 \
+        -r /dev/vport14p1 -p /data/vendor/ss -t virt
+    class early_hal
+    user system
+    group system
+
+on post-fs-data
+    mkdir /data/vendor/ss 0770 root system
+    mkdir /data/vendor/ss/persist 0770 root system
+    restart storageproxyd

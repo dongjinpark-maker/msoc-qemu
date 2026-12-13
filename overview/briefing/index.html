@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#090e16">
+<title>카메라가 켜졌다고요? · RTL 변경으로 시작하는 SW 선개발</title>
+<link rel="stylesheet" href="briefing.css">
+</head>
+<body>
+<div id="pitch" hidden role="region" aria-label="모바일 SoC 선개발 핵심 발표">
+  <div class="pitchInner">
+    <div class="pitchTop">
+      <b><i class="spark"></i> MOBILE SoC</b>
+      <span>카메라 시작 제어 &nbsp; / &nbsp; 예제 실행 기록</span>
+      <button id="openDetail">상세 자료 ↗</button>
+    </div>
+    <div class="pitchPage">
+      <div id="pitchCopy" aria-live="polite">
+        <div id="pitchLabel"></div>
+        <h1 id="pitchTitle"></h1>
+        <p id="pitchReason"></p>
+        <div id="pitchTake"></div>
+      </div>
+      <div class="pitchFigure">
+        <canvas id="pitchDie" width="1248" height="1080" aria-hidden="true"></canvas>
+        <div id="pitchTable">
+          <div id="pitchGuard"></div>
+          <div class="pitchLine pitchCols"><span>클록 준비 시점</span><b id="modelName"></b><b>새 설계 · RTL</b></div>
+          <div id="pitchRows"></div>
+          <div class="pitchProof"><span id="pitchCount"></span><button id="pitchTrace">실행 순서 보기 ↗</button></div>
+        </div>
+        <div id="pitchAsk" hidden>
+          <p>RTL 공개일부터 걸린 시간을 비교합니다</p>
+          <div><small>기존 방식</small><strong>통합본에서 처음 실패를 확인하기까지</strong></div>
+          <div><small>선개발</small><strong>모델을 준비하고 PC에서 실패를 재현하기까지</strong></div>
+          <p>더 일찍 찾고, RTL 결과가 일치하고, 총 작업 시간이 늘지 않을 때만 10건으로 확대합니다.</p>
+        </div>
+      </div>
+    </div>
+    <div class="pitchFoot">
+      <nav id="pitchNav" aria-label="핵심 발표 순서">
+        <button>놓친 오류</button><button>실패 재현</button><button>SW 수정</button><button>결정</button>
+      </nav>
+      <div class="pitchActions"><button id="pitchPrev" aria-label="이전 장">←</button><button id="pitchNext"></button></div>
+    </div>
+  </div>
+</div>
+<dialog id="pitchRecord" aria-labelledby="prTitle">
+  <div class="prHead"><h3 id="prTitle">같은 조건에서 비교한 세 번의 실행</h3><button aria-label="닫기" id="prClose">×</button></div>
+  <label>클록 준비 시점 <select id="prSlot"></select></label>
+  <div id="prResults"></div>
+  <p>ARM64 예제 펌웨어가 QEMU에 보낸 요청을 같은 조건으로 RTL에 재생했습니다. ‘시작’은 제어기가 요청을 받아들였다는 뜻입니다. 영상 출력과 실제 시간은 측정하지 않았습니다.</p>
+  <button id="prRaw">원본 기록과 코드 보기 ↗</button>
+</dialog>
+
+<main id="display" aria-label="모바일 SoC 선개발 발표">
+<div id="frame">
+
+<section data-key="start" data-theme="dark" data-category="MOBILE SoC    /    전략 제안" data-title="가끔 안 켜지는 카메라, 내 PC에서 고치기">
+  <div class="backlight"></div>
+  <canvas class="hero" id="package" width="1880" height="1620" aria-label="반도체 다이와 기판을 층별로 분리한 3D 개념도"></canvas>
+  <div class="opening">
+    <div class="eyebrow"><b class="spark"></b>모바일 SoC　/　드라이버 개발자의 하루</div>
+    <h1>카메라가 가끔<br><em>안 켜집니다</em></h1>
+    <p>새 보드가 오기 전에, 내 PC에서<br>이 버그를 재현하고 고칠 수 있을까요?</p>
+    <div class="formula">실패 재현 <i>→</i> 코드 수정 <i>→</i> 같은 조건으로 재시험</div>
+    <div class="startActions">
+      <button id="tryFix" data-icon="code">직접 고쳐보기</button>
+      <button data-film data-icon="play">90초 브리핑</button>
+    </div>
+  </div>
+  <div class="coverFoot">예제 카메라 제어기 <span></span> HW · SW 공동 파일럿 제안</div>
+</section>
+
+<section data-key="change" data-theme="dark" data-category="제품 시나리오" data-title="같은 코드인데 왜 가끔만 실패할까요?">
+  <header><h2>같은 코드인데 왜 가끔만 실패할까요?</h2>
+    <p>카메라의 영상처리장치(ISP)를 켜려면 전원이 들어오고, 동작 속도를 맞추는 신호인 클록이 안정돼야 합니다.</p></header>
+  <div class="socMap">
+    <canvas id="map" width="1290" height="930" aria-label="모바일 SoC 구성도. 전원, 클록, ISP 영역을 강조한 예시"></canvas>
+    <div id="blocks"></div>
+    <div class="mapFoot">모바일 SoC 구성 예시 · 실제 면적과 배치는 다름</div>
+  </div>
+  <div class="changeText">
+    <div class="switch" id="rev"><button>이전 칩</button><button>새 칩</button></div>
+    <div class="logic">
+      <div><span class="lamp"></span>전원 준비</div>
+      <div id="clockRule"><span class="lamp"></span>클록 안정</div>
+      <svg viewBox="0 0 155 174" fill="none" aria-hidden="true">
+        <path d="M0 36 H44 Q54 36 54 46 V77 Q54 87 64 87 H143"/>
+        <path class="branch" d="M0 138 H44 Q54 138 54 128 V97 Q54 87 64 87"/>
+        <path d="M132 77 L143 87 L132 97"/>
+      </svg>
+      <strong>ISP 시작</strong>
+    </div>
+    <h3 id="ruleTitle"></h3>
+    <p id="ruleBody"></p>
+  </div>
+  <div class="baseline">개발자의 질문 <b>다시 실패할 때까지 기다려야 할까? 내 PC에서 클록만 일부러 늦출 수는 없을까?</b></div>
+</section>
+
+<section data-key="patch" data-theme="paper" data-category="직접 고쳐보기　/　예제 펌웨어 실행 기록" data-title="클록을 늦춰서, 내 코드의 버그를 찾습니다">
+  <header><h2>클록을 늦춰서, 내 코드의 버그를 찾습니다</h2>
+    <p>새 칩은 전원과 클록이 모두 준비돼야 시작합니다. 같은 가상 칩에서 시작 조건 한 줄만 바꿔 보세요.</p></header>
+  <div class="patchDesk">
+    <div class="patchSource">
+      <div class="patchFile"><i data-art="code"></i>카메라 시작 함수 <small>쉽게 쓴 코드</small></div>
+      <div class="patchCode"><span>전원 켜기</span><span>최대 6번 확인하면서</span>
+        <b id="guard"></b><span class="indented">카메라 시작 요청 후 종료</span><span>끝까지 준비되지 않으면 시간 초과 보고</span></div>
+      <button id="applyFix"></button>
+    </div>
+    <div class="patchReport">
+      <div class="reportHead">클록 준비 시점 <small>행을 눌러 원인 확인</small><strong id="testScore"></strong></div>
+      <div id="testList"></div>
+      <div id="patchInsight" aria-live="polite"></div>
+    </div>
+  </div>
+  <div class="baseline">내가 남길 것 <b>수정 코드와 실패를 재현하는 테스트를 함께 리뷰합니다. 다음 설계 변경 때도 같은 조건을 다시 시험합니다.</b>
+    <button id="patchProof">수정 전후 비교 ↗</button></div>
+</section>
+
+<section data-key="loop" data-theme="dark" data-category="제안 방식" data-title="가상 칩까지 제가 만들어야 하나요?">
+  <header><h2>가상 칩까지 제가 만들어야 하나요?</h2>
+    <p>플랫폼팀이 PC에서 실행할 가상 칩을 제공합니다. 드라이버 담당자는 평소처럼 코드와 테스트를 작성합니다.</p></header>
+  <div class="loopArt">
+    <svg viewBox="0 0 1420 380" fill="none" aria-hidden="true">
+      <path id="trackPath" d="M143 140 H1352 Q1410 140 1410 198 V281 Q1410 339 1352 339 H68 Q10 339 10 281 V198 Q10 140 68 140Z"/>
+      <use href="#trackPath" class="running"/>
+      <path d="M319 126l16 14-16 14m389-28 16 14-16 14m389-28 16 14-16 14M748 325l-16 14 16 14" stroke="#63e5d1" stroke-width="4"/>
+    </svg>
+    <div class="loopNodes">
+      <button><span>01</span><i data-art="rtl"></i><strong>설계 변경</strong><small>HW팀이 조건을 설명합니다</small></button>
+      <button><span>02</span><i data-art="model"></i><strong>가상 칩</strong><small>플랫폼팀이 제공합니다</small></button>
+      <button><span>03</span><i data-art="sw"></i><strong>내 코드 실행</strong><small>실패 조건을 고정합니다</small></button>
+      <button><span>04</span><i data-art="check"></i><strong>설계와 대조</strong><small>HW팀이 기록을 재생합니다</small></button>
+    </div>
+    <div class="loopBack">RTL → QEMU → SW → RTL 검증</div>
+  </div>
+  <div class="loopFocus">
+    <small id="loopRole"></small><strong id="loopAct"></strong><p id="loopDetail"></p>
+  </div>
+</section>
+
+<section data-key="ai" data-theme="paper" data-category="SW 선개발" data-title="설계가 바뀔 때마다 전체 빌드를 기다려야 할까요?">
+  <header><h2>설계가 바뀔 때마다 전체 빌드를 기다려야 할까요?</h2>
+    <p>AI가 설계 변경 묶음(CL)에서 내 코드에 영향을 주는 부분을 찾습니다. 두 가지 변경을 비교해 보세요.</p></header>
+  <div class="aiWork">
+    <div>
+      <div class="impactHeader"><div class="switch" id="impact"><button>ISP 단독 변경</button><button>공유 클록 변경</button></div><button id="codeProof" data-icon="code">코드 추적</button></div>
+      <div class="diffSheet">
+        <div id="singleDiff">
+          <div class="fileLabel"><i data-art="code"></i> isp_gate.sv <span>예제 RTL</span></div>
+          <div class="codeDiff"><del>− &nbsp;START_MASK = 2'b01</del><ins>+ &nbsp;START_MASK = 2'b11</ins></div>
+          <div class="mask"><div><b>1</b><small>전원 준비</small></div><div><b>1</b><small>클록 안정</small></div></div>
+          <p>레지스터 주소는 같고 시작 조건이 늘었습니다.</p>
+        </div>
+        <div id="sharedDiff" hidden>
+          <div class="fileLabel"><i data-art="model"></i> CMU <span>공유 구조 가정</span></div>
+          <svg viewBox="0 0 470 210" role="img" aria-label="클록 제어기의 변경이 카메라, 디스플레이, 영상 코덱에 전파되는 가상 구조">
+            <g fill="none" stroke="#857bcf" stroke-width="2.5">
+              <path id="branchLine" d="M137 105 H197 Q211 105 211 91 V48 Q211 34 225 34 H316 M137 105H316 M137 105H197 Q211 105 211 119 V162 Q211 176 225 176H316"/>
+              <use href="#branchLine" class="movingBits"/>
+            </g>
+            <g fill="#212e45" stroke="#8a9bca" stroke-width="1.5">
+              <rect width="134" height="64" y="73" x="1" rx="8" fill="#27305a" stroke="#bdacff"/>
+              <rect width="151" height="56" y="6" x="316" rx="8"/>
+              <rect width="151" height="56" y="77" x="316" rx="8"/>
+              <rect width="151" height="56" y="148" x="316" rx="8"/>
+            </g>
+            <g text-anchor="middle" font-size="22" fill="#ebf7ff">
+              <text x="68" y="113">공유 클록</text><text x="391" y="42">카메라</text>
+              <text x="391" y="113">디스플레이</text><text x="391" y="184">영상 코덱</text>
+            </g>
+          </svg>
+          <p>다른 기능이 동작 중일 때도 시험해야 합니다.</p>
+        </div>
+      </div>
+    </div>
+    <div class="aiTasks" id="singleTasks">
+      <div><small>01 &nbsp; AI가 제안</small><h3>“카메라 시작 함수도 확인하세요”</h3><p>AI가 바뀐 클록 조건을 짚고, 대기 코드 수정안과 클록이 오지 않는 시험을 제안합니다.</p></div>
+      <div><small>02 &nbsp; HW와 SW가 검토</small><h3>시작 조건과 실패 처리 방법을 정합니다</h3><p>HW팀은 준비 신호의 의미를, SW팀은 얼마 동안 기다리고 어떤 오류를 돌려줄지 검토합니다.</p></div>
+      <div><small>03 &nbsp; SW에 먼저 배포</small><h3>내 코드 그대로 새 모델에서 먼저 실행합니다</h3><p>영향이 카메라에 한정되면 해당 모델을 먼저 배포합니다. 전체 통합을 기다리는 동안 같은 SW로 두 버전을 비교합니다.</p></div>
+    </div>
+    <div class="aiTasks" id="sharedTasks" hidden>
+      <div><small>01 &nbsp; AI가 제안</small><h3>같은 클록을 쓰는 블록을 찾습니다</h3><p>클록 배선을 따라 영향을 받는 드라이버와 전원 상태를 표시합니다.</p></div>
+      <div><small>02 &nbsp; HW와 SW가 검토</small><h3>여러 기능을 함께 쓰는 조건을 고릅니다</h3><p>예를 들어 화면을 녹화하는 중에 카메라가 절전에서 복귀하는 상황을 시험합니다.</p></div>
+      <div><small>03 &nbsp; 공동 검증</small><h3>전체 통합본에서 다시 확인합니다</h3><p>가상 모델에서 코드와 시험을 준비합니다. 각 블록의 동시 동작을 RTL에서 확인한 뒤 승인합니다.</p></div>
+    </div>
+  </div>
+  <div class="baseline">운영 제안 <b>설계는 승인된 환경 안에서만 처리합니다. 근거가 없는 AI 제안은 배포에서 제외합니다.</b></div>
+</section>
+
+<section data-key="proof" data-theme="dark" data-category="msoc 실행 기록　/　SW 개발" data-title="코드를 고칠 때마다 Android를 다시 켜야 할까요?">
+  <header><h2>코드를 고칠 때마다 Android를 다시 켜야 할까요?</h2>
+    <p>바꾼 부분부터 따로 시험합니다. 부팅 순서와 드라이버가 함께 동작하는지는 전체 시스템에서 확인합니다.</p></header>
+  <div class="realPhone">
+    <div class="halo"></div>
+    <div class="phone"><img src="../../logs/shots/s5_p384_home.png" alt="msoc의 Android 17 홈 화면 캡처"><i></i></div>
+    <small>Android 17 · 12월 11일 캡처</small>
+  </div>
+  <div class="platform">
+    <div id="workModes" class="switch" aria-label="변경한 부분 선택"><button>펌웨어 수정</button><button>시험용 드라이버 수정</button><button>부팅 이미지 변경</button></div>
+    <div id="workResults" aria-live="polite">
+      <article>
+        <h3>부트로더가 시작되면 측정을 끝냅니다</h3>
+        <p>서명 검증 코드를 고쳤습니다. 같은 QEMU에서 펌웨어만 바꿔 첫 출력부터 부트로더(LK) 시작까지 걸린 시간을 비교했습니다.</p>
+        <div class="fwTimes"><div>수정 전<i></i><strong>3.547초</strong></div><div>수정 후<i></i><strong>0.503초</strong></div></div>
+        <small>12월 13일 · 호스트에서 잰 구간 중앙값 · 빌드 시간과 Android 부팅 시간 제외</small>
+      </article>
+      <article hidden>
+        <h3>켜져 있는 Android에서 모듈만 바꿉니다</h3>
+        <p>시험용 드라이버를 올린 뒤 칩 ID를 읽었습니다. 앱이 41을 보내면 드라이버가 42를 돌려주는지 확인하고 모듈을 내렸습니다.</p>
+        <div class="workFlow"><b>모듈 로드</b><i>→</i><b>칩 ID 확인</b><i>→</i><b>41 → 42</b><i>→</i><b>모듈 제거</b></div>
+        <small>msoc_test.ko 실행 기록 · 부팅 때 올라오는 Trusty 드라이버는 실행 중에 내릴 수 없습니다.</small>
+      </article>
+      <article hidden>
+        <h3>자동 로드를 바꾸면 새 이미지로 부팅합니다</h3>
+        <p>Android 17에서 모듈이 모두 올라왔는지 재부팅 후에도 확인했습니다. 이어서 Android 앱이 보안 영역의 Trusty 앱과 통신했습니다.</p>
+        <div class="workFlow"><b>모듈 6개 로드</b><i>→</i><b>재부팅 후 6개 확인</b><i>→</i><b>추가 50회 왕복</b></div>
+        <small>12월 13일 · 8 vCPU · 기기 점검 143초 · 별도 앱 통신 시험에서 평균 11.9ms</small>
+      </article>
+    </div>
+  </div>
+  <div class="baseline">모델의 한계 <b>별도 시험에서는 통신 장치(UART)를 켜지 않아도 글자가 찍혔습니다. 초기화 순서는 RTL과 대조해야 합니다.</b><button id="logProof" data-icon="book">실제 로그 보기</button></div>
+</section>
+
+<section data-key="trace" data-theme="dark" data-category="실행 시연   /   예제 RTL" data-title="같은 시작 명령, 서로 다른 응답">
+  <header><h2 id="demoTitle">같은 시작 명령, 서로 다른 응답</h2>
+    <p>클록이 늦게 준비되는 조건에서 AArch64 펌웨어가 보낸 요청을 예제 RTL에 재생한 결과입니다.</p></header>
+  <div id="testModes" class="switch"><button>1 &nbsp; 기존 모델</button><button>2 &nbsp; 모델 갱신</button><button>3 &nbsp; SW 수정</button></div>
+  <div id="demoInfo">실험 기록 재생 &nbsp; / &nbsp; CLK_OK는 순번 4부터<button data-lab data-icon="rtl">조건 바꾸기</button></div>
+  <div class="waveFrame">
+    <div id="wave"></div>
+    <button id="replay" aria-label="기록 재생" title="기록 재생"><span data-art="restart"></span>다시 보기</button>
+  </div>
+  <div class="verdict"><b id="verdictTitle"></b><p id="verdictBody"></p></div>
+  <div class="baseline">실험 범위 <b>ISP 시작 제어만 검증했습니다. 가로축은 레지스터 접근 순서입니다. 실제 시간이나 영상 출력은 측정하지 않았습니다.</b></div>
+</section>
+
+<section data-key="matrix" data-theme="paper" data-category="실험 결과   /   4개 조합 × 5개 조건" data-title="수정한 코드를 다음 변경 때도 믿을 수 있을까요?">
+  <header><h2>수정한 코드를 다음 변경 때도 믿을 수 있을까요?</h2>
+    <p>다섯 조건을 같은 순서로 다시 실행합니다. 마지막 줄에서 네 번은 시작하고, 한 번은 시작 명령 없이 멈춰야 합니다.</p></header>
+  <div class="matrixArea">
+    <div class="matrixKey"><strong>클록이 준비된 접근 순번</strong><span>각 칸은 QEMU와 RTL의 비교 결과</span></div>
+    <div id="matrix"></div>
+  </div>
+  <div class="matrixFoot"><span>기존 SW는 순번 2에 시작을 요청합니다. 거절은 요청 후에도 ACTIVE가 0인 경우입니다.</span><span>칸을 누르면 원본 기록이 열립니다 ↗</span></div>
+  <div class="matrixTake"><b>3건</b><p>기존 모델에서만 성공한 경우</p><i></i><b>4 + 1</b><p>수정 후 정상 시작 4건과<br>명령을 보내지 않은 시간 초과 1건</p></div>
+</section>
+
+<section data-key="scope" data-theme="dark" data-category="HW 검증 책임" data-title="무엇을 어디서 확인할지 먼저 합의합니다">
+  <header><h2>무엇을 어디서 확인할지 먼저 합의합니다</h2>
+    <p>AI가 만든 모델과 SW가 같은 오류를 공유할 수 있습니다. 최종 판정 기준은 HW 검증팀이 따로 관리합니다.</p></header>
+  <div class="planes">
+    <canvas id="layers" width="1120" height="1010" aria-label="SW 동작, RTL 검증, 물리 평가의 분리"></canvas>
+  </div>
+  <div class="boundaries">
+    <div><small>01 &nbsp; QEMU · SW</small><strong>드라이버를 자주 실행합니다</strong><p>초기화 순서, 오류 처리, OS 연동을 반복 시험합니다.</p></div>
+    <div><small>02 &nbsp; RTL · HW 검증</small><strong>독립 시험으로 실제 동작을 판정합니다</strong><p>요청·응답, 인터럽트, 리셋을 대조합니다. 불일치가 남으면 해당 버전의 승인을 보류합니다.</p></div>
+    <div><small>03 &nbsp; 보드 · 실리콘</small><strong>전기적 조건과 실제 성능을 확인합니다</strong><p>PHY 보정, 신호 품질, 발열과 전력은 실물 시험을 유지합니다.</p></div>
+  </div>
+  <div class="baseline">모바일 SoC 적용 원칙 <b>DMA·전원·클록처럼 여러 IP가 공유하는 경로는 기존 전체 검증 절차를 유지합니다.</b></div>
+</section>
+
+<section data-key="schedule" data-theme="paper" data-category="일정 모의 계산   /   가정값" data-title="내 코드를 며칠 먼저 돌릴 수 있을까요?">
+  <header><h2>내 코드를 며칠 먼저 돌릴 수 있을까요?</h2>
+    <p>팀의 통합 대기와 모델 준비 기간을 바꿔 보세요. 처음 실행할 수 있는 날과 검증이 끝나는 날을 따로 계산합니다.</p></header>
+  <div class="schedule">
+    <div class="whatIf">
+      <label>전체 HW 통합본 대기 <output id="valWait"></output><input aria-label="통합본 대기 영업일" type="range" min="0" max="18" value="10" id="dWait"></label>
+      <label>모델 준비·검토 <output id="valPrep"></output><input aria-label="모델 준비와 검토 영업일" type="range" min="1" max="10" value="2" id="dPrep"></label>
+      <label>추가 재작업 <output id="valFix"></output><input aria-label="추가 재작업 영업일" type="range" min="0" max="10" value="1" id="dFix"></label>
+      <div class="switch" id="presets"><button>기본 가정</button><button>짧은 대기</button><button>재작업 증가</button></div>
+    </div>
+    <div id="gantt"></div>
+  </div>
+  <div class="scheduleResult"><div class="daysPair"><div>첫 실행<strong id="earlyStart"></strong></div><div>검증 완료<strong id="delta"></strong></div></div><p id="deltaNote"></p></div>
+  <div class="baseline">공통 가정 <b>SW 개발 6일, 설계 대조 2일. 모델 준비와 전체 통합은 동시에 시작합니다. 변경 한 건의 가정이며 출시 일정과는 별개입니다.</b></div>
+</section>
+
+<section data-key="pilot" data-theme="paper" data-category="실행 계획   /   제안" data-title="첫 사례를 통과하면 10건으로 늘려 시험합니다">
+  <header><h2>첫 사례를 통과하면 10건으로 늘려 시험합니다</h2>
+    <p>SW가 혼자 문제를 재현한 건수와 첫 시험까지 걸린 시간, HW가 같은 문제를 확인한 건수를 기록합니다.</p></header>
+  <div class="pilotPlan">
+    <div><small>1–2주</small><i></i><h3>비교 기준 확정</h3><p>HW 검증팀이 경로별 5건을 선정하고, 기대 결과와 중대 오류를 미리 정의합니다.</p><b>변경 10건 · 기준 시험 동결</b></div>
+    <div><small>3–4주</small><i></i><h3>변경별 선개발</h3><p>AI가 영향 범위와 패치를 제안합니다. 엔지니어가 검토한 모델에서 SW를 실행합니다.</p><b>모델 · SW · 접근 기록</b></div>
+    <div><small>5–6주</small><i></i><h3>독립 판정</h3><p>HW 검증팀이 새 RTL에 요청을 재생합니다. 기존 방식과 일정, 공수, 놓친 오류를 비교합니다.</p><b>불일치 기록 · 확대 판단</b></div>
+  </div>
+  <div class="pilotBudget"><b>18인주</b><p>HW 검증 1명 &nbsp;+&nbsp; 가상 플랫폼 1명 &nbsp;+&nbsp; 펌웨어 1명</p><small>3명 전담 × 6주</small></div>
+  <div class="baseline">착수 조건 <b>승인된 AI 환경, RTL·변경 이력 접근, 시뮬레이터 사용 시간 확보. 신규 도구 비용은 별도 승인합니다.</b></div>
+</section>
+
+<section data-key="decision" data-theme="dark" data-category="의사결정 요청" data-title="첫 사례 통과 후 6주간 확대 평가합니다">
+  <canvas id="closeArt" width="1740" height="1650" aria-label="하나로 결합한 모바일 SoC의 개념도"></canvas>
+  <div class="decisionText">
+    <h2>첫 사례를 통과하면<br><em>6주간 평가합니다</em></h2>
+    <p>개발자가 혼자 실패를 재현하고 수정할 수 있는지,<br>HW가 그 기록으로 원인을 찾을 수 있는지 봅니다.</p>
+    <div class="decisionList">
+      <div><b>0건</b><span>놓친 중대 오류</span></div>
+      <div><b>30% 이상</b><span>설계 변화를 확인할 첫 시험까지 단축률 중앙값</span></div>
+      <div><b>증가 없음</b><span>검토와 재작업을 포함한 합산 공수</span></div>
+    </div>
+    <small>확대 기준 제안 · 표본이 부족하거나 불일치가 남으면 확대를 보류합니다.</small>
+  </div>
+</section>
+
+<section data-key="data" data-theme="dark" data-category="부록 A    /    실험 데이터" data-title="A · 20건의 레지스터 접근 기록">
+  <header><h2>QEMU와 RTL의 판독값을 직접 비교합니다</h2><p>QEMU에서 읽은 값은 RTL 입력에 넣지 않았습니다. 주소와 쓰기 데이터를 재생하고 결과를 비교했습니다.</p></header>
+  <div class="inspect">
+   <label>시험 조합<select id="casePicker" aria-label="시험 조합"></select></label>
+   <label>클록 준비<select id="clockPicker" aria-label="클록 준비 순번"></select></label>
+   <button id="saveData" class="outline" type="button">20건 내려받기 ↓</button>
+  </div>
+  <div class="evidenceChart"><div id="traceTable"></div>
+    <div class="expMeta"><small>실행 조건</small><p>msoc 파생 QEMU 11.1.0<br>TCG · ARM64 1코어 · 메모리 512 MiB<br>Icarus Verilog 12.0 · 별도 재생</p>
+      <small>대상</small><p>예제 ISP 제어 레지스터 4개<br>시작 조건 01 → 11 · 표의 값은 십진수</p>
+      <small>제외 범위</small><p>실제 카메라 IP, 영상 처리, OS, DMA,<br>클록 주기 및 실시간 공동 시뮬레이션</p></div>
+  </div>
+  <div class="baseline">비교 방법 <b>QEMU에서 관찰한 경로만 재생합니다. 첫 불일치 이후에는 SW가 다른 경로로 분기할 수 있습니다.</b></div>
+</section>
+
+<section data-key="criteria" data-theme="paper" data-category="부록 B    /    파일럿 평가 기준" data-title="B · 효과 측정과 중단 조건">
+  <header><h2>출발점과 통과 조건을 먼저 고정합니다</h2><p>변경 한 건마다 기존 방식과 선개발 방식을 짝지어 비교합니다. 평가용 정답은 HW 검증팀만 보유합니다.</p></header>
+  <div class="criteria">
+    <div><b>시간</b><p>같은 RTL 변경 공개 시점부터 <strong>새 동작을 구별하는 사전 지정 시험</strong>의 첫 유효 결과까지 잽니다. 실패를 정확히 재현해도 유효합니다. 건별 단축률의 중앙값을 사용합니다.</p></div>
+    <div><b>품질</b><p>HW 검증팀이 숨겨 둔 <strong>중대 오류를 정상으로 판정한 건수</strong>를 셉니다. 분모인 중대 오류 수와 유형도 보고합니다. 판정 불능이나 미해결 불일치는 확대 보류 사유입니다.</p></div>
+    <div><b>공수</b><p>초기 구축, 모델 유지, AI 검토, SW 수정, RTL 대조, 오탐 처리까지 <strong>10건에 들어간 전체 인시</strong>를 합산합니다. 도구 비용과 HW의 재현 시간도 보고합니다.</p></div>
+    <div><b>비교 통제</b><p>각 시점에 이용 가능했던 자료만 쓰고 과거 수정 정답은 가립니다. <strong>비교 가능한 10쌍을 확보하지 못하면</strong> 결론을 유보합니다. 이 표본으로 양산 불량률을 추정하지 않습니다.</p></div>
+  </div>
+  <div class="baseline">일정 계산 <b>기존 = 통합 대기 + SW + 대조　 /　 선개발 = max(통합 대기, 모델 준비 + SW) + 재작업 + 대조</b></div>
+</section>
+
+<section data-key="sources" data-theme="paper" data-category="부록 C    /    근거와 한계" data-title="C · 산업 선례와 검증 근거">
+  <header><h2>가상 플랫폼의 선례와 이번 실험의 범위</h2>
+    <p>공개 사례는 기술적 선례입니다. AI를 활용한 선개발의 일정과 공수는 실제 변경 이력에서 평가합니다.</p></header>
+  <div class="sources">
+    <article><h3>공개 기술 자료</h3>
+      <a href="https://docs.amd.com/api/khub/documents/sSmFai0oVXbCPgrZYAIZgA/content#page=37" target="_blank" rel="noopener"><b>2016　Xilinx · UG1169, 5장 ↗</b>QEMU에서 프로세서를 실행하고 RTL·SystemC 모델과 연결하는 방식</a>
+      <a href="https://antmicro.com/blog/2025/02/systemrdl-support-for-renode-model-generation" target="_blank" rel="noopener"><b>2025　Antmicro · PeakRDL-Renode ↗</b>레지스터 명세로 모델의 뼈대를 생성합니다. 핵심 동작은 별도로 구현합니다.</a>
+      <a href="https://docs.amd.com/r/en-US/ug1388-acap-system-integration-validation-methodology/Hardware-Emulation" target="_blank" rel="noopener"><b>2026　AMD · Vitis UG1388 ↗</b>QEMU, SystemC, RTL을 결합한 공동 시뮬레이션 환경을 자동 구성합니다.</a>
+    </article>
+    <article><h3>프로젝트에서 확인한 사실</h3>
+      <div><b>msoc 펌웨어와 Android · 2026.12.13</b>logs/261_opt_fw_time.log<br>logs/286_cpu8_smoke_8cpus.log<br>logs/287_cpu8_ko_test_trusty_8cpus.log</div>
+      <div><b>통신 장치 꺼짐 상태의 출력 관찰</b>overview/lab/observed.txt<br>QEMU hw/char/pl011.c · pl011_write_txdata()</div>
+      <div><b>이번 발표를 위해 만든 예제</b>overview/briefing/experiment · 관찰 기록 20건<br>AI가 예제와 모델을 작성했습니다. 자동 추출은 시작 조건 상수에 한정했습니다.</div>
+    </article>
+  </div>
+  <div class="baseline">구분 <b>산업 선례와 기존 로그는 참고 근거입니다. 파일럿의 기간, 인원, 통과 기준과 일정 입력값은 제안입니다.</b></div>
+</section>
+</div>
+</main>
+<footer id="bar" aria-label="발표 조작">
+  <div id="segments"></div>
+  <div class="transport">
+    <button id="toPitch" title="핵심 발표로 돌아가기">핵심</button>
+    <button id="all" data-icon="all" aria-label="목차" title="목차  G"></button>
+    <button id="prev" data-icon="prev" aria-label="이전 장" title="이전 장  ←"></button>
+    <span id="count"></span>
+    <button id="next" data-icon="next" aria-label="다음 장" title="다음 장  →"></button>
+    <span class="barRule"></span>
+    <button id="play" data-icon="play" title="자동 재생  P"><span>자동 재생</span></button><span id="timer"></span>
+    <span class="grow"></span>
+    <button id="buildNext" title="다음 단계  Space" hidden></button>
+    <span class="grow buildGap"></span>
+    <button id="drill" data-icon="table">부록</button>
+    <button id="notes" data-icon="book" title="발표 노트  N">발표 노트</button>
+    <button id="help" data-icon="help" title="사용법  ?" aria-label="사용법"></button>
+    <button id="full" data-icon="full" title="전체 화면  F" aria-label="전체 화면"></button>
+  </div>
+</footer>
+<div id="mobileNotes"></div>
+<dialog id="theatre" aria-label="모바일 SoC 브리핑과 ISP 실험">
+  <div id="filmViewport">
+    <div id="filmFrame">
+      <canvas id="etch" width="1600" height="900" aria-hidden="true"></canvas>
+      <canvas id="storyCanvas" width="1600" height="900" role="img" aria-label="ISP 시작을 시연합니다"></canvas>
+      <div id="labPanel" hidden>
+        <div class="filmChoice" id="labVersions" role="group" aria-label="모델과 SW 조합">
+          <button>기존 모델</button><button>모델 갱신</button><button>SW 수정</button>
+        </div>
+        <div id="labStimulus">클록 준비 순번
+          <div class="filmChoice" id="labClocks" role="group" aria-label="클록 준비 순번">
+            <button>1</button><button>2</button><button>4</button><button>6</button><button>미응답</button>
+          </div>
+        </div>
+        <button id="labInspect">원본 기록 열기 ↗</button>
+      </div>
+      <div id="endActions" hidden>
+        <button id="filmPatch" data-icon="code">직접 고쳐보기</button><button id="filmMain" data-icon="next">상세 발표 시작</button><button id="endLab" data-icon="rtl">직접 실험</button>
+      </div>
+    </div>
+  </div>
+  <div class="filmTransport">
+    <button id="filmPlay" data-icon="play" aria-label="재생"></button>
+    <button id="filmBack" data-icon="prev" aria-label="이전 장면"></button>
+    <button id="filmForward" data-icon="next" aria-label="다음 장면"></button>
+    <span id="filmTime"></span>
+    <div class="filmScrub">
+      <input type="range" id="filmSeek" value="0" min="0" max="90" step=".01" aria-label="시연 위치">
+      <div id="cueMarks"></div>
+    </div>
+    <button id="filmSwap"></button>
+    <button id="sound" aria-label="효과음 켜기" aria-pressed="false" title="효과음 켜기  M">
+      <svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 9H7L12 5V19L7 15H3Z"/><path class="soundOff" d="M16 9l6 6m0-6-6 6"/><path class="soundOn" d="M16 8.6a5 5 0 0 1 0 6.8M19 5.4a9 9 0 0 1 0 13.2"/>
+      </svg>
+    </button>
+    <button id="filmFull" data-icon="full" aria-label="전체 화면"></button>
+    <button id="filmClose" data-icon="close" aria-label="브리핑 닫기" title="닫기  Esc"></button>
+  </div>
+  <div id="filmMobile"></div>
+  <div id="filmAnnounce" class="visuallyHidden" aria-live="polite"></div>
+</dialog>
+<dialog id="evidenceSheet" aria-labelledby="evidenceTitle">
+  <div class="drawerTop"><strong id="evidenceTitle">실행 기록</strong><button id="evidenceClose" data-icon="close" aria-label="실험으로 돌아가기"></button></div>
+  <div class="evidenceBody">
+    <h3 id="rawTitle"></h3>
+    <p id="rawMeta"></p>
+    <div id="rawRows"></div>
+    <p id="rawExplain"></p>
+    <div class="rawActions"><button id="returnLab" class="outline">실험으로 복귀</button><button id="exportRaw" class="outline">전체 20건 저장 ↓</button></div>
+  </div>
+</dialog>
+<dialog id="drawer">
+  <div class="drawerTop"><strong id="drawerTitle"></strong><button id="close" data-icon="close" aria-label="닫기"></button></div>
+  <div id="drawerBody"></div>
+</dialog>
+<div id="announce" aria-live="polite"></div>
+<template id="projectExcerpt">
+  <div class="proofLogs">
+    <h3>펌웨어만 교체하고 같은 구간 측정</h3>
+    <p>같은 QEMU에서 기존 펌웨어와 최적화한 펌웨어를 비교했습니다. 두 가지를 모두 최적화한 조합의 중앙값은 0.504초입니다. 이 숫자로 실제 칩의 부팅 시간을 예측할 수는 없습니다.</p>
+    <article><b>logs/261_opt_fw_time.log</b>
+      <pre>first output -> LK starts: median 3.547 s (min 3.490, max 4.046)
+first output -> LK starts: median 0.503 s (min 0.486, max 0.517)
+first output -> LK starts: median 0.504 s (min 0.438, max 0.512)</pre>
+    </article>
+    <h3>실행 중인 Android에서 시험용 모듈 교체</h3>
+    <p>기존 모듈 개발 시험에서 발췌했습니다. 자동 로드 대상인 Trusty 드라이버는 별도 이미지로 시험합니다.</p>
+    <article><b>logs/165_recheck_msoc_test.log</b>
+      <pre>PASS  insmod msoc_test.ko
+PASS  pro_id 0xe3830000 (expected 0xe3830000), rst_stat 0x00010000
+PASS  ping 41 -> 42
+PASS  rmmod msoc_test</pre>
+    </article>
+    <h3>Android 부팅과 보안 앱 통신</h3>
+    <p>143초는 켜진 기기에서 시작한 점검 전체 시간입니다. 98초는 그 안의 재부팅 단계입니다. 앱 통신은 점검 후 기기 부하가 낮아질 때까지 기다렸다가 별도로 시험했습니다.</p>
+    <article><b>logs/286_cpu8_smoke_8cpus.log</b>
+      <pre>17:10:38 PASS  modules loaded at boot, first boot (6 of the boot list)
+17:10:47 PASS  launcher in focus (Launcher3)
+17:12:59 PASS  reboot to Android (98s)
+17:13:00 PASS  modules loaded at boot, after reboot (6 of the boot list)
+17:13:00 RESULT PASS total 143s</pre>
+    </article>
+    <article><b>logs/287_cpu8_ko_test_trusty_8cpus.log</b>
+      <pre>PASS  connect to com.android.trusty.avb
+PASS  AVB app answered: 12 bytes, cmd 0x5, result 0, version 1
+PASS  50 more round trips, 11.9 ms each</pre>
+    </article>
+    <h3>별도 ROM에서 본 하드웨어 모델의 한계</h3>
+    <p>UART를 켜지 않아도 콘솔에 칩 ID가 찍혔습니다. 미구현 레지스터에 값을 쓴 뒤 다시 읽으면 0이 돌아왔습니다. 두 경우 모두 SW가 기대한 하드웨어 동작을 추가로 검토해야 합니다.</p>
+    <article><b>overview/lab/observed.txt</b>
+      <pre>10000000 e3830000
+PL011 data written to disabled UART
+msoc.sfr: unimplemented device write (size 4, offset 0x0001000, value 0x12345678)
+msoc.sfr: unimplemented device read  (size 4, offset 0x0001000)
+memory_region_ops_read cpu 0 addr 0x10001000 value 0x0 size 4 name 'msoc.sfr'</pre>
+    </article>
+    <div class="codeLegend">발표에 필요한 행만 발췌했습니다. 각 파일 안에서의 순서를 유지했습니다.</div>
+  </div>
+</template>
+<noscript>동적 브리핑을 실행하려면 브라우저에서 JavaScript를 켜 주세요.</noscript>
+<script src="trials.js"></script>
+<script src="art.js"></script>
+<script src="notes.js"></script>
+<script src="presentation.js"></script>
+<script src="cinema.js"></script>
+<script src="pitch.js"></script>
+</body>
+</html>

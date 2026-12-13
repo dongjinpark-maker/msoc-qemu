@@ -1,0 +1,34 @@
+console: /var/tmp/cvd/1000/1796978292866090/home/cuttlefish/instances/cvd-1/logs/kernel.log
+bad-line pattern: LOCKUP|soft lockup|rcu.*stall|rcu_preempt.*detected|Kernel panic|Internal error|BUG:|Unable to handle
+18:29:24 sample 1: adb uptime=251 s, bad console lines=0
+18:29:54 sample 2: adb uptime=282 s, bad console lines=0
+18:30:25 sample 3: adb uptime=312 s, bad console lines=0
+18:30:55 sample 4: adb uptime=343 s, bad console lines=0
+18:31:26 sample 5: adb uptime=373 s, bad console lines=0
+18:31:56 sample 6: adb uptime=403 s, bad console lines=0
+18:32:26 sample 7: adb uptime=433 s, bad console lines=0
+18:32:56 sample 8: adb uptime=464 s, bad console lines=0
+18:33:27 sample 9: adb uptime=494 s, bad console lines=0
+18:33:57 sample 10: adb uptime=524 s, bad console lines=0
+18:34:27 sample 11: adb uptime=554 s, bad console lines=0
+18:34:58 sample 12: adb uptime=585 s, bad console lines=0
+18:35:28 sample 13: adb uptime=615 s, bad console lines=0
+18:35:58 sample 14: adb uptime=645 s, bad console lines=0
+18:36:28 sample 15: adb uptime=675 s, bad console lines=0
+18:36:59 sample 16: adb uptime=706 s, bad console lines=0
+18:37:29 sample 17: adb uptime=736 s, bad console lines=0
+18:37:59 sample 18: adb uptime=766 s, bad console lines=0
+18:38:29 sample 19: adb uptime=796 s, bad console lines=0
+18:39:00 sample 20: adb uptime=827 s, bad console lines=0
+18:39:30 sample 21: adb uptime=857 s, bad console lines=0
+-- modules, FF-A interrupts, dmesg bad count
+trusty_virtio 28672 0
+trusty_ipc 73728 0
+trusty_ffa 24576 0
+trusty_core 90112 3
+ffa_module 40960 0
+ffa_core 24576 2
+ 22:        239        117         82         61    GICv3   8 Edge      ARM-FFA-SRI
+0
+-- bad console lines:
+-- (end)

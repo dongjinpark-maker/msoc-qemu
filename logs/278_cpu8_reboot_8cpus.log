@@ -1,0 +1,53 @@
+waited 30 s for a quiet host
+2026-12-13 16:16:32  adb reboot (console log /var/tmp/cvd/1000/1797144766114261/home/cuttlefish/instances/cvd-1/logs/kernel.log, offset 2277148)
+
+phase                                    host s    step s    guest s
+firmware: first output                     8.56                     
+firmware: iROM -> BL1                      8.58      0.02           
+firmware: EPBL -> EL3_Monitor              8.71      0.12           
+LK starts                                  9.00      0.30           
+LK -> kernel                              10.20      1.20           
+kernel: first line                        10.27      0.07       0.00
+kernel: pKVM initialised                  12.99      2.72       2.33
+kernel: runs /init                        14.93      1.93       4.26
+init: first stage                         15.03      0.10       4.36
+init: second stage                        18.46      3.43       7.80
+init: starts zygote                       53.86     35.39      43.19
+init: starts bootanim                     87.00     33.15      76.33
+init: sys.boot_completed = 1             211.80    124.80     201.13
+adb: launcher in focus                   378.29    166.49           
+
+reboot command -> sys.boot_completed: 211.8 s
+reboot command -> launcher in focus:  378.3 s
+QEMU CPU time at sys.boot_completed: vCPU threads 775.8 s (user 636.0, system 139.8), other threads 32.9 s
+host load average: 2.82 3.03 3.32 before, 4.16 3.49 3.37 after
+host speed check (a fixed single-thread loop): 0.193 s before, 0.216 s after
+host power: AC1/online 1, BAT1/status Charging, BAT1/capacity 79
+other work on the host until sys.boot_completed: 0.1 CPUs on average, 0.6 in the busiest 10 s
+
+console silent for 1 s or more after /init started (guest clock):
+   11.4 s after    187.92: servicemanager: Caller(pid=1359,uid=1002,sid=u:r:bluetooth:s0) Found android.hardware.bluetooth.audio.IBluetoo
+                        then: servicemanager: Caller(pid=1659,uid=10084,sid=u:r:priv_app:s0:c512,c768) Found android.hardware.graphics.alloc
+    9.0 s after    270.03: type=1320 audit(1797146473.260:247): 
+                        then: type=1400 audit(1797146482.296:248): avc:  denied  { write } for  comm="binder:2359_1" name="logdr" dev="tmpfs
+    8.2 s after    152.53: servicemanager: Caller(pid=971,uid=1000,sid=u:r:system_server:s0) Found android.hardware.gnss.IGnss/default in
+                        then: servicemanager: Caller(pid=1377,uid=1068,sid=u:r:secure_element:s0:c44,c260,c512,c768) Found android.hardware.
+    7.7 s after    353.91: type=1320 audit(1797146557.184:279): 
+                        then: type=1400 audit(1797146564.884:280): avc:  denied  { write } for  comm="binder:2676_1" name="logdr" dev="tmpfs
+    7.6 s after    231.27: libprocessgroup: Removed cgroup /sys/fs/cgroup/system/uid_0/pid_532
+                        then: servicemanager: Caller(pid=971,uid=1000,sid=u:r:system_server:s0) Found android.hardware.media.c2.IComponentSt
+    6.7 s after    343.95: type=1320 audit(1797146547.216:275): 
+                        then: type=1400 audit(1797146553.984:276): avc:  denied  { write } for  comm="binder:2651_1" name="logdr" dev="tmpfs
+    6.7 s after    326.16: type=1320 audit(1797146529.428:267): 
+                        then: type=1400 audit(1797146536.192:268): avc:  denied  { write } for  comm="mediaextractor" name="logdr" dev="tmpf
+    5.9 s after    214.82: servicemanager: Caller(pid=1842,uid=1013,sid=u:r:mediacodeclist_generator:s0) Found android.hardware.media.c2.
+                        then: servicemanager: Caller(pid=1390,uid=1000,sid=u:r:system_app:s0) Found android.hardware.dumpstate.IDumpstateDev
+    5.9 s after    285.42: type=1320 audit(1797146488.648:251): 
+                        then: rust_binder: Failed to allocate buffer. len:104, is_oneway:true
+    5.6 s after    296.79: init: ... started service 'mediaextractor' has pid 2580
+                        then: type=1400 audit(1797146505.724:255): avc:  denied  { read } for  comm="binder:2580_1" name="u:object_r:misctrl
+    5.3 s after    263.69: init: ... started service 'mediaextractor' has pid 2359
+                        then: init: Untracked process (pid: 2220 name: (input) ppid: 1 pgrp: 2218 state: Z) exited with status 129
+    5.1 s after    123.92: healthd: battery none chg=
+                        then: servicemanager: Caller(pid=971,uid=1000,sid=u:r:system_server:s0) Found android.hardware.npu.IScheduling/defau
+exit=0 (QEMU_SMP='', guest nproc: 8)

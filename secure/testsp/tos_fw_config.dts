@@ -1,0 +1,108 @@
+/*
+ * msoc: SPMC manifest (TOS_FW_CONFIG): what Hafnium gets from the SPMD, with the test
+ * partition (one context, 1 MiB at 0x04000000). Otherwise the same as
+ * trusty/project/msoc-hafnium/tos_fw_config.dts: Hafnium at 0x02200000, secure RAM
+ * 0x02020000..0x0fffffff, DRAM from 0x80000000.
+ */
+/dts-v1/;
+
+/ {
+    #size-cells = <0x2>;
+    #address-cells = <0x2>;
+    compatible = "arm,ffa-core-manifest-1.0";
+    attribute {
+        spmc_id = <0x8000>;
+        maj_ver = <0x1>;
+        min_ver = <0x2>;
+        exec_state = <0x0>;
+        /* i'm not sure this is right, or whether it does anything
+        the docs say that it's only used to verify that the entry
+        point is in range */
+        load_address = <0x0 0x02200000>;
+        entrypoint = <0x0 0x02200000>;
+        binary_size = <0x60000>;
+    };
+    cpus {
+        #address-cells = <0x1>;
+        #size-cells = <0x0>;
+        cpu@0 {
+            phandle = <0x8004>;
+            reg = <0x0>;
+            compatible = "arm,cortex-a57";
+            device_type = "cpu";
+        };
+        /*
+        * SPMC (Hafnium) requires secondary core nodes are declared
+        * in descending order.
+        *
+        * msoc: eight nodes, the most CPUs the machine is run with (the
+        * redistributor region has room for eight). A machine with fewer
+        * CPUs leaves the others unused. MSOC_CPUS of scripts/tfa_build.sh
+        * may not be more than the nodes here.
+        */
+        cpu@7 {
+            phandle = <0x8017>;
+            reg = <0x7>;
+            compatible = "arm,cortex-a57";
+            device_type = "cpu";
+        };
+        cpu@6 {
+            phandle = <0x8016>;
+            reg = <0x6>;
+            compatible = "arm,cortex-a57";
+            device_type = "cpu";
+        };
+        cpu@5 {
+            phandle = <0x8015>;
+            reg = <0x5>;
+            compatible = "arm,cortex-a57";
+            device_type = "cpu";
+        };
+        cpu@4 {
+            phandle = <0x8014>;
+            reg = <0x4>;
+            compatible = "arm,cortex-a57";
+            device_type = "cpu";
+        };
+        cpu@3 {
+            phandle = <0x8013>;
+            reg = <0x3>;
+            compatible = "arm,cortex-a57";
+            device_type = "cpu";
+        };
+        cpu@2 {
+            phandle = <0x8012>;
+            reg = <0x2>;
+            compatible = "arm,cortex-a57";
+            device_type = "cpu";
+        };
+        cpu@1 {
+            phandle = <0x8011>;
+            reg = <0x1>;
+            compatible = "arm,cortex-a57";
+            device_type = "cpu";
+        };
+    };
+    /* msoc: secure RAM 0x02020000..0x0fffffff (machine/hw/arm/msoc.c) */
+    secram@2020000 {
+        secure-status = "okay";
+        status = "disabled";
+        reg = <0x0 0x02020000 0x0 0x0dfe0000>;
+        device_type = "memory";
+    };
+    /* msoc: DRAM from 0x80000000 (4 GiB described) */
+    ns-memory@80000000 {
+        reg = <0x0 0x80000000 0x1 0x00000000>;
+        device_type = "ns-memory";
+    };
+    hypervisor {
+        compatible = "hafnium,hafnium";
+        vm1 {
+            is_ffa_partition;
+            debug_name = "msoc-test";
+            load_address = <0x04000000>;
+            vcpu_count = <1>;
+            mem_size = <0x00100000>;
+        };
+    };
+};

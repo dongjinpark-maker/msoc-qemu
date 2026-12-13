@@ -1,0 +1,28 @@
+== 4 CPUs (QEMU_SMP=4), 17:24:42
+waited 80 s; other work -0.0 CPUs, device QEMU 1.0 CPUs
+kernel: 6.18.32-android17-5-g7db742ad9d16-ab16041044-4k
+module: 6.18.32-android17-5-g7db742ad9d16-ab16041044-4k SMP preempt mod_unload modversions aarch64
+PASS  push to /data/local/tmp/msoc
+PASS  ffa-core.ko is already loaded
+PASS  ffa-module.ko is already loaded
+PASS  trusty-core.ko is already loaded
+PASS  trusty-ffa.ko is already loaded
+PASS  trusty-ipc.ko is already loaded
+PASS  trusty-virtio.ko is already loaded
+        PASS  driver read Trusty's version: Project: msoc-trusty-hafnium, Build: local, Built: 14:09:55 Dec 11 2026
+        PASS  open /dev/trusty-ipc-dev0
+        PASS  connect to com.android.trusty.avb
+        PASS  AVB app answered: 12 bytes, cmd 0x5, result 0, version 1
+        PASS  50 more round trips, 16.0 ms each
+        PASS  connect to a port that does not exist is refused (Transport endpoint is not connected)
+        RESULT PASS
+PASS  test program trusty
+      the modules stay loaded (module.conf: KEEP)
+kernel log:
+RESULT PASS
+ko_test exit=0
+waited 20 s; other work 0.0 CPUs, device QEMU 0.8 CPUs
+device QEMU over 60 s: vCPU threads 0.88 CPUs (user 0.87, system 0.01), other threads 0.06 CPUs
+4
+MemAvailable:    2757580 kB
+ 08:27:26 up 5 min,  0 users,  load average: 2.47, 4.85, 2.40

@@ -1,0 +1,61 @@
+cvd start 2026-12-14 05:46:34 (device of 2026-12-13 23:34, stopped with cvd stop)
+0.15 0.03 0.01 1/734 856748
+cvd(856756)  I 12-14 05:46:34 856756 856756 main.cc:141] version: 1.57.15 | VCS: de4c8b977427d96cb387876232f8492e1a765960
+SetFlagDefaultsFromConfig: No flag defaults to override.
+  Run `cvd logs` to report paths to device logs.
+  Point your browser to https://localhost:8443 to interact with the device.
+  Serial console is disabled; use -console=true to enable it.
+  Launcher Build ID: de4c8b977427d96cb387876232f8492e1a765960
+Failed to read a complete exit code, read 0 bytes only instead of the expected 4
+VIRTUAL_DEVICE_BOOT_FAILED
+run_cvd returned 10
+cvd(856756)  I 12-14 05:46:35 856756 856756 start.cpp:568] Device launch failed, cleaning up
+cvd(856756)  I 12-14 05:46:35 856756 856756 stop.cpp:118] Sending SIGKILL to process 857416
+4. main.cc:165 | CvdMain | 
+3. cvd.cpp:93 | HandleCvdCommand | 
+2. cvd.cpp:78 | HandleCommand | 
+1. start.cpp:574 | LaunchDevice | 
+ | cuttlefish/host/commands/cvd/cli/utils.cpp:71
+ v Result<void> cuttlefish::CheckProcessExitedNormally(siginfo_t, int)
+Exited with code '255'
+
+    If the error above is unclear, please copy the text and `cvd version` output into an issue at:
+        http://go/cuttlefish-bug
+
+exit=255 elapsed=1.099384180 s
+
+=== second try 2026-12-14 05:47:47: cvd start with the flags of s1_launch.sh and --resume=false
+(the first try rebuilt the device config with defaults and removed msoc_rpmb/, so userdata starts fresh too)
+0.09 0.04 0.01 1/731 858106
+cvd(858114)  I 12-14 05:47:47 858114 858114 main.cc:141] version: 1.57.15 | VCS: de4c8b977427d96cb387876232f8492e1a765960
+SetFlagDefaultsFromConfig: No flag defaults to override.
+  Run `cvd logs` to report paths to device logs.
+  Point your browser to https://localhost:8443 to interact with the device.
+  Serial console is disabled; use -console=true to enable it.
+  Launcher Build ID: de4c8b977427d96cb387876232f8492e1a765960
+Virtual device booted successfully
+Requesting status for instance cvd-1
+run_cvd is active for instance cvd-1
+{
+	"group_name" : "cvd_1",
+	"instances" : 
+	[
+		{
+			"adb_port" : 6520,
+			"adb_serial" : "127.0.0.1:6520",
+			"assembly_dir" : "/var/tmp/cvd/1000/1797172457373546/home/cuttlefish/assembly",
+			"displays" : 
+			[
+				"720 x 1348 ( 280 )"
+			],
+			"instance_dir" : "/var/tmp/cvd/1000/1797172457373546/home/cuttlefish/instances/cvd-1",
+			"instance_name" : "1",
+			"status" : "Running",
+			"web_access" : "https://localhost:1443/devices/cvd_1-1-1/files/client.html",
+			"webrtc_device_id" : "cvd_1-1-1"
+		}
+	],
+	"metrics_dir" : "/var/tmp/cvd/1000/1797172457373546/home/metrics",
+	"start_time" : "2026-12-14 05:47:47"
+}
+exit=0 elapsed=243.909125863 s

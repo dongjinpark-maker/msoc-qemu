@@ -1,0 +1,186 @@
+== bare-metal WFE test (source: scratchpad dbg/wfe/wfe_test.S), -M virt -cpu max -smp 2, EL1, interrupts masked
+
+-- qemu-system-aarch64.v11.1.0-before-wfe-fix (cd906f0c9eb1)
+wfe_test: start
+T1: STXR failed as arranged, lock released by plain store, executing WFE
+T1 FAIL: CPU 0 slept in WFE for 2 s with the lock free; it went on only after SEV from CPU 1
+T2 FAIL: CPU 0 slept in WFE for 2 s after an exception return; it went on only after SEV from CPU 1
+wfe_test: done
+(qemu exit 0)
+
+-- qemu-system-aarch64 (8e5cc660f6b3)
+wfe_test: start
+T1: STXR failed as arranged, lock released by plain store, executing WFE
+T1 PASS: WFE after the failed STXR completed at once
+T2 FAIL: CPU 0 slept in WFE for 2 s after an exception return; it went on only after SEV from CPU 1
+wfe_test: done
+(qemu exit 0)
+
+== source of the test (built with: aarch64-linux-gnu-gcc -nostdlib -static -Wl,-Ttext=0x40080000 -Wl,--build-id=none -Wl,-e,_start -o wfe_test.elf wfe_test.S;
+   run with: qemu-system-aarch64 -M virt -cpu max -smp 2 -display none -monitor none -serial stdio -kernel wfe_test.elf)
+
+/*
+ * Bare-metal check of WFE after a failed store-exclusive (and after an exception return)
+ * on QEMU "virt", 2 CPUs, EL1, interrupts masked, no event stream.
+ * CPU 0 runs the lock sequence of LK's arch_spin_lock step by step; CPU 1 plays the other
+ * lock user (plain stores, never SEV) and is the watchdog: if CPU 0 is still inside WFE 2 s
+ * after the event that must end it, CPU 1 says so and then executes SEV to let it go on.
+ */
+#define UART 0x09000000
+#define F_GO        0
+#define F_LOCKED    8
+#define F_STXR      16
+#define F_RELEASED  24
+#define F_WOKE1     32
+#define F_WD1       40
+#define F_T2        48
+#define F_WOKE2     56
+#define F_WD2       64
+
+	.text
+	.globl _start
+_start:
+	msr	daifset, #0xf
+	ldr	x0, =stack0_top
+	mov	sp, x0
+	adr	x0, vectors
+	msr	vbar_el1, x0
+	isb
+	adr	x0, msg_hello
+	bl	puts
+	ldr	x0, =0xC4000003		/* PSCI CPU_ON */
+	mov	x1, #1
+	adr	x2, cpu1_entry
+	mov	x3, #0
+	hvc	#0
+	adr	x19, flags
+	adr	x20, lock
+
+	/* test 1: WFE after a failed STXR; the lock is free again before the WFE */
+	mov	x1, #1
+	sevl
+	wfe				/* consumes the event of SEVL */
+	ldaxr	x2, [x20]		/* reads 0: lock free */
+	mov	x4, #1
+	str	x4, [x19, #F_GO]
+1:	ldr	x4, [x19, #F_LOCKED]	/* CPU 1 has stored 1 into the lock */
+	cbz	x4, 1b
+	stxr	w2, x1, [x20]		/* fails: the lock changed */
+	mov	x21, x2
+	mov	x4, #1
+	str	x4, [x19, #F_STXR]
+2:	ldr	x4, [x19, #F_RELEASED]	/* CPU 1 has stored 0: unlocked, no SEV */
+	cbz	x4, 2b
+	adr	x0, msg_t1_stxr_ok
+	cbz	x21, 3f
+	adr	x0, msg_t1_stxr_failed
+3:	bl	puts
+	wfe				/* instruction under test */
+	mov	x4, #1
+	str	x4, [x19, #F_WOKE1]
+	ldr	x4, [x19, #F_WD1]
+	adr	x0, msg_t1_pass
+	cbz	x4, 4f
+	adr	x0, msg_t1_late
+4:	bl	puts
+
+	/* test 2: WFE after an exception return inside the wait loop (lock2 stays held) */
+	adr	x20, lock2
+	sevl
+	wfe
+	ldaxr	x2, [x20]		/* reads 1: held */
+	svc	#0			/* handler: eret */
+	mov	x4, #1
+	str	x4, [x19, #F_T2]
+	wfe				/* instruction under test */
+	mov	x4, #1
+	str	x4, [x19, #F_WOKE2]
+	ldr	x4, [x19, #F_WD2]
+	adr	x0, msg_t2_pass
+	cbz	x4, 5f
+	adr	x0, msg_t2_late
+5:	bl	puts
+	adr	x0, msg_done
+	bl	puts
+	ldr	x0, =0x84000008		/* PSCI SYSTEM_OFF */
+	hvc	#0
+	b	.
+
+cpu1_entry:
+	msr	daifset, #0xf
+	adr	x19, flags
+	adr	x20, lock
+1:	ldr	x4, [x19, #F_GO]
+	cbz	x4, 1b
+	mov	x4, #1
+	str	x4, [x20]		/* take the lock with a plain store */
+	str	x4, [x19, #F_LOCKED]
+2:	ldr	x4, [x19, #F_STXR]
+	cbz	x4, 2b
+	stlr	xzr, [x20]		/* LK arch_spin_unlock: plain store, no SEV */
+	mov	x4, #1
+	str	x4, [x19, #F_RELEASED]
+	bl	wait2s
+	ldr	x4, [x19, #F_WOKE1]
+	cbnz	x4, 3f
+	mov	x4, #1
+	str	x4, [x19, #F_WD1]
+	sev
+3:	ldr	x4, [x19, #F_T2]
+	cbz	x4, 3b
+	bl	wait2s
+	ldr	x4, [x19, #F_WOKE2]
+	cbnz	x4, 4f
+	mov	x4, #1
+	str	x4, [x19, #F_WD2]
+	sev
+4:	b	4b
+
+wait2s:
+	mrs	x5, cntvct_el0
+	mrs	x6, cntfrq_el0
+	add	x5, x5, x6, lsl #1
+1:	mrs	x7, cntvct_el0
+	cmp	x7, x5
+	b.lo	1b
+	ret
+
+puts:
+	ldr	x11, =UART
+1:	ldrb	w10, [x0], #1
+	cbz	w10, 2f
+	strb	w10, [x11]
+	b	1b
+2:	ret
+
+	.balign	0x800
+vectors:
+	.rept	4
+	.balign	0x80
+	b	.
+	.endr
+	.balign	0x80
+	eret				/* synchronous, current EL with SPx: the SVC of test 2 */
+	.rept	11
+	.balign	0x80
+	b	.
+	.endr
+
+msg_hello:		.asciz "wfe_test: start\n"
+msg_t1_stxr_failed:	.asciz "T1: STXR failed as arranged, lock released by plain store, executing WFE\n"
+msg_t1_stxr_ok:		.asciz "T1: unexpected: STXR succeeded\n"
+msg_t1_pass:		.asciz "T1 PASS: WFE after the failed STXR completed at once\n"
+msg_t1_late:		.asciz "T1 FAIL: CPU 0 slept in WFE for 2 s with the lock free; it went on only after SEV from CPU 1\n"
+msg_t2_pass:		.asciz "T2 PASS: WFE after an exception return completed at once\n"
+msg_t2_late:		.asciz "T2 FAIL: CPU 0 slept in WFE for 2 s after an exception return; it went on only after SEV from CPU 1\n"
+msg_done:		.asciz "wfe_test: done\n"
+
+	.data
+	.balign	8
+flags:	.fill	16, 8, 0
+lock:	.quad	0
+lock2:	.quad	1
+	.bss
+	.balign	16
+	.space	4096
+stack0_top:

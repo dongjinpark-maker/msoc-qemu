@@ -1,0 +1,46 @@
+# 2026-12-12. LK assertion in a standalone run without disks: reproduction and cause.
+# Firmware: build/msoc (built 2026-12-11 16:25, LK without patches/lk/0008).
+# Command (as in overview/lab/firmware.txt, <dir> = build/msoc, 22 s):
+# build/qemu/qemu-system-aarch64 -machine msoc,gic-version=3 -cpu max,sme=off -m 4096 -smp 4 -accel tcg -nodefaults -display none -net none -serial file:serial.txt -monitor none -bios <dir>/rom.bin -drive if=pflash,unit=1,format=raw,readonly=on,file=<dir>/boot0.img -no-reboot
+
+## serial output, last lines
+secure OS: no Trusty dispatcher (monitor answered -1)
+part: 0 partitions found
+No memory layout or no disk: staying in the bootloader
+starting app shell
+entering main console loop
+] ASSERT FAILED at (kernel/thread.c:1443): spin_lock_held(&thread_lock)
+CRASH: starting debug shell, reason 'software panic'
+entering panic shell loop
+! 
+## same command with "-gdb tcp:127.0.0.1:<port> -S": hardware breakpoint at
+## thread_unblock_from_wait_queue (kernel/thread.c:1440, the function whose assertion fails).
+## Registers and stack read over the gdb remote protocol, frame pointers walked, symbols
+## from build/lk-msoc/build-msoc-arm64-android/lk.elf. state 3 = THREAD_BLOCKED.
+breakpoint set
+stop 0 after 13.1s: T05 cpu-thread 01 pc=thread_unblock_from_wait_queue+0x0
+  thread_t 0xffff000000010e90 magic 0x74687264 state 3
+  blocking_wait_queue 0xffff00002006eb38 (0xffff00002006eb38) saved sp 0xffff000000084ee0
+  thread_lock = 0x0
+  caller chain of this call (interrupt context):
+    wait_queue_timeout_handler+0x54
+    timer_tick+0x1a0
+    arm_gicv3_platform_irq+0x80
+    arm64_irq_current_el_SPx+0x44
+    lk_main+0x138
+    arm64_reset+0x2a4
+  blocked thread, from its saved context:
+    wait_queue_block_etc+0xe0
+    event_wait_etc+0x78
+    board_fastboot_net_up+0x80
+    fastboot_start+0x30
+    app_thread_entry+0x14
+    initial_thread_func+0x28
+    initial_thread_func+0x0
+
+## reading
+# thread_lock is 0 inside the timeout handler although timer_trylock_or_cancel(&thread_lock)
+# returned true: the LK build is uniprocessor (WITH_SMP := 0 in
+# bootloader/project/msoc-arm64-android.mk) and the arm64 uniprocessor arch_spin_trylock()
+# returns 0 without writing the lock word. The waiting thread is the fastboot app: without a
+# disk there is no bootconfig address, so board_fastboot_net_up() starts DHCP and waits 10 s.

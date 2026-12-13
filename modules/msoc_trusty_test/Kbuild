@@ -1,0 +1,1 @@
+obj-m := msoc_trusty_test.o

@@ -1,0 +1,39 @@
+kernel: 6.18.32-android17-5-g7db742ad9d16-ab16041044-4k
+module: 6.18.32-android17-5-g7db742ad9d16-ab16041044-4k SMP preempt mod_unload modversions aarch64
+PASS  push to /data/local/tmp/msoc
+PASS  insmod ffa-core.ko
+PASS  insmod ffa-module.ko
+PASS  insmod msoc_ffa_test.ko
+        PASS  direct request to partition 0x8001: 41 -> 42
+        PASS  direct request: 0x1122334455667700 -> 0x1122334455667701
+        PASS  request counter 1 -> 2
+        PASS  share 1 pages: handle 0x0 (0)
+        PASS  partition retrieved 1 pages in 1 ranges (0)
+        PASS  partition read the kernel's data: byte sum 522240, sent 522240 (0)
+        PASS  reclaim while the partition holds the memory is refused (-13)
+        PASS  partition relinquished the memory (0)
+        PASS  reclaim (0)
+        PASS  kernel reads the partition's pattern in every byte
+        PASS  share 5 pages: handle 0x0 (0)
+        PASS  partition retrieved 5 pages in 2 ranges (0)
+        PASS  partition read the kernel's data: byte sum 2611200, sent 2611200 (0)
+        PASS  reclaim while the partition holds the memory is refused (-13)
+        PASS  partition relinquished the memory (0)
+        PASS  reclaim (0)
+        PASS  kernel reads the partition's pattern in every byte
+        PASS  notification to the partition: bound (0), sent (0)
+        PASS  partition received bitmap 0x8, sent 0x8
+        PASS  kernel ran the partition for it: schedule receiver callbacks 1, partition runs 1
+        PASS  partition took the notification pending interrupt (1)
+        PASS  notification from the partition: registered (0), set by the partition (0)
+        PASS  kernel callback ran with the partition's notification (0)
+        RESULT PASS
+PASS  test program msoc_ffa_test
+PASS  rmmod msoc_ffa_test
+PASS  rmmod ffa_module
+PASS  rmmod ffa_core
+kernel log:
+        [  453.538406] ARM FF-A: Driver version 1.2
+        [  453.539447] ARM FF-A: Firmware version 1.2 found
+        [  455.062357] msoc_ffa_test arm-ffa-1: msoc_ffa_test: bound to partition 0x8001
+RESULT PASS

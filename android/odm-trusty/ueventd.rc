@@ -1,0 +1,3 @@
+# Device nodes of the Trusty services of the msoc device (scripts/trusty_hals_build.sh)
+/dev/trusty-ipc-dev0      0660   system     drmrpc
+/dev/vport14p1            0660   system     system

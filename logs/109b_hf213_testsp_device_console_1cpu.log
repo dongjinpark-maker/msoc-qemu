@@ -1,0 +1,1101 @@
+NOTICE:  Booting Trusted Firmware
+NOTICE:  BL1: v2.14.0(release):sandbox/v2.14-dirty
+NOTICE:  BL1: Built : 14:13:46, Dec 11 2026
+NOTICE:  SB: bl2: signature OK (ECDSA P-384, key 0/0, rollback count 0)
+NOTICE:  BL1: Booting BL2
+NOTICE:  BL2: v2.14.0(release):sandbox/v2.14-dirty
+NOTICE:  BL2: Built : 14:13:46, Dec 11 2026
+NOTICE:  SB: el3_mon: signature OK (ECDSA P-384, key 0/0, rollback count 0)
+NOTICE:  SB: spmc: signature OK (ECDSA P-384, key 0/0, rollback count 0)
+NOTICE:  SB: tos_fw_config: signature OK (ECDSA P-384, key 0/0, rollback count 0)
+NOTICE:  SB: tb_fw_config: signature OK (ECDSA P-384, key 0/0, rollback count 0)
+NOTICE:  SB: tzsw: signature OK (ECDSA P-384, key 0/0, rollback count 0)
+NOTICE:  SB: bootloader: signature OK (ECDSA P-384, key 0/0, rollback count 0)
+NOTICE:  BL1: Booting BL31
+NOTICE:  BL31: v2.14.0(release):sandbox/v2.14-dirty
+NOTICE:  BL31: Built : 14:13:47, Dec 11 2026
+NOTICE:  msoc: EL2 implemented, S-EL2 implemented
+INFO: Initializing Hafnium (SPMC)
+INFO: text: 0x2200000 - 0x2226000
+INFO: rodata: 0x2226000 - 0x222d000
+INFO: data: 0x222d000 - 0x2411000
+INFO: stacks: 0x2420000 - 0x2460000
+INFO: Supported bits in physical address: 48
+INFO: Stage 2 has 5 page table levels with 1 pages at the root.
+INFO: Stage 1 has 5 page table levels with 1 pages at the root.
+INFO: Memory range:  0x2020000 - 0xfffffff
+INFO: Unable to find '/interrupt-controller. Using default configuration.'
+INFO: Loading VM id 0x8001: msoc-test.
+INFO: Loaded with 1 vCPUs, entry at 0x4000000.
+INFO: Hafnium initialisation completed
+[8001 0] msoc test partition: waiting for messages
+NOTICE: Finished bootstrapping all SPs on CPU0
+cntpct_per_ms: 1000000.000000000
+ms_per_cntpct: 0.000000999
+us_per_cntpct: 0.000999999
+Generic timer initialized with freq 1000000000 Hz, irq 27
+FDT: found memory bank range [0x80000000, 0x17fffffff] (length 0x100000000)
+FDT: reserving physical range for FDT: [0x80000000, 0x80002fff]
+PSCI: detected version 1:1
+
+welcome to lk
+
+boot args 0x0 0x0 0x0 0x0
+INIT: cpu 0, calling hook 0xffff000020034190 (version) at level 0x3fff, flags 0x1
+version:
+	arch:     arm64
+	platform: msoc
+	target:   qemu-virt-android
+	project:  msoc-arm64-android
+	buildid:  PCB56_LOCAL
+INIT: cpu 0, calling hook 0xffff00002003b000 (vm_preheap) at level 0x3fff, flags 0x1
+initializing heap
+heap init: using dlmalloc
+calling constructors
+INIT: cpu 0, calling hook 0xffff00002003b060 (vm) at level 0x4fff, flags 0x1
+INIT: cpu 0, calling hook 0xffff000020003a50 (platform_postvm_init) at level 0x5000, flags 0x1
+FDT: found gic version 3
+FDT: GICv3 distributor base 0x10400000, len 0x10000
+FDT: GICv3 redistributor base 0x10440000, len 0x100000
+FDT: GICv3 cpu interface base 0, len 0
+FDT: GICv3 hypervisor interface base 0, len 0
+FDT: GICv3 virtual interface base 0, len 0
+FDT: GICv2m frame[0] base 0x10600000, len 0x1000
+arm_gic_init_map:385: GICD mapped to vaddr 0xffff000780000000
+arm_gic_init_map:392: GICR mapped to vaddr 0xffff000780010000
+GICv2m: frame at 0x10600000, SPIs 80..143
+GICv3 detected: rev 3, max interrupts 288, TYPER 0x37a0608
+INIT: cpu 0, calling hook 0xffff000020015a00 (arm_generic_timer_init_postvm) at level 0x5001, flags 0x1
+Generic timer register irq 27 on cpu 0
+initializing threads
+initializing timers
+initializing ports
+creating bootstrap completion thread
+top of bootstrap2()
+INIT: cpu 0, calling hook 0xffff00002001baa0 (mutex_threading_ready) at level 0x7000, flags 0x1
+INIT: cpu 0, calling hook 0xffff00002002db30 (minip) at level 0x7000, flags 0x1
+INIT: cpu 0, calling hook 0xffff00002002f650 (pktbuf) at level 0x7000, flags 0x1
+pktbuf: creating 256 pktbufs of size 1536 (393216 bytes of buffers, 40960 bytes of headers)
+INIT: cpu 0, calling hook 0xffff0000200399e0 (virtio) at level 0x7000, flags 0x1
+ARM64: boot EL2
+ARM64: 16 bit asids, one per user aspace
+initializing platform
+chip id: 0xe3830000
+rst_stat:0x10000 / PINRESET
+PCIE: initializing pcie segment 0 with ecam at 0x4050000000 found in FDT
+PCI: pci ecam functions installed for segment 0 bus [0...255]
+PCIE: segment 0 routes MSI through its msi-map to the GIC
+PCIE: segment 0 routes INTx through its interrupt-map (16 entries)
+PCIE: segment 0 msi-map rid 0..0xffff -> phandle 0x8006 device id 0
+PCI dump:
+ root segment 0000 bus [00...ff]
+  bus 0
+   dev 0000:00:00.0 vid:pid 1b36:0008 base:sub:intr 6:0:0 int 0 
+   dev 0000:00:01.0 vid:pid 1af4:1043 base:sub:intr 7:128:0 int 0 msix 
+    BAR 1: addr 0        size 0x1000   io 0 64b 0 pref 0
+    BAR 4: addr 0        size 0x4000   io 0 64b 1 pref 1
+     capability: offset 0x98 id 0x11
+     capability: offset 0x84 id 0x9
+     capability: offset 0x70 id 0x9
+     capability: offset 0x60 id 0x9
+     capability: offset 0x50 id 0x9
+     capability: offset 0x40 id 0x9
+   dev 0000:00:02.0 vid:pid 1af4:1050 base:sub:intr 3:128:0 int 0 msix 
+    BAR 1: addr 0        size 0x1000   io 0 64b 0 pref 0
+    BAR 4: addr 0        size 0x4000   io 0 64b 1 pref 1
+     capability: offset 0x98 id 0x11
+     capability: offset 0x84 id 0x9
+     capability: offset 0x70 id 0x9
+     capability: offset 0x60 id 0x9
+     capability: offset 0x50 id 0x9
+     capability: offset 0x40 id 0x9
+   dev 0000:00:03.0 vid:pid 1af4:1042 base:sub:intr 1:0:0 int 0 msix 
+    BAR 1: addr 0        size 0x1000   io 0 64b 0 pref 0
+    BAR 4: addr 0        size 0x4000   io 0 64b 1 pref 1
+     capability: offset 0x98 id 0x11
+     capability: offset 0x84 id 0x9
+     capability: offset 0x70 id 0x9
+     capability: offset 0x60 id 0x9
+     capability: offset 0x50 id 0x9
+     capability: offset 0x40 id 0x9
+   dev 0000:00:04.0 vid:pid 1af4:1042 base:sub:intr 1:0:0 int 0 msix 
+    BAR 1: addr 0        size 0x1000   io 0 64b 0 pref 0
+    BAR 4: addr 0        size 0x4000   io 0 64b 1 pref 1
+     capability: offset 0x98 id 0x11
+     capability: offset 0x84 id 0x9
+     capability: offset 0x70 id 0x9
+     capability: offset 0x60 id 0x9
+     capability: offset 0x50 id 0x9
+     capability: offset 0x40 id 0x9
+   dev 0000:00:05.0 vid:pid 1af4:1042 base:sub:intr 1:0:0 int 0 msix 
+    BAR 1: addr 0        size 0x1000   io 0 64b 0 pref 0
+    BAR 4: addr 0        size 0x4000   io 0 64b 1 pref 1
+     capability: offset 0x98 id 0x11
+     capability: offset 0x84 id 0x9
+     capability: offset 0x70 id 0x9
+     capability: offset 0x60 id 0x9
+     capability: offset 0x50 id 0x9
+     capability: offset 0x40 id 0x9
+   dev 0000:00:06.0 vid:pid 1af4:1044 base:sub:intr 0:255:0 int 0 msix 
+    BAR 1: addr 0        size 0x1000   io 0 64b 0 pref 0
+    BAR 4: addr 0        size 0x4000   io 0 64b 1 pref 1
+     capability: offset 0x98 id 0x11
+     capability: offset 0x84 id 0x9
+     capability: offset 0x70 id 0x9
+     capability: offset 0x60 id 0x9
+     capability: offset 0x50 id 0x9
+     capability: offset 0x40 id 0x9
+   dev 0000:00:07.0 vid:pid 1af4:1052 base:sub:intr 9:2:0 int 0 msix 
+    BAR 1: addr 0        size 0x1000   io 0 64b 0 pref 0
+    BAR 4: addr 0        size 0x4000   io 0 64b 1 pref 1
+     capability: offset 0x98 id 0x11
+     capability: offset 0x84 id 0x9
+     capability: offset 0x70 id 0x9
+     capability: offset 0x60 id 0x9
+     capability: offset 0x50 id 0x9
+     capability: offset 0x40 id 0x9
+   dev 0000:00:08.0 vid:pid 1af4:1052 base:sub:intr 9:0:0 int 0 msix 
+    BAR 1: addr 0        size 0x1000   io 0 64b 0 pref 0
+    BAR 4: addr 0        size 0x4000   io 0 64b 1 pref 1
+     capability: offset 0x98 id 0x11
+     capability: offset 0x84 id 0x9
+     capability: offset 0x70 id 0x9
+     capability: offset 0x60 id 0x9
+     capability: offset 0x50 id 0x9
+     capability: offset 0x40 id 0x9
+   dev 0000:00:09.0 vid:pid 1af4:1052 base:sub:intr 9:128:0 int 0 msix 
+    BAR 1: addr 0        size 0x1000   io 0 64b 0 pref 0
+    BAR 4: addr 0        size 0x4000   io 0 64b 1 pref 1
+     capability: offset 0x98 id 0x11
+     capability: offset 0x84 id 0x9
+     capability: offset 0x70 id 0x9
+     capability: offset 0x60 id 0x9
+     capability: offset 0x50 id 0x9
+     capability: offset 0x40 id 0x9
+   dev 0000:00:0a.0 vid:pid 1af4:1052 base:sub:intr 9:128:0 int 0 msix 
+    BAR 1: addr 0        size 0x1000   io 0 64b 0 pref 0
+    BAR 4: addr 0        size 0x4000   io 0 64b 1 pref 1
+     capability: offset 0x98 id 0x11
+     capability: offset 0x84 id 0x9
+     capability: offset 0x70 id 0x9
+     capability: offset 0x60 id 0x9
+     capability: offset 0x50 id 0x9
+     capability: offset 0x40 id 0x9
+   dev 0000:00:0b.0 vid:pid 1af4:1045 base:sub:intr 0:255:0 int 0 msix 
+    BAR 1: addr 0        size 0x1000   io 0 64b 0 pref 0
+    BAR 4: addr 0        size 0x4000   io 0 64b 1 pref 1
+     capability: offset 0x98 id 0x11
+     capability: offset 0x84 id 0x9
+     capability: offset 0x70 id 0x9
+     capability: offset 0x60 id 0x9
+     capability: offset 0x50 id 0x9
+     capability: offset 0x40 id 0x9
+   dev 0000:00:0c.0 vid:pid 1af4:1041 base:sub:intr 2:0:0 int 0 msix 
+    BAR 1: addr 0        size 0x1000   io 0 64b 0 pref 0
+    BAR 4: addr 0        size 0x4000   io 0 64b 1 pref 1
+     capability: offset 0x98 id 0x11
+     capability: offset 0x84 id 0x9
+     capability: offset 0x70 id 0x9
+     capability: offset 0x60 id 0x9
+     capability: offset 0x50 id 0x9
+     capability: offset 0x40 id 0x9
+   dev 0000:00:0d.0 vid:pid 1af4:1041 base:sub:intr 2:0:0 int 0 msix 
+    BAR 1: addr 0        size 0x1000   io 0 64b 0 pref 0
+    BAR 4: addr 0        size 0x4000   io 0 64b 1 pref 1
+     capability: offset 0x98 id 0x11
+     capability: offset 0x84 id 0x9
+     capability: offset 0x70 id 0x9
+     capability: offset 0x60 id 0x9
+     capability: offset 0x50 id 0x9
+     capability: offset 0x40 id 0x9
+   dev 0000:00:0e.0 vid:pid 1af4:1053 base:sub:intr 7:128:0 int 0 msix 
+    BAR 1: addr 0        size 0x1000   io 0 64b 0 pref 0
+    BAR 4: addr 0        size 0x4000   io 0 64b 1 pref 1
+     capability: offset 0x98 id 0x11
+     capability: offset 0x84 id 0x9
+     capability: offset 0x70 id 0x9
+     capability: offset 0x60 id 0x9
+     capability: offset 0x50 id 0x9
+     capability: offset 0x40 id 0x9
+   dev 0000:00:0f.0 vid:pid 8086:2415 base:sub:intr 4:1:0 int 0 
+    BAR 0: addr 0        size 0x400    io 1 64b 0 pref 0
+    BAR 1: addr 0        size 0x100    io 1 64b 0 pref 0
+   dev 0000:00:10.0 vid:pid 1b36:000d base:sub:intr 12:3:48 int 0 msix 
+    BAR 0: addr 0        size 0x4000   io 0 64b 1 pref 0
+     capability: offset 0x90 id 0x11
+     capability: offset 0xa0 id 0x10
+PCI dump post assign:
+ root segment 0000 bus [00...ff]
+  bus 0
+   dev 0000:00:00.0 vid:pid 1b36:0008 base:sub:intr 6:0:0 int 0 
+   dev 0000:00:01.0 vid:pid 1af4:1043 base:sub:intr 7:128:0 int 0 msix 
+    BAR 1: addr 0x20000000 size 0x1000   io 0 64b 0 pref 0
+    BAR 4: addr 0x8000000000     size 0x4000           io 0 64b 1 pref 1
+     capability: offset 0x98 id 0x11
+     capability: offset 0x84 id 0x9
+     capability: offset 0x70 id 0x9
+     capability: offset 0x60 id 0x9
+     capability: offset 0x50 id 0x9
+     capability: offset 0x40 id 0x9
+   dev 0000:00:02.0 vid:pid 1af4:1050 base:sub:intr 3:128:0 int 0 msix 
+    BAR 1: addr 0x20001000 size 0x1000   io 0 64b 0 pref 0
+    BAR 4: addr 0x8000004000     size 0x4000           io 0 64b 1 pref 1
+     capability: offset 0x98 id 0x11
+     capability: offset 0x84 id 0x9
+     capability: offset 0x70 id 0x9
+     capability: offset 0x60 id 0x9
+     capability: offset 0x50 id 0x9
+     capability: offset 0x40 id 0x9
+   dev 0000:00:03.0 vid:pid 1af4:1042 base:sub:intr 1:0:0 int 0 msix 
+    BAR 1: addr 0x20002000 size 0x1000   io 0 64b 0 pref 0
+    BAR 4: addr 0x8000008000     size 0x4000           io 0 64b 1 pref 1
+     capability: offset 0x98 id 0x11
+     capability: offset 0x84 id 0x9
+     capability: offset 0x70 id 0x9
+     capability: offset 0x60 id 0x9
+     capability: offset 0x50 id 0x9
+     capability: offset 0x40 id 0x9
+   dev 0000:00:04.0 vid:pid 1af4:1042 base:sub:intr 1:0:0 int 0 msix 
+    BAR 1: addr 0x20003000 size 0x1000   io 0 64b 0 pref 0
+    BAR 4: addr 0x800000c000     size 0x4000           io 0 64b 1 pref 1
+     capability: offset 0x98 id 0x11
+     capability: offset 0x84 id 0x9
+     capability: offset 0x70 id 0x9
+     capability: offset 0x60 id 0x9
+     capability: offset 0x50 id 0x9
+     capability: offset 0x40 id 0x9
+   dev 0000:00:05.0 vid:pid 1af4:1042 base:sub:intr 1:0:0 int 0 msix 
+    BAR 1: addr 0x20004000 size 0x1000   io 0 64b 0 pref 0
+    BAR 4: addr 0x8000010000     size 0x4000           io 0 64b 1 pref 1
+     capability: offset 0x98 id 0x11
+     capability: offset 0x84 id 0x9
+     capability: offset 0x70 id 0x9
+     capability: offset 0x60 id 0x9
+     capability: offset 0x50 id 0x9
+     capability: offset 0x40 id 0x9
+   dev 0000:00:06.0 vid:pid 1af4:1044 base:sub:intr 0:255:0 int 0 msix 
+    BAR 1: addr 0x20005000 size 0x1000   io 0 64b 0 pref 0
+    BAR 4: addr 0x8000014000     size 0x4000           io 0 64b 1 pref 1
+     capability: offset 0x98 id 0x11
+     capability: offset 0x84 id 0x9
+     capability: offset 0x70 id 0x9
+     capability: offset 0x60 id 0x9
+     capability: offset 0x50 id 0x9
+     capability: offset 0x40 id 0x9
+   dev 0000:00:07.0 vid:pid 1af4:1052 base:sub:intr 9:2:0 int 0 msix 
+    BAR 1: addr 0x20006000 size 0x1000   io 0 64b 0 pref 0
+    BAR 4: addr 0x8000018000     size 0x4000           io 0 64b 1 pref 1
+     capability: offset 0x98 id 0x11
+     capability: offset 0x84 id 0x9
+     capability: offset 0x70 id 0x9
+     capability: offset 0x60 id 0x9
+     capability: offset 0x50 id 0x9
+     capability: offset 0x40 id 0x9
+   dev 0000:00:08.0 vid:pid 1af4:1052 base:sub:intr 9:0:0 int 0 msix 
+    BAR 1: addr 0x20007000 size 0x1000   io 0 64b 0 pref 0
+    BAR 4: addr 0x800001c000     size 0x4000           io 0 64b 1 pref 1
+     capability: offset 0x98 id 0x11
+     capability: offset 0x84 id 0x9
+     capability: offset 0x70 id 0x9
+     capability: offset 0x60 id 0x9
+     capability: offset 0x50 id 0x9
+     capability: offset 0x40 id 0x9
+   dev 0000:00:09.0 vid:pid 1af4:1052 base:sub:intr 9:128:0 int 0 msix 
+    BAR 1: addr 0x20008000 size 0x1000   io 0 64b 0 pref 0
+    BAR 4: addr 0x8000020000     size 0x4000           io 0 64b 1 pref 1
+     capability: offset 0x98 id 0x11
+     capability: offset 0x84 id 0x9
+     capability: offset 0x70 id 0x9
+     capability: offset 0x60 id 0x9
+     capability: offset 0x50 id 0x9
+     capability: offset 0x40 id 0x9
+   dev 0000:00:0a.0 vid:pid 1af4:1052 base:sub:intr 9:128:0 int 0 msix 
+    BAR 1: addr 0x20009000 size 0x1000   io 0 64b 0 pref 0
+    BAR 4: addr 0x8000024000     size 0x4000           io 0 64b 1 pref 1
+     capability: offset 0x98 id 0x11
+     capability: offset 0x84 id 0x9
+     capability: offset 0x70 id 0x9
+     capability: offset 0x60 id 0x9
+     capability: offset 0x50 id 0x9
+     capability: offset 0x40 id 0x9
+   dev 0000:00:0b.0 vid:pid 1af4:1045 base:sub:intr 0:255:0 int 0 msix 
+    BAR 1: addr 0x2000a000 size 0x1000   io 0 64b 0 pref 0
+    BAR 4: addr 0x8000028000     size 0x4000           io 0 64b 1 pref 1
+     capability: offset 0x98 id 0x11
+     capability: offset 0x84 id 0x9
+     capability: offset 0x70 id 0x9
+     capability: offset 0x60 id 0x9
+     capability: offset 0x50 id 0x9
+     capability: offset 0x40 id 0x9
+   dev 0000:00:0c.0 vid:pid 1af4:1041 base:sub:intr 2:0:0 int 0 msix 
+    BAR 1: addr 0x2000b000 size 0x1000   io 0 64b 0 pref 0
+    BAR 4: addr 0x800002c000     size 0x4000           io 0 64b 1 pref 1
+     capability: offset 0x98 id 0x11
+     capability: offset 0x84 id 0x9
+     capability: offset 0x70 id 0x9
+     capability: offset 0x60 id 0x9
+     capability: offset 0x50 id 0x9
+     capability: offset 0x40 id 0x9
+   dev 0000:00:0d.0 vid:pid 1af4:1041 base:sub:intr 2:0:0 int 0 msix 
+    BAR 1: addr 0x2000c000 size 0x1000   io 0 64b 0 pref 0
+    BAR 4: addr 0x8000030000     size 0x4000           io 0 64b 1 pref 1
+     capability: offset 0x98 id 0x11
+     capability: offset 0x84 id 0x9
+     capability: offset 0x70 id 0x9
+     capability: offset 0x60 id 0x9
+     capability: offset 0x50 id 0x9
+     capability: offset 0x40 id 0x9
+   dev 0000:00:0e.0 vid:pid 1af4:1053 base:sub:intr 7:128:0 int 0 msix 
+    BAR 1: addr 0x2000d000 size 0x1000   io 0 64b 0 pref 0
+    BAR 4: addr 0x8000034000     size 0x4000           io 0 64b 1 pref 1
+     capability: offset 0x98 id 0x11
+     capability: offset 0x84 id 0x9
+     capability: offset 0x70 id 0x9
+     capability: offset 0x60 id 0x9
+     capability: offset 0x50 id 0x9
+     capability: offset 0x40 id 0x9
+   dev 0000:00:0f.0 vid:pid 8086:2415 base:sub:intr 4:1:0 int 0 
+    BAR 0: addr 0x1000   size 0x400    io 1 64b 0 pref 0
+    BAR 1: addr 0x1400   size 0x100    io 1 64b 0 pref 0
+   dev 0000:00:10.0 vid:pid 1b36:000d base:sub:intr 12:3:48 int 0 msix 
+    BAR 0: addr 0x8000038000     size 0x4000           io 0 64b 1 pref 0
+     capability: offset 0x90 id 0x11
+     capability: offset 0xa0 id 0x10
+virtio-pci: looking at device at 0000:00:0c.0
+virtio device independent features (0x10130bfffa7): INDIRECT_DESC EVENT_IDX VERSION_1 RING_RESET
+virtio-net: modern 1, expecting little-endian config
+virtio-net host features (0x10130bfffa7): CSUM GUEST_CSUM CTRL_GUEST_OFFLOADS MAC GUEST_TSO4 GUEST_TSO6 GUEST_ECN GUEST_UFO HOST_TSO4 HOST_TSO6 HOST_ECN HOST_UFO MRG_RXBUF STATUS CTRL_VQ CTRL_RX CTRL_VLAN GUEST_ANNOUNCE CTRL_MAC_ADDR
+virtio-net: guest features 0x10022 MAC STATUS GUEST_CSUM
+virtio-pci: looking at device at 0000:00:0d.0
+virtio device independent features (0x10130bfffa7): INDIRECT_DESC EVENT_IDX VERSION_1 RING_RESET
+virtio-net: modern 1, expecting little-endian config
+virtio-net host features (0x10130bfffa7): CSUM GUEST_CSUM CTRL_GUEST_OFFLOADS MAC GUEST_TSO4 GUEST_TSO6 GUEST_ECN GUEST_UFO HOST_TSO4 HOST_TSO6 HOST_ECN HOST_UFO MRG_RXBUF STATUS CTRL_VQ CTRL_RX CTRL_VLAN GUEST_ANNOUNCE CTRL_MAC_ADDR
+virtio-net: guest features 0x10022 MAC STATUS GUEST_CSUM
+virtio-pci: looking at device at 0000:00:03.0
+virtio device independent features (0x10130007e54): INDIRECT_DESC EVENT_IDX VERSION_1 RING_RESET
+virtio-block: modern config 1, expecting little-endian config
+virtio-block found device of size 17536974848
+virtio-block host features (0x30007e54): SEG_MAX GEOMETRY BLK_SIZE FLUSH TOPOLOGY CONFIG_WCE MQ DISCARD WRITE_ZEROES
+virtio-block guest features (0xe50): GEOMETRY BLK_SIZE FLUSH TOPOLOGY CONFIG_WCE
+	writeback mode: enabled
+	size_max 0 seg_max 254
+	geometry: cyl 16383 head 16 sector 63
+	block_size: 512
+	topology: block exp 0 alignment_offset 0 min_io_size 0 opt_io_size 0
+	discard: max sectors 4194303 max sequence 1 alignment 1
+	write zeroes: max sectors 4194303 max sequence 1 may unmap 1
+virtio-pci: looking at device at 0000:00:04.0
+virtio device independent features (0x10130007e54): INDIRECT_DESC EVENT_IDX VERSION_1 RING_RESET
+virtio-block: modern config 1, expecting little-endian config
+virtio-block found device of size 1310720
+virtio-block host features (0x30007e54): SEG_MAX GEOMETRY BLK_SIZE FLUSH TOPOLOGY CONFIG_WCE MQ DISCARD WRITE_ZEROES
+virtio-block guest features (0xe50): GEOMETRY BLK_SIZE FLUSH TOPOLOGY CONFIG_WCE
+	writeback mode: enabled
+	size_max 0 seg_max 254
+	geometry: cyl 2 head 16 sector 63
+	block_size: 512
+	topology: block exp 0 alignment_offset 0 min_io_size 0 opt_io_size 0
+	discard: max sectors 4194303 max sequence 1 alignment 1
+	write zeroes: max sectors 4194303 max sequence 1 may unmap 1
+virtio-pci: looking at device at 0000:00:05.0
+virtio device independent features (0x10130007e54): INDIRECT_DESC EVENT_IDX VERSION_1 RING_RESET
+virtio-block: modern config 1, expecting little-endian config
+virtio-block found device of size 2147483648
+virtio-block host features (0x30007e54): SEG_MAX GEOMETRY BLK_SIZE FLUSH TOPOLOGY CONFIG_WCE MQ DISCARD WRITE_ZEROES
+virtio-block guest features (0xe50): GEOMETRY BLK_SIZE FLUSH TOPOLOGY CONFIG_WCE
+	writeback mode: enabled
+	size_max 0 seg_max 254
+	geometry: cyl 4161 head 16 sector 63
+	block_size: 512
+	topology: block exp 0 alignment_offset 0 min_io_size 0 opt_io_size 0
+	discard: max sectors 4194303 max sequence 1 alignment 1
+	write zeroes: max sectors 4194303 max sequence 1 may unmap 1
+virtio-pci: looking at device at 0000:00:01.0
+virtio-pci: looking at device at 0000:00:06.0
+virtio device independent features (0x10130000000): INDIRECT_DESC EVENT_IDX VERSION_1 RING_RESET
+virtio-rng: modern config 1, expecting little-endian config
+virtio-rng: initialized successfully
+virtio-pci: looking at device at 0000:00:02.0
+virtio device independent features (0x10130000002): INDIRECT_DESC EVENT_IDX VERSION_1 RING_RESET
+virtio-gpu: modern config 1, expecting little-endian config
+found virtio gpu device
+virtio-gpu: framebuffer at 0xffff00000009b000, 0x3b3d00 bytes
+virtio-pci: looking at device at 0000:00:07.0
+virtio-pci: looking at device at 0000:00:08.0
+virtio-pci: looking at device at 0000:00:09.0
+virtio-pci: looking at device at 0000:00:0a.0
+initializing target
+INIT: cpu 0, calling hook 0xffff0000200347b4 (ahci) at level 0x9001, flags 0x1
+INIT: cpu 0, calling hook 0xffff000020036f60 (e1000) at level 0x9001, flags 0x1
+initializing apps
+INIT: cpu 0, calling hook 0xffff00002001b474 (virtio_rng_seed) at level 0xa001, flags 0x1
+virtio-rng: System PRNG seeded with hardware entropy
+starting app exynos_boot
+secure OS: no Trusty dispatcher (monitor answered -1)
+starting app shell
+entering main console loop
+] part: 25 partitions found
+ab: no valid slot metadata, starting from defaults
+ab: slot a (priority 15, tries left 6, successful 0)
+load_boot_images: AB[1], boot_val[0x00]
+boot loaded from 'boot_a' partition (0x2935000 bytes)
+init_boot loaded from 'init_boot_a' partition (0x327000 bytes)
+vendor_boot loaded from 'vendor_boot_a' partition (0x12f7000 bytes)
+Android BootImage version: 4
+Load kernel           From: 0xB0001000   To: 0x88000000   size: 0x2933A00
+Load vendor ramdisk0  From: 0xB8001000   To: 0x90000000   size: 0x12F4623
+Load ramdisk (init)   From: 0x9C001000   To: 0x912F4623   size: 0x32582D
+
+  ## Init Boot Header Info ##
+ram_size      : 0x32582D
+
+  ## Boot Header Info ##
+MAGIC         : ANDROID!
+kernel_size   : 0x2933A00
+ram_size      : 0x0
+hdr_size      : 0x630
+hdr_ver       : 4
+
+  ## Vendor Boot Header Info ##
+MAGIC         : VNDRBOOT
+vhdr_ver      : 4
+page_size     : 0x800
+vnd_ram_size  : 0x12F4623
+vhdr_size     : 0x850
+dtb_size      : 0x48
+Vram_tlb_size : 0x6C
+Vram_ent_num  : 0x1
+Vram_ent_size : 0x6C
+Bootconf_size : 0x75
+
+AVB: suffix[_a] OK, device unlocked (780 ms)
+lock state: 0
+bootargs from boot = printk.devkmsg=on audit=1 panic=-1 8250.nr_uarts=1 binder.impl=rust cma=0 firmware_class.path=/first_stage_ramdisk/system/etc/firmware/ loop.max_part=7 init=/init bootconfig
+
+bootargs: printk.devkmsg=on audit=1 panic=-1 8250.nr_uarts=1 binder.impl=rust cma=0 firmware_class.path=/first_stage_ramdisk/system/etc/firmware/ loop.max_part=7 init=/init bootconfig console=hvc0 earlycon=pl011,mmio32,0x13820000 kvm-arm.protected_modules=pkvm_iommu_temp
+AB Slot suffix set _a
+
+updated bootargs: printk.devkmsg=on audit=1 panic=-1 8250.nr_uarts=1 binder.impl=rust cma=0 firmware_class.path=/first_stage_ramdisk/system/etc/firmware/ loop.max_part=7 init=/init bootconfig console=hvc0 earlycon=pl011,mmio32,0x13820000 kvm-arm.protected_modules=pkvm_iommu_temp androidboot.bootloader=LK-PCB56_LOCAL androidboot.bootreason=reboot androidboot.force_normal_boot=1 androidboot.slot_suffix=_a
+
+updated avb bootargs: printk.devkmsg=on audit=1 panic=-1 8250.nr_uarts=1 binder.impl=rust cma=0 firmware_class.path=/first_stage_ramdisk/system/etc/firmware/ loop.max_part=7 init=/init bootconfig console=hvc0 earlycon=pl011,mmio32,0x13820000 kvm-arm.protected_modules=pkvm_iommu_temp androidboot.bootloader=LK-PCB56_LOCAL androidboot.bootreason=reboot androidboot.force_normal_boot=1 androidboot.slot_suffix=_a androidboot.vbmeta.device=PARTUUID=65ab9bec-2773-43e6-4a9f-d31732a70a4b androidboot.vbmeta.public_key_digest=7728e30f50bfa5cea165f473175a08803f6a8346642b5aa10913e9d9e6defef6 androidboot.vbmeta.avb_version=1.4 androidboot.vbmeta.device_state=unlocked androidboot.vbmeta.hash_alg=sha256 androidboot.vbmeta.size=23296 androidboot.vbmeta.digest=09e23926237d0bd8b3fc5b0f0f2d236bbc7de87626161c7967458acd431a7b74 androidboot.vbmeta.invalidate_on_error=yes androidboot.veritymode=enforcing androidboot.vbmeta.boot.hash_alg=sha256 androidboot.vbmeta.boot.digest=ead73025a680948a68a71fdcf04b92f451dee3e189ae91e966bc572da1039fc8 androidboot.vbmeta.init_boot.hash_alg=sha256 androidboot.vbmeta.init_boot.digest=d33881d60d71f79084082bb6fed1689ab5a13ed1a7eb86e306a91a213b570f6a androidboot.vbmeta.vendor_boot.hash_alg=sha256 androidboot.vbmeta.vendor_boot.digest=c5b23c81308386ca3eb213cfac58f6db4c0e821a64899535091dc4ebd2182ee4 androidboot.verifiedbootstate=orange
+[BHDR_V4] Bootconfig is Enabled!
+Kernel Cmdline: printk.devkmsg=on audit=1 panic=-1 8250.nr_uarts=1 binder.impl=rust cma=0 firmware_class.path=/first_stage_ramdisk/system/etc/firmware/ loop.max_part=7 init=/init bootconfig console=hvc0 earlycon=pl011,mmio32,0x13820000 kvm-arm.protected_modules=pkvm_iommu_temp
+[BHDR_V4] bootconfig: 3100 bytes behind the ramdisk
+initrd-start: 0x90000000
+initrd-end: 0x9161aa80
+
+Starting kernel at 0x88000000 in EL2, dtb at 0x98000000 (912 ms in the bootloader app)
+
+[    0.000000][    T0] Booting Linux on physical CPU 0x0000000000 [0x000f0510]
+[    0.000000][    T0] Linux version 6.18.32-android17-5-g7db742ad9d16-ab16041044-4k (kleaf@build-host) (Android (15323222, +pgo, +bolt, +lto, +mlgo, based on r584948c) clang version 22.0.1 (https://android.googlesource.com/toolchain/llvm-project 2d65e4108033380e6fe8e08b1f1826cd2bfb0c99), LLD 22.0.1 (/mnt/disks/build-disk/src/googleplex-android/llvm-r584948-release/out/llvm-project/llvm 2d65e4108033380e6fe8e08b1f1826cd2bfb0c99)) #1 SMP PREEMPT Fri Aug  7 19:54:43 UTC 2026
+[    0.000000][    T0] KASLR enabled
+[    0.000000][    T0] random: crng init done
+[    0.000000][    T0] Machine model: linux,dummy-virt
+[    0.000000][    T0] earlycon: pl11 at MMIO32 0x0000000013820000 (options '')
+[    0.000000][    T0] printk: legacy bootconsole [pl11] enabled
+[    0.000000][    T0] efi: UEFI not found.
+[    0.000000][    T0] OF: reserved mem: Reserved memory: No reserved-memory node in the DT
+[    0.000000][    T0] kvm [0]: Reserved 30 MiB at 0x17d800000
+[    0.000000][    T0] Zone ranges:
+[    0.000000][    T0]   DMA32    [mem 0x0000000080000000-0x00000000ffffffff]
+[    0.000000][    T0]   Normal   [mem 0x0000000100000000-0x000000017fffffff]
+[    0.000000][    T0] Movable zone start for each node
+[    0.000000][    T0] Early memory node ranges
+[    0.000000][    T0]   node   0: [mem 0x0000000080000000-0x000000017fffffff]
+[    0.000000][    T0] Initmem setup node 0 [mem 0x0000000080000000-0x000000017fffffff]
+[    0.000000][    T0] psci: probing for conduit method from DT.
+[    0.000000][    T0] psci: PSCIv1.1 detected in firmware.
+[    0.000000][    T0] psci: Using standard PSCI v0.2 function IDs
+[    0.000000][    T0] psci: MIGRATE_INFO_TYPE not supported.
+[    0.000000][    T0] psci: SMC Calling Convention v1.5
+[    0.000000][    T0] Load bootconfig: 3100 bytes 141 nodes
+[    0.000000][    T0] percpu: Embedded 52 pages/cpu s175192 r8192 d29608 u212992
+[    0.000000][    T0] Detected PIPT I-cache on CPU0
+[    0.000000][    T0] CPU features: detected: Branch Target Identification
+[    0.000000][    T0] CPU features: detected: Address authentication (IMP DEF algorithm)
+[    0.000000][    T0] CPU features: detected: GICv3 CPU interface
+[    0.000000][    T0] CPU features: detected: HCRX_EL2 register
+[    0.000000][    T0] CPU features: detected: Stage-1 Permission Indirection Extension (S1PIE)
+[    0.000000][    T0] CPU features: detected: Store Only MTE Tag Check
+[    0.000000][    T0] CPU features: detected: Spectre-v4
+[    0.000000][    T0] alternatives: applying boot alternatives
+[    0.000000][    T0] Kernel command line: vmw_vsock_virtio_transport_common.virtio_transport_max_vsock_pkt_buf_size=16384 console=ttynull stack_depot_disable=on cgroup_disable=pressure kasan.stacktrace=off kvm-arm.mode=protected bootconfig printk.devkmsg=on audit=1 panic=-1 8250.nr_uarts=1 binder.impl=rust cma=0 firmware_class.path=/first_stage_ramdisk/system/etc/firmware/ loop.max_part=7 init=/init bootconfig console=hvc0 earlycon=pl011,mmio32,0x13820000 kvm-arm.protected_modules=pkvm_iommu_temp
+[    0.000000][    T0] cgroup: Disabling pressure control group feature
+[    0.000000][    T0] audit: enabled (after initialization)
+[    0.000000][    T0] printk: log buffer data + meta data: 131072 + 458752 = 589824 bytes
+[    0.000000][    T0] Dentry cache hash table entries: 524288 (order: 10, 4194304 bytes, linear)
+[    0.000000][    T0] Inode-cache hash table entries: 262144 (order: 9, 2097152 bytes, linear)
+[    0.000000][    T0] software IO TLB: area num 4.
+[    0.000000][    T0] software IO TLB: mapped [mem 0x00000000fbfff000-0x00000000fffff000] (64MB)
+[    0.000000][    T0] Built 1 zonelists, mobility grouping on.  Total pages: 1048576
+[    0.000000][    T0] mem auto-init: stack:all(zero), heap alloc:on, heap free:off
+[    0.000000][    T0] stackdepot: disabled
+[    0.000000][    T0] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=4, Nodes=1
+[    0.000000][    T0] rcu: Preemptible hierarchical RCU implementation.
+[    0.000000][    T0] rcu: 	RCU event tracing is enabled.
+[    0.000000][    T0] rcu: 	RCU restricting CPUs from NR_CPUS=32 to nr_cpu_ids=4.
+[    0.000000][    T0] rcu: 	RCU priority boosting: priority 1 delay 500 ms.
+[    0.000000][    T0] 	Trampoline variant of Tasks RCU enabled.
+[    0.000000][    T0] 	Tracing variant of Tasks RCU enabled.
+[    0.000000][    T0] rcu: RCU calculated value of scheduler-enlistment delay is 25 jiffies.
+[    0.000000][    T0] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=4
+[    0.000000][    T0] RCU Tasks: Setting shift to 2 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=4.
+[    0.000000][    T0] RCU Tasks Trace: Setting shift to 2 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=4.
+[    0.000000][    T0] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+[    0.000000][    T0] GICv3: GIC: Using split EOI/Deactivate mode
+[    0.000000][    T0] GICv3: 256 SPIs implemented
+[    0.000000][    T0] GICv3: 0 Extended SPIs implemented
+[    0.000000][    T0] Root IRQ handler: gic_handle_irq
+[    0.000000][    T0] GICv3: GICv3 features: 16 PPIs
+[    0.000000][    T0] GICv3: GICD_CTLR.DS=0, SCR_EL3.FIQ=1
+[    0.000000][    T0] GICv3: CPU0: found redistributor 0 region 0:0x0000000010440000
+[    0.000000][    T0] ITS: No ITS available, not enabling LPIs
+[    0.000000][    T0] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+[    0.000000][    T0] arch_timer: cp15 timer running at 1000.00MHz (phys).
+[    0.000000][    T0] clocksource: arch_sys_counter: mask: 0x1fffffffffffffff max_cycles: 0x1cd42e4dffb, max_idle_ns: 881590591483 ns
+[    0.000062][    T0] sched_clock: 61 bits at 1000MHz, resolution 1ns, wraps every 4398046511103ns
+[    0.007418][    T0] kfence: initialized - using 524288 bytes for 63 objects at 0x(____ptrval____)-0x(____ptrval____)
+[    0.027530][    T0] Calibrating delay loop (skipped), value calculated using timer frequency.. 2000.00 BogoMIPS (lpj=4000000)
+[    0.031545][    T0] pid_max: default: 32768 minimum: 301
+[    0.036917][    T0] LSM: initializing lsm=capability,landlock,safesetid,selinux,bpf
+[    0.039860][    T0] landlock: Up and running.
+[    0.040201][    T0] SELinux:  Initializing.
+[    0.057433][    T0] LSM support for eBPF active
+[    0.062608][    T0] Mount-cache hash table entries: 8192 (order: 4, 65536 bytes, linear)
+[    0.062934][    T0] Mountpoint-cache hash table entries: 8192 (order: 4, 65536 bytes, linear)
+[    0.124523][    T1] rcu: Hierarchical SRCU implementation.
+[    0.124750][    T1] rcu: 	Max phase no-delay instances is 1000.
+[    0.130394][    T1] Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+[    0.134126][    T1] dyndbg: Ignore empty _ddebug table in a CONFIG_DYNAMIC_DEBUG_CORE build
+[    0.135675][    T1] EFI services will not be available.
+[    0.139147][    T1] smp: Bringing up secondary CPUs ...
+[    5.719972][    T1] CPU1: failed to come online
+[    5.720260][    T1] CPU1: failed in unknown state : 0x0
+[   11.211270][    T1] CPU2: failed to come online
+[   11.211477][    T1] CPU2: failed in unknown state : 0x0
+[   16.688794][    T1] CPU3: failed to come online
+[   16.689120][    T1] CPU3: failed in unknown state : 0x0
+[   16.689677][    T1] smp: Brought up 1 node, 1 CPU
+[   16.689842][    T1] SMP: Total of 1 processors activated.
+[   16.690001][    T1] CPU: All CPU(s) started at EL2
+[   16.690868][    T1] CPU features: detected: 32-bit EL0 Support
+[   16.691050][    T1] CPU features: detected: 32-bit EL1 Support
+[   16.691186][    T1] CPU features: detected: ARMv8.4 Translation Table Level
+[   16.691375][    T1] CPU features: detected: Instruction cache invalidation not required for I/D coherence
+[   16.691595][    T1] CPU features: detected: Data cache clean to the PoU not required for I/D coherence
+[   16.691806][    T1] CPU features: detected: Common not Private translations
+[   16.691958][    T1] CPU features: detected: CRC32 instructions
+[   16.692084][    T1] CPU features: detected: Data cache clean to Point of Deep Persistence
+[   16.692247][    T1] CPU features: detected: Data cache clean to Point of Persistence
+[   16.692423][    T1] CPU features: detected: Data independent timing control (DIT)
+[   16.692589][    T1] CPU features: detected: E0PD
+[   16.693068][    T1] CPU features: detected: Enhanced Counter Virtualization
+[   16.693237][    T1] CPU features: detected: Enhanced Counter Virtualization (CNTPOFF)
+[   16.693394][    T1] CPU features: detected: Enhanced Privileged Access Never
+[   16.693537][    T1] CPU features: detected: Enhanced Virtualization Traps
+[   16.693686][    T1] CPU features: detected: FPMR
+[   16.693793][    T1] CPU features: detected: Fine Grained Traps
+[   16.693943][    T1] CPU features: detected: Guarded Control Stack (GCS)
+[   16.694181][    T1] CPU features: detected: Generic authentication (IMP DEF algorithm)
+[   16.694433][    T1] CPU features: detected: RCpc load-acquire (LDAPR)
+[   16.694631][    T1] CPU features: detected: 52-bit Virtual Addressing for KVM (LPA2)
+[   16.694789][    T1] CPU features: detected: LSE atomic instructions
+[   16.694922][    T1] CPU features: detected: Memory Copy and Memory Set instructions
+[   16.695093][    T1] CPU features: detected: Privileged Access Never
+[   16.695279][    T1] CPU features: detected: PMUv3
+[   16.695411][    T1] CPU features: detected: SCTLR2
+[   16.695674][    T1] CPU features: detected: RAS Extension Support
+[   16.695872][    T1] CPU features: detected: RASv1p1 Extension Support
+[   16.696042][    T1] CPU features: detected: Random Number Generator
+[   16.696202][    T1] CPU features: detected: Speculation barrier (SB)
+[   16.696458][    T1] CPU features: detected: Stage-2 Force Write-Back
+[   16.696636][    T1] CPU features: detected: Trap EL0 IMPLEMENTATION DEFINED functionality
+[   16.696840][    T1] CPU features: detected: TLB range maintenance instructions
+[   16.697328][    T1] CPU features: detected: WFx with timeout
+[   16.697528][    T1] CPU features: detected: VHE for hypervisor only
+[   16.697726][    T1] CPU features: detected: Protected KVM
+[   16.697943][    T1] CPU features: detected: FAR on MTE Tag Check Fault
+[   16.698132][    T1] CPU features: detected: Speculative Store Bypassing Safe (SSBS)
+[   16.698333][    T1] CPU features: detected: Scalable Vector Extension
+[   16.718211][    T1] alternatives: applying system-wide alternatives
+[   16.745875][    T1] CPU features: detected: Hardware dirty bit management on CPU0
+[   16.747175][    T1] SVE: maximum available vector length 256 bytes per vector
+[   16.747420][    T1] SVE: default vector length 64 bytes per vector
+[   16.782749][    T1] Memory: 3945748K/4194304K available (20160K kernel code, 2382K rwdata, 14536K rodata, 4928K init, 600K bss, 213340K reserved, 30720K cma-reserved)
+[   16.870503][    T1] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+[   16.873252][    T1] posixtimers hash table entries: 2048 (order: 3, 32768 bytes, linear)
+[   16.874192][    T1] futex hash table entries: 1024 (65536 bytes on 1 NUMA nodes, total 64 KiB, linear).
+[   16.879321][    T1] 22048 pages in range for non-PLT usage
+[   16.879437][    T1] 513568 pages in range for PLT usage
+[   16.887735][    T1] pinctrl core: initialized pinctrl subsystem
+[   16.948992][    T1] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+[   16.956912][    T1] DMA: preallocated 512 KiB GFP_KERNEL pool for atomic allocations
+[   16.959086][    T1] DMA: preallocated 512 KiB GFP_KERNEL|GFP_DMA32 pool for atomic allocations
+[   16.959859][    T1] audit: initializing netlink subsys (enabled)
+[   16.963560][   T46] audit: type=2000 audit(15.804:1): state=initialized audit_enabled=1 res=1
+[   17.101139][    T1] thermal_sys: Registered thermal governor 'bang_bang'
+[   17.102333][    T1] thermal_sys: Registered thermal governor 'step_wise'
+[   17.102597][    T1] thermal_sys: Registered thermal governor 'user_space'
+[   17.102767][    T1] thermal_sys: Registered thermal governor 'power_allocator'
+[   17.106174][    T1] cpuidle: using governor menu
+[   17.109181][    T1] hw-breakpoint: found 6 breakpoint and 4 watchpoint registers.
+[   17.110085][    T1] ASID allocator initialised with 65536 entries
+[   17.112129][    T1] Serial: AMBA PL011 UART driver
+[   17.176238][    T1] 13820000.pl011: ttyAMA0 at MMIO 0x13820000 (irq = 15, base_baud = 0) is a PL011 rev1
+[   17.321538][    T1] iommu: Default domain type: Translated
+[   17.321873][    T1] iommu: DMA domain TLB invalidation policy: strict mode
+[   17.348974][    T1] SCSI subsystem initialized
+[   17.356228][    T1] usbcore: registered new interface driver usbfs
+[   17.357089][    T1] usbcore: registered new interface driver hub
+[   17.357570][    T1] usbcore: registered new device driver usb
+[   17.363710][    T1] mc: Linux media interface: v0.10
+[   17.364258][    T1] videodev: Linux video capture interface: v2.00
+[   17.365508][    T1] EDAC MC: Ver: 3.0.0
+[   17.373888][    T1] scmi_core: SCMI protocol bus registered
+[   17.382166][    T1] Advanced Linux Sound Architecture Driver Initialized.
+[   17.435904][    T1] clocksource: Switched to clocksource arch_sys_counter
+[   17.452907][    T1] VFS: Disk quotas dquot_6.6.0
+[   17.455917][    T1] VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+[   17.466228][    T1] NET: Registered PF_INET protocol family
+[   17.468921][    T1] IP idents hash table entries: 65536 (order: 7, 524288 bytes, linear)
+[   17.489650][    T1] tcp_listen_portaddr_hash hash table entries: 2048 (order: 3, 32768 bytes, linear)
+[   17.490103][    T1] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+[   17.490553][    T1] TCP established hash table entries: 32768 (order: 6, 262144 bytes, linear)
+[   17.491801][    T1] TCP bind hash table entries: 32768 (order: 8, 1048576 bytes, linear)
+[   17.492456][    T1] TCP: Hash tables configured (established 32768 bind 32768)
+[   17.494321][    T1] UDP hash table entries: 2048 (order: 5, 131072 bytes, linear)
+[   17.494987][    T1] UDP-Lite hash table entries: 2048 (order: 5, 131072 bytes, linear)
+[   17.497007][    T1] NET: Registered PF_UNIX/PF_LOCAL protocol family
+[   17.498288][    T1] NET: Registered PF_XDP protocol family
+[   17.498761][    T1] PCI: CLS 0 bytes, default 64
+[   17.523209][    T1] kvm [1]: nv: 568 coarse grained trap handlers
+[   17.529392][    T1] kvm [1]: nv: 664 fine grained trap handlers
+[   17.531201][    T1] kvm [1]: IPA Size Limit: 52 bits
+[   17.534427][   T14] Trying to unpack rootfs image as initramfs...
+[   19.082301][   T14] Freeing initrd memory: 22628K
+[   19.094980][    T1] kvm [1]: GICv3: no GICV resource entry
+[   19.095458][    T1] kvm [1]: disabling GICv2 emulation
+[   19.097447][    T1] kvm [1]: GIC system register CPU interface enabled
+[   19.099957][    T1] kvm [1]: vgic interrupt IRQ9
+[   19.103633][    T1] kvm [1]: Protected hVHE mode initialized successfully
+[   19.380077][    T1] Initialise system trusted keyrings
+[   19.397626][    T1] workingset: timestamp_bits=46 max_order=20 bucket_order=0
+[   19.408777][    T1] fuse: init (API version 7.45)
+[   19.474895][    T1] Key type asymmetric registered
+[   19.475406][    T1] Asymmetric key parser 'x509' registered
+[   19.477142][    T1] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 240)
+[   19.479952][    T1] io scheduler mq-deadline registered
+[   19.480210][    T1] io scheduler kyber registered
+[   19.480685][    T1] io scheduler bfq registered
+[   19.482126][    T1] Memory allocation profiling is not supported!
+[   19.491196][    T1] pci-host-generic 4050000000.pcie: host bridge /pcie@20000000 ranges:
+[   19.494122][    T1] pci-host-generic 4050000000.pcie:       IO 0x004eff0000..0x004effffff -> 0x0000000000
+[   19.494981][    T1] pci-host-generic 4050000000.pcie:      MEM 0x0020000000..0x004efeffff -> 0x0020000000
+[   19.495268][    T1] pci-host-generic 4050000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
+[   19.496601][    T1] pci-host-generic 4050000000.pcie: Memory resource size exceeds max for 32 bits
+[   19.498286][    T1] pci-host-generic 4050000000.pcie: ECAM at [mem 0x4050000000-0x405fffffff] for [bus 00-ff]
+[   19.501237][    T1] pci-host-generic 4050000000.pcie: PCI host bridge to bus 0000:00
+[   19.501754][    T1] pci_bus 0000:00: root bus resource [bus 00-ff]
+[   19.501988][    T1] pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
+[   19.502179][    T1] pci_bus 0000:00: root bus resource [mem 0x20000000-0x4efeffff]
+[   19.502365][    T1] pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
+[   19.504313][    T1] pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
+[   19.510694][    T1] pci 0000:00:01.0: [1af4:1043] type 00 class 0x078000 conventional PCI endpoint
+[   19.511325][    T1] pci 0000:00:01.0: BAR 1 [mem 0x20000000-0x20000fff]
+[   19.511559][    T1] pci 0000:00:01.0: BAR 4 [mem 0x8000000000-0x8000003fff 64bit pref]
+[   19.512610][    T1] pci 0000:00:02.0: [1af4:1050] type 00 class 0x038000 conventional PCI endpoint
+[   19.515670][    T1] pci 0000:00:02.0: BAR 1 [mem 0x20001000-0x20001fff]
+[   19.515943][    T1] pci 0000:00:02.0: BAR 4 [mem 0x8000004000-0x8000007fff 64bit pref]
+[   19.517127][    T1] pci 0000:00:03.0: [1af4:1042] type 00 class 0x010000 conventional PCI endpoint
+[   19.519872][    T1] pci 0000:00:03.0: BAR 1 [mem 0x20002000-0x20002fff]
+[   19.520108][    T1] pci 0000:00:03.0: BAR 4 [mem 0x8000008000-0x800000bfff 64bit pref]
+[   19.521319][    T1] pci 0000:00:04.0: [1af4:1042] type 00 class 0x010000 conventional PCI endpoint
+[   19.523748][    T1] pci 0000:00:04.0: BAR 1 [mem 0x20003000-0x20003fff]
+[   19.524455][    T1] pci 0000:00:04.0: BAR 4 [mem 0x800000c000-0x800000ffff 64bit pref]
+[   19.525569][    T1] pci 0000:00:05.0: [1af4:1042] type 00 class 0x010000 conventional PCI endpoint
+[   19.527404][    T1] pci 0000:00:05.0: BAR 1 [mem 0x20004000-0x20004fff]
+[   19.527628][    T1] pci 0000:00:05.0: BAR 4 [mem 0x8000010000-0x8000013fff 64bit pref]
+[   19.528562][    T1] pci 0000:00:06.0: [1af4:1044] type 00 class 0x00ff00 conventional PCI endpoint
+[   19.530695][    T1] pci 0000:00:06.0: BAR 1 [mem 0x20005000-0x20005fff]
+[   19.531099][    T1] pci 0000:00:06.0: BAR 4 [mem 0x8000014000-0x8000017fff 64bit pref]
+[   19.532023][    T1] pci 0000:00:07.0: [1af4:1052] type 00 class 0x090200 conventional PCI endpoint
+[   19.532306][    T1] pci 0000:00:07.0: BAR 1 [mem 0x20006000-0x20006fff]
+[   19.532475][    T1] pci 0000:00:07.0: BAR 4 [mem 0x8000018000-0x800001bfff 64bit pref]
+[   19.533477][    T1] pci 0000:00:08.0: [1af4:1052] type 00 class 0x090000 conventional PCI endpoint
+[   19.533763][    T1] pci 0000:00:08.0: BAR 1 [mem 0x20007000-0x20007fff]
+[   19.533937][    T1] pci 0000:00:08.0: BAR 4 [mem 0x800001c000-0x800001ffff 64bit pref]
+[   19.535064][    T1] pci 0000:00:09.0: [1af4:1052] type 00 class 0x098000 conventional PCI endpoint
+[   19.535338][    T1] pci 0000:00:09.0: BAR 1 [mem 0x20008000-0x20008fff]
+[   19.535504][    T1] pci 0000:00:09.0: BAR 4 [mem 0x8000020000-0x8000023fff 64bit pref]
+[   19.536273][    T1] pci 0000:00:0a.0: [1af4:1052] type 00 class 0x098000 conventional PCI endpoint
+[   19.536560][    T1] pci 0000:00:0a.0: BAR 1 [mem 0x20009000-0x20009fff]
+[   19.536734][    T1] pci 0000:00:0a.0: BAR 4 [mem 0x8000024000-0x8000027fff 64bit pref]
+[   19.537611][    T1] pci 0000:00:0b.0: [1af4:1045] type 00 class 0x00ff00 conventional PCI endpoint
+[   19.537882][    T1] pci 0000:00:0b.0: BAR 1 [mem 0x2000a000-0x2000afff]
+[   19.538053][    T1] pci 0000:00:0b.0: BAR 4 [mem 0x8000028000-0x800002bfff 64bit pref]
+[   19.538779][    T1] pci 0000:00:0c.0: [1af4:1041] type 00 class 0x020000 conventional PCI endpoint
+[   19.540709][    T1] pci 0000:00:0c.0: BAR 1 [mem 0x2000b000-0x2000bfff]
+[   19.540965][    T1] pci 0000:00:0c.0: BAR 4 [mem 0x800002c000-0x800002ffff 64bit pref]
+[   19.541413][    T1] pci 0000:00:0c.0: ROM [mem 0x00000000-0x0003ffff pref]
+[   19.542397][    T1] pci 0000:00:0d.0: [1af4:1041] type 00 class 0x020000 conventional PCI endpoint
+[   19.544556][    T1] pci 0000:00:0d.0: BAR 1 [mem 0x2000c000-0x2000cfff]
+[   19.545735][    T1] pci 0000:00:0d.0: BAR 4 [mem 0x8000030000-0x8000033fff 64bit pref]
+[   19.545960][    T1] pci 0000:00:0d.0: ROM [mem 0x00000000-0x0003ffff pref]
+[   19.547038][    T1] pci 0000:00:0e.0: [1af4:1053] type 00 class 0x078000 conventional PCI endpoint
+[   19.547342][    T1] pci 0000:00:0e.0: BAR 1 [mem 0x2000d000-0x2000dfff]
+[   19.547543][    T1] pci 0000:00:0e.0: BAR 4 [mem 0x8000034000-0x8000037fff 64bit pref]
+[   19.548373][    T1] pci 0000:00:0f.0: [8086:2415] type 00 class 0x040100 conventional PCI endpoint
+[   19.548838][    T1] pci 0000:00:0f.0: BAR 0 [io  0x1000-0x13ff]
+[   19.549013][    T1] pci 0000:00:0f.0: BAR 1 [io  0x1400-0x14ff]
+[   19.550554][    T1] pci 0000:00:10.0: [1b36:000d] type 00 class 0x0c0330 PCIe Root Complex Integrated Endpoint
+[   19.550891][    T1] pci 0000:00:10.0: BAR 0 [mem 0x8000038000-0x800003bfff 64bit]
+[   19.551418][    T1] pci 0000:00:10.0: enabling Extended Tags
+[   19.555584][    T1] pci 0000:00:0c.0: ROM [mem 0x20000000-0x2003ffff pref]: assigned
+[   19.556062][    T1] pci 0000:00:0d.0: ROM [mem 0x20040000-0x2007ffff pref]: assigned
+[   19.556379][    T1] pci 0000:00:01.0: BAR 4 [mem 0x8000000000-0x8000003fff 64bit pref]: assigned
+[   19.556872][    T1] pci 0000:00:02.0: BAR 4 [mem 0x8000004000-0x8000007fff 64bit pref]: assigned
+[   19.559093][    T1] pci 0000:00:03.0: BAR 4 [mem 0x8000008000-0x800000bfff 64bit pref]: assigned
+[   19.560989][    T1] pci 0000:00:04.0: BAR 4 [mem 0x800000c000-0x800000ffff 64bit pref]: assigned
+[   19.563607][    T1] pci 0000:00:05.0: BAR 4 [mem 0x8000010000-0x8000013fff 64bit pref]: assigned
+[   19.566316][    T1] pci 0000:00:06.0: BAR 4 [mem 0x8000014000-0x8000017fff 64bit pref]: assigned
+[   19.568690][    T1] pci 0000:00:07.0: BAR 4 [mem 0x8000018000-0x800001bfff 64bit pref]: assigned
+[   19.568952][    T1] pci 0000:00:08.0: BAR 4 [mem 0x800001c000-0x800001ffff 64bit pref]: assigned
+[   19.569352][    T1] pci 0000:00:09.0: BAR 4 [mem 0x8000020000-0x8000023fff 64bit pref]: assigned
+[   19.569568][    T1] pci 0000:00:0a.0: BAR 4 [mem 0x8000024000-0x8000027fff 64bit pref]: assigned
+[   19.569805][    T1] pci 0000:00:0b.0: BAR 4 [mem 0x8000028000-0x800002bfff 64bit pref]: assigned
+[   19.570020][    T1] pci 0000:00:0c.0: BAR 4 [mem 0x800002c000-0x800002ffff 64bit pref]: assigned
+[   19.571318][    T1] pci 0000:00:0d.0: BAR 4 [mem 0x8000030000-0x8000033fff 64bit pref]: assigned
+[   19.572972][    T1] pci 0000:00:0e.0: BAR 4 [mem 0x8000034000-0x8000037fff 64bit pref]: assigned
+[   19.573574][    T1] pci 0000:00:10.0: BAR 0 [mem 0x8000038000-0x800003bfff 64bit]: assigned
+[   19.573792][    T1] pci 0000:00:01.0: BAR 1 [mem 0x20080000-0x20080fff]: assigned
+[   19.574012][    T1] pci 0000:00:02.0: BAR 1 [mem 0x20081000-0x20081fff]: assigned
+[   19.575004][    T1] pci 0000:00:03.0: BAR 1 [mem 0x20082000-0x20082fff]: assigned
+[   19.575986][    T1] pci 0000:00:04.0: BAR 1 [mem 0x20083000-0x20083fff]: assigned
+[   19.577492][    T1] pci 0000:00:05.0: BAR 1 [mem 0x20084000-0x20084fff]: assigned
+[   19.579384][    T1] pci 0000:00:06.0: BAR 1 [mem 0x20085000-0x20085fff]: assigned
+[   19.580239][    T1] pci 0000:00:07.0: BAR 1 [mem 0x20086000-0x20086fff]: assigned
+[   19.580463][    T1] pci 0000:00:08.0: BAR 1 [mem 0x20087000-0x20087fff]: assigned
+[   19.580706][    T1] pci 0000:00:09.0: BAR 1 [mem 0x20088000-0x20088fff]: assigned
+[   19.580888][    T1] pci 0000:00:0a.0: BAR 1 [mem 0x20089000-0x20089fff]: assigned
+[   19.581066][    T1] pci 0000:00:0b.0: BAR 1 [mem 0x2008a000-0x2008afff]: assigned
+[   19.581464][    T1] pci 0000:00:0c.0: BAR 1 [mem 0x2008b000-0x2008bfff]: assigned
+[   19.582197][    T1] pci 0000:00:0d.0: BAR 1 [mem 0x2008c000-0x2008cfff]: assigned
+[   19.582956][    T1] pci 0000:00:0e.0: BAR 1 [mem 0x2008d000-0x2008dfff]: assigned
+[   19.583248][    T1] pci 0000:00:0f.0: BAR 0 [io  0x1000-0x13ff]: assigned
+[   19.583440][    T1] pci 0000:00:0f.0: BAR 1 [io  0x1400-0x14ff]: assigned
+[   19.583920][    T1] pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
+[   19.584081][    T1] pci_bus 0000:00: resource 5 [mem 0x20000000-0x4efeffff]
+[   19.584244][    T1] pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
+[   19.587903][    T1] pci 0000:00:10.0: enabling device (0000 -> 0002)
+[   19.610251][    T1] Serial: 8250/16550 driver, 1 ports, IRQ sharing disabled
+[   19.623746][    T1] printk: legacy console [ttynull0] enabled
+[   19.683059][    T1] brd: module loaded
+[   19.728056][    T1] loop: module loaded
+[   19.746446][    T1] wireguard: WireGuard 1.0.0 loaded. See www.wireguard.com for information.
+[   19.746768][    T1] wireguard: Copyright (C) 2015-2019 Jason A. Donenfeld <Jason@zx2c4.com>. All Rights Reserved.
+[   19.754495][    T1] tun: Universal TUN/TAP device driver, 1.6
+[   19.756667][    T1] VFIO - User Level meta-driver version: 0.3
+[   19.767086][    T1] xhci_hcd 0000:00:10.0: xHCI Host Controller
+[   19.767949][    T1] xhci_hcd 0000:00:10.0: new USB bus registered, assigned bus number 1
+[   19.772441][    T1] xhci_hcd 0000:00:10.0: hcc params 0x00087001 hci version 0x100 quirks 0x0000000000000010
+[   19.777296][    T1] xhci_hcd 0000:00:10.0: xHCI Host Controller
+[   19.777520][    T1] xhci_hcd 0000:00:10.0: new USB bus registered, assigned bus number 2
+[   19.777851][    T1] xhci_hcd 0000:00:10.0: Host supports USB 3.0 SuperSpeed
+[   19.783766][    T1] usb usb1: New USB device found, idVendor=1d6b, idProduct=0002, bcdDevice= 6.18
+[   19.784050][    T1] usb usb1: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[   19.784255][    T1] usb usb1: Product: xHCI Host Controller
+[   19.784411][    T1] usb usb1: Manufacturer: Linux 6.18.32-android17-5-g7db742ad9d16-ab16041044-4k xhci-hcd
+[   19.784628][    T1] usb usb1: SerialNumber: 0000:00:10.0
+[   19.788799][    T1] hub 1-0:1.0: USB hub found
+[   19.789785][    T1] hub 1-0:1.0: 4 ports detected
+[   19.796242][    T1] usb usb2: We don't know the algorithms for LPM for this host, disabling LPM.
+[   19.797829][    T1] usb usb2: New USB device found, idVendor=1d6b, idProduct=0003, bcdDevice= 6.18
+[   19.798182][    T1] usb usb2: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[   19.798477][    T1] usb usb2: Product: xHCI Host Controller
+[   19.798703][    T1] usb usb2: Manufacturer: Linux 6.18.32-android17-5-g7db742ad9d16-ab16041044-4k xhci-hcd
+[   19.799167][    T1] usb usb2: SerialNumber: 0000:00:10.0
+[   19.801324][    T1] hub 2-0:1.0: USB hub found
+[   19.801905][    T1] hub 2-0:1.0: 4 ports detected
+[   19.807761][    T1] usbcore: registered new interface driver uas
+[   19.808479][    T1] usbcore: registered new interface driver usb-storage
+[   19.812338][    T1] usbcore: registered new interface driver xpad
+[   19.820449][    T1] rtc-pl031 1e010000.pl031: registered as rtc0
+[   19.821785][    T1] rtc-pl031 1e010000.pl031: setting system clock to 2026-12-11T05:14:35 UTC (1796966075)
+[   19.823132][    T1] gspca_main: v2.14.0 registered
+[   19.823722][    T1] usbcore: registered new interface driver uvcvideo
+[   19.824842][    T1] device-mapper: uevent: version 1.0.3
+[   19.826143][    T1] device-mapper: ioctl: 4.50.0-ioctl (2025-04-28) initialised: dm-devel@lists.linux.dev
+[   19.828737][    T1] sdhci: Secure Digital Host Controller Interface driver
+[   19.828966][    T1] sdhci: Copyright(c) Pierre Ossman
+[   19.829471][    T1] sdhci-pltfm: SDHCI platform and OF driver helper
+[   19.832402][    T1] SMCCC: SOC_ID: ARCH_SOC_ID not implemented, skipping ....
+[   19.833681][    T1] hid: raw HID events driver (C) Jiri Kosina
+[   19.840243][    T1] usbcore: registered new interface driver usbhid
+[   19.840474][    T1] usbhid: USB HID core driver
+[   19.841453][    T1] ashmem_rust: Using Rust implementation.
+[   19.849975][    T1] hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
+[   19.856727][    T1] usbcore: registered new interface driver snd-usb-audio
+[   19.860094][    T1] GACT probability NOT on
+[   19.860564][    T1] Mirror/redirect action on
+[   19.861386][    T1] netem: version 1.3
+[   19.861707][    T1] u32 classifier
+[   19.861833][    T1]     input device check on
+[   19.861967][    T1]     Actions configured
+[   19.872451][    T1] xt_time: kernel timezone is -0000
+[   19.873291][    T1] ipip: IPv4 and MPLS over IPv4 tunneling driver
+[   19.877286][    T1] gre: GRE over IPv4 demultiplexer driver
+[   19.877534][    T1] ip_gre: GRE over IPv4 tunneling driver
+[   19.883505][    T1] IPv4 over IPsec tunneling driver
+[   19.887693][    T1] Initializing XFRM netlink socket
+[   19.888124][    T1] IPsec XFRM device driver
+[   19.889782][    T1] NET: Registered PF_INET6 protocol family
+[   19.906597][    T1] Segment Routing with IPv6
+[   19.907101][    T1] In-situ OAM (IOAM) with IPv6
+[   19.908225][    T1] mip6: Mobile IPv6
+[   19.912492][    T1] sit: IPv6, IPv4 and MPLS over IPv4 tunneling driver
+[   19.917230][    T1] ip6_gre: GRE over IPv6 tunneling driver
+[   19.920094][    T1] NET: Registered PF_PACKET protocol family
+[   19.920462][    T1] NET: Registered PF_KEY protocol family
+[   19.922942][    T1] NET: Registered PF_VSOCK protocol family
+[   20.101481][    T1] kvm [1]: Found 0 assignable devices
+[   20.258252][    T1] kvm [1]: Shrunk Hyp Reserved memory by 9 MiB
+[   20.324387][    T1] sched_proxy_exec: enabled
+[   20.327532][    T1] registered taskstats version 1
+[   20.330770][    T1] Loading compiled-in X.509 certificates
+[   20.346736][    T1] Loaded X.509 cert 'Build time autogenerated kernel key: fb12287395b9c469f92bdfdb524c62d93801de58'
+[   20.419234][    T1] page_owner is disabled
+[   20.420769][    T1] Key type .fscrypt registered
+[   20.420970][    T1] Key type fscrypt-provisioning registered
+[   20.506084][    T1] clk: Disabling unused clocks
+[   20.506693][    T1] PM: genpd: Disabling unused power domains
+[   20.507026][    T1] ALSA device list:
+[   20.507440][    T1]   No soundcards found.
+[   20.944618][    T1] Freeing unused kernel memory: 4928K
+[   20.947995][    T1] Run /init as init process
+[   21.014148][    T1] init: init first stage started!
+[   21.036101][    T1] init: Loading module /lib/modules/failover.ko with args ''
+[   21.047226][    T1] init: Loaded kernel module /lib/modules/failover.ko
+[   21.048566][    T1] init: Loading module /lib/modules/nd_virtio.ko with args ''
+[   21.056145][    T1] init: Loaded kernel module /lib/modules/nd_virtio.ko
+[   21.056840][    T1] init: Loading module /lib/modules/net_failover.ko with args ''
+[   21.064858][    T1] init: Loaded kernel module /lib/modules/net_failover.ko
+[   21.065794][    T1] init: Loading module /lib/modules/virtio_dma_buf.ko with args ''
+[   21.072165][    T1] init: Loaded kernel module /lib/modules/virtio_dma_buf.ko
+[   21.072803][    T1] init: Loading module /lib/modules/virtio-gpu.ko with args ''
+[   21.090926][    T1] init: Loaded kernel module /lib/modules/virtio-gpu.ko
+[   21.091615][    T1] init: Loading module /lib/modules/virtio_input.ko with args ''
+[   21.098681][    T1] init: Loaded kernel module /lib/modules/virtio_input.ko
+[   21.099439][    T1] init: Loading module /lib/modules/virtio_net.ko with args ''
+[   21.114941][    T1] init: Loaded kernel module /lib/modules/virtio_net.ko
+[   21.115500][    T1] init: Loading module /lib/modules/virtio-rng.ko with args ''
+[   21.123234][    T1] init: Loaded kernel module /lib/modules/virtio-rng.ko
+[   21.123823][    T1] init: Loading module /lib/modules/libarc4.ko with args ''
+[   21.137718][    T1] init: Loaded kernel module /lib/modules/libarc4.ko
+[   21.138411][    T1] init: Loading module /lib/modules/rfkill.ko with args ''
+[   21.151915][    T1] init: Loaded kernel module /lib/modules/rfkill.ko
+[   21.152532][    T1] init: Loading module /lib/modules/cfg80211.ko with args ''
+[   21.209803][    T1] cfg80211: Loading compiled-in X.509 certificates for regulatory database
+[   21.211180][    T1] Loaded X.509 cert 'sforshee: 00b28ddf47aef9cea7'
+[   21.212020][    T1] Loaded X.509 cert 'wens: 61c038651aabdcf94bd0ac7ff06c7248db18c600'
+[   21.219364][    T1] init: Loaded kernel module /lib/modules/cfg80211.ko
+[   21.219981][    T1] init: Loading module /lib/modules/mac80211.ko with args ''
+[   21.286516][    T1] init: Loaded kernel module /lib/modules/mac80211.ko
+[   21.287416][    T1] init: Loading module /lib/modules/mac80211_hwsim.ko with args 'radios=0'
+[   21.302910][    T1] mac80211_hwsim: initializing netlink
+[   21.306680][    T1] init: Loaded kernel module /lib/modules/mac80211_hwsim.ko
+[   21.307252][    T1] init: Loading module /lib/modules/virtio_blk.ko with args ''
+[   21.320810][    T1] init: Loaded kernel module /lib/modules/virtio_blk.ko
+[   21.322873][    T1] init: Loading module /lib/modules/virtio_console.ko with args ''
+[   21.334695][    T1] init: Loaded kernel module /lib/modules/virtio_console.ko
+[   21.335370][    T1] init: Loading module /lib/modules/virtio_pci_modern_dev.ko with args ''
+[   21.346893][    T1] init: Loaded kernel module /lib/modules/virtio_pci_modern_dev.ko
+[   21.347481][    T1] init: Loading module /lib/modules/virtio_pci_legacy_dev.ko with args ''
+[   21.358243][    T1] init: Loaded kernel module /lib/modules/virtio_pci_legacy_dev.ko
+[   21.358799][    T1] init: Loading module /lib/modules/virtio_pci.ko with args ''
+[   21.369781][    T1] virtio-pci 0000:00:01.0: enabling device (0000 -> 0002)
+[   21.405669][    T1] [drm] pci: virtio-gpu-pci detected at 0000:00:02.0
+[   21.406698][    T1] [drm] features: -virgl +edid -resource_blob -host_visible
+[   21.406802][    T1] [drm] features: -context_init
+[   21.408082][    T1] [drm] number of scanouts: 1
+[   21.408273][    T1] [drm] number of cap sets: 0
+[   21.441586][    T1] [drm] Initialized virtio_gpu 0.1.0 for 0000:00:02.0 on minor 0
+[   21.445071][    T1] virtio_blk virtio2: 4/0/0 default/read/poll queues
+[   21.458546][    T1] virtio_blk virtio2: [vda] 34251904 512-byte logical blocks (17.5 GB/16.3 GiB)
+[   21.482848][    T1]  vda: vda1 vda2 vda3 vda4 vda5 vda6 vda7 vda8 vda9 vda10 vda11 vda12 vda13 vda14 vda15 vda16 vda17 vda18 vda19 vda20 vda21
+[   21.515341][    T1] virtio_blk virtio3: 4/0/0 default/read/poll queues
+[   21.517482][   T11] printk: legacy console [hvc0] enabled
+[   21.518111][   T11] printk: legacy bootconsole [pl11] disabled
+[   21.544538][    T1]  vdb: vdb1 vdb2 vdb3 vdb4
+[   21.549757][    T1] virtio_blk virtio4: 4/0/0 default/read/poll queues
+[   21.551500][    T1] virtio_blk virtio4: [vdc] 4194304 512-byte logical blocks (2.15 GB/2.00 GiB)
+[   21.555978][    T1]  vdc: vdc1
+[   21.563217][    T1] virtio-pci 0000:00:07.0: enabling device (0000 -> 0002)
+[   21.571105][    T1] input: QEMU Virtio Mouse as /devices/platform/4050000000.pcie/pci0000:00/0000:00:07.0/virtio6/input/input0
+[   21.574432][    T1] virtio-pci 0000:00:08.0: enabling device (0000 -> 0002)
+[   21.579100][    T1] input: QEMU Virtio Keyboard as /devices/platform/4050000000.pcie/pci0000:00/0000:00:08.0/virtio7/input/input1
+[   21.583319][    T1] virtio-pci 0000:00:09.0: enabling device (0000 -> 0002)
+[   21.592128][    T1] input: Cuttlefish Vhost User Switches 0 as /devices/platform/4050000000.pcie/pci0000:00/0000:00:09.0/virtio8/input/input2
+[   21.594356][    T1] virtio-pci 0000:00:0a.0: enabling device (0000 -> 0002)
+[   21.602137][    T1] input: Cuttlefish Vhost User Rotary 0 as /devices/platform/4050000000.pcie/pci0000:00/0000:00:0a.0/virtio9/input/input3
+[   21.604027][    T1] virtio-pci 0000:00:0b.0: enabling device (0000 -> 0002)
+[   21.624948][    T1] virtio-pci 0000:00:0e.0: enabling device (0000 -> 0002)
+[   21.631313][    T1] init: Loaded kernel module /lib/modules/virtio_pci.ko
+[   21.632975][    T1] init: Loading module /lib/modules/vmw_vsock_virtio_transport.ko with args ''
+[   21.648599][    T1] init: Loaded kernel module /lib/modules/vmw_vsock_virtio_transport.ko
+[   21.651171][    T1] init: Loading module /lib/modules/pkvm_iommu_temp.ko with args ''
+[   21.654456][    T1] init: Loaded 19 modules from /lib/modules
+[   21.657176][    T1] init: Loaded 19 kernel modules took 639 ms
+[   21.665828][    T1] init: Copied ramdisk prop to /second_stage_resources/system/etc/ramdisk/build.prop
+[   21.667572][    T1] init: Using generic ramdisk copy of snapuserd /system/bin/snapuserd_ramdisk
+[   21.670202][    T1] init: hard linking /system/bin/snapuserd_ramdisk to /first_stage_ramdisk/system/bin/snapuserd succeeded
+[   21.678380][    T1] init: Switching root to '/first_stage_ramdisk'
+[   21.684247][    T1] init: [libfstab] Using Android DT directory /proc/device-tree/firmware/android/
+[   21.882744][    T1] init: [libfs_mgr] Invalid ext4 superblock on '/dev/block/by-name/metadata'
+[   21.887215][    T1] init: [libfs_mgr] Invalid ext4 superblock on '/dev/block/by-name/metadata'
+[   21.931709][    T1] init: [libfs_mgr] Created logical partition product_a on device /dev/block/dm-0
+[   21.933646][    T1] init: [libfs_mgr] Skipping zero-length logical partition: product_b
+[   21.942396][    T1] init: [libfs_mgr] Created logical partition system_a on device /dev/block/dm-1
+[   21.954596][    T1] init: [libfs_mgr] Created logical partition system_b on device /dev/block/dm-2
+[   21.963047][    T1] init: [libfs_mgr] Created logical partition system_ext_a on device /dev/block/dm-3
+[   21.964049][    T1] init: [libfs_mgr] Skipping zero-length logical partition: system_ext_b
+[   21.969425][    T1] init: [libfs_mgr] Created logical partition system_dlkm_a on device /dev/block/dm-4
+[   21.970099][    T1] init: [libfs_mgr] Skipping zero-length logical partition: system_dlkm_b
+[   21.975444][    T1] init: [libfs_mgr] Created logical partition odm_a on device /dev/block/dm-5
+[   21.976378][    T1] init: [libfs_mgr] Skipping zero-length logical partition: odm_b
+[   21.981551][    T1] init: [libfs_mgr] Created logical partition vendor_a on device /dev/block/dm-6
+[   21.982295][    T1] init: [libfs_mgr] Skipping zero-length logical partition: vendor_b
+[   21.987466][    T1] init: [libfs_mgr] Created logical partition vendor_dlkm_a on device /dev/block/dm-7
+[   21.988351][    T1] init: [libfs_mgr] Skipping zero-length logical partition: vendor_dlkm_b
+[   21.993401][    T1] init: [libfs_mgr] Created logical partition odm_dlkm_a on device /dev/block/dm-8
+[   21.994198][    T1] init: [libfs_mgr] Skipping zero-length logical partition: odm_dlkm_b
+[   21.995923][    T1] init: DSU not detected, proceeding with normal boot
+[   22.052779][    T1] init: [libfs_avb] Returning avb_handle with status: Success
+[   22.061580][    T1] init: [libfs_avb] : Error verifying vbmeta image: OK_NOT_SIGNED
+[   22.064152][    T1] init: [libfs_avb] public key data shouldn't be empty for /system
+[   22.064869][    T1] init: [libfs_avb] Found unknown public key used to sign /system
+[   22.065932][    T1] init: [libfs_avb] Returning avb_handle for '/system' with status: VerificationError
+[   22.071133][    T1] init: [libfs_avb] Built verity table: '1 /dev/block/dm-1 /dev/block/dm-1 4096 4096 288100 288100 sha256 f3ab2158fe6457eb4845879163ef40cd500d81283be0a11409b5a40b95c8a9e9 6286c147c5d8bfe92cd410f8b076a3f5de0634d27b6ecff545f6bc93b3875a16 10 use_fec_from_device /dev/block/dm-1 fec_roots 2 fec_blocks 290370 fec_start 290370 restart_on_corruption ignore_zero_blocks'
+[   22.100330][    T1] erofs (device dm-9): initialized per-cpu workers successfully.
+[   22.102574][    T1] erofs (device dm-9): mounted with root inode @ nid 56.
+[   22.103922][    T1] init: [libfs_mgr] __mount(source=/dev/block/dm-9,target=/system,type=erofs)=0: Success
+[   22.112774][    T1] init: Switching root to '/system'
+[   22.123443][    T1] init: [libfs_avb] Built verity table: '1 /dev/block/dm-5 /dev/block/dm-5 4096 4096 105 105 sha256 c09769f455c3a845a23c6318e8ae6abe7303c3298355163e31648a0e4c1f2359 6286c147c5d8bfe92cd410f8b076a3f5de0634d27b6ecff545f6bc93b3875a16 10 use_fec_from_device /dev/block/dm-5 fec_roots 2 fec_blocks 106 fec_start 106 restart_on_corruption ignore_zero_blocks'
+[   22.140324][    T1] erofs (device dm-10): mounted with root inode @ nid 38.
+[   22.142118][    T1] init: [libfs_mgr] __mount(source=/dev/block/dm-10,target=/odm,type=erofs)=0: Success
+[   22.147049][    T1] init: [libfs_avb] Built verity table: '1 /dev/block/dm-0 /dev/block/dm-0 4096 4096 54163 54163 sha256 b6654ae0aaf5cbacee62d9c28d550a9bf881132c8be43b3fd0a013985ad6c07a 6286c147c5d8bfe92cd410f8b076a3f5de0634d27b6ecff545f6bc93b3875a16 10 use_fec_from_device /dev/block/dm-0 fec_roots 2 fec_blocks 54592 fec_start 54592 restart_on_corruption ignore_zero_blocks'
+[   22.168280][    T1] erofs (device dm-11): mounted with root inode @ nid 40.
+[   22.169869][    T1] init: [libfs_mgr] __mount(source=/dev/block/dm-11,target=/product,type=erofs)=0: Success
+[   22.176343][    T1] init: [libfs_avb] Built verity table: '1 /dev/block/dm-3 /dev/block/dm-3 4096 4096 55908 55908 blake2b-256 56e7e6230524b86de6c517a95a9b911d7ff70e534519fc235ad5a528869a12e1 6286c147c5d8bfe92cd410f8b076a3f5de0634d27b6ecff545f6bc93b3875a16 10 use_fec_from_device /dev/block/dm-3 fec_roots 2 fec_blocks 56350 fec_start 56350 restart_on_corruption ignore_zero_blocks'
+[   22.200787][    T1] erofs (device dm-12): mounted with root inode @ nid 39.
+[   22.202390][    T1] init: [libfs_mgr] __mount(source=/dev/block/dm-12,target=/system_ext,type=erofs)=0: Success
+[   22.206817][    T1] init: [libfs_avb] Built verity table: '1 /dev/block/dm-6 /dev/block/dm-6 4096 4096 68738 68738 sha256 1b02ee1b81eabe12a3e10e5fd926f953ab998014190e14be04cadc87e2a812b5 6286c147c5d8bfe92cd410f8b076a3f5de0634d27b6ecff545f6bc93b3875a16 10 use_fec_from_device /dev/block/dm-6 fec_roots 2 fec_blocks 69282 fec_start 69282 restart_on_corruption ignore_zero_blocks'
+[   22.225812][    T1] erofs (device dm-13): mounted with root inode @ nid 49.
+[   22.226977][    T1] init: [libfs_mgr] __mount(source=/dev/block/dm-13,target=/vendor,type=erofs)=0: Success
+[   22.232492][    T1] init: [libfs_avb] Built verity table: '1 /dev/block/dm-7 /dev/block/dm-7 4096 4096 376 376 sha256 fb69a66d63c03ab846c36dac45b15ccdccd1619b40230c23256e5845a08df357 6286c147c5d8bfe92cd410f8b076a3f5de0634d27b6ecff545f6bc93b3875a16 10 use_fec_from_device /dev/block/dm-7 fec_roots 2 fec_blocks 380 fec_start 380 restart_on_corruption ignore_zero_blocks'
+[   22.250541][    T1] erofs (device dm-14): mounted with root inode @ nid 39.
+[   22.251847][    T1] init: [libfs_mgr] __mount(source=/dev/block/dm-14,target=/vendor_dlkm,type=erofs)=0: Success
+[   22.258144][    T1] init: [libfs_avb] Built verity table: '1 /dev/block/dm-8 /dev/block/dm-8 4096 4096 2 2 sha256 e3e928fdf7dc74c2b4c40b046ccca374ae7e9de9f59bb0cabae68d89754d6538 6286c147c5d8bfe92cd410f8b076a3f5de0634d27b6ecff545f6bc93b3875a16 10 use_fec_from_device /dev/block/dm-8 fec_roots 2 fec_blocks 3 fec_start 3 restart_on_corruption ignore_zero_blocks'
+[   22.279356][    T1] erofs (device dm-15): mounted with root inode @ nid 38.
+[   22.280665][    T1] init: [libfs_mgr] __mount(source=/dev/block/dm-15,target=/odm_dlkm,type=erofs)=0: Success
+[   22.287831][    T1] init: [libfs_avb] : Error verifying vbmeta image: OK_NOT_SIGNED
+[   22.291088][    T1] init: [libfs_avb] public key data shouldn't be empty for /system_dlkm
+[   22.291945][    T1] init: [libfs_avb] Found unknown public key used to sign /system_dlkm
+[   22.292707][    T1] init: [libfs_avb] Returning avb_handle for '/system_dlkm' with status: VerificationError
+[   22.294257][    T1] init: Image rollback detected for /system_dlkm, SPL switches from '' to ''
+[   22.295995][    T1] init: Allowing rollbacked standalone image when the device is unlocked
+[   22.297718][    T1] init: [libfs_avb] Built verity table: '1 /dev/block/dm-4 /dev/block/dm-4 4096 4096 2120 2120 sha256 76bb93e550d39b707ac5fe5f819d5f95ae67465bea289b01e15a3c9d74161fbf 6286c147c5d8bfe92cd410f8b076a3f5de0634d27b6ecff545f6bc93b3875a16 10 use_fec_from_device /dev/block/dm-4 fec_roots 2 fec_blocks 2138 fec_start 2138 restart_on_corruption ignore_zero_blocks'
+[   22.314877][    T1] erofs (device dm-16): mounted with root inode @ nid 38.
+[   22.315914][    T1] init: [libfs_mgr] __mount(source=/dev/block/dm-16,target=/system_dlkm,type=erofs)=0: Success
+[   22.466578][    T1] init: Skipped setting INIT_AVB_VERSION (not in recovery mode)
+[   23.619928][    T1] init: [libfstab] Using Android DT directory /proc/device-tree/firmware/android/
+[   23.652433][    T1] init: Opening SELinux policy
+[   23.694121][    T1] init: Loading SELinux policy
+[   23.785683][    T1] SELinux:  Permission watch_mountns in class file not defined in policy.
+[   23.786713][    T1] SELinux:  Permission watch_mountns in class dir not defined in policy.
+[   23.787426][    T1] SELinux:  Permission watch_mountns in class lnk_file not defined in policy.
+[   23.788035][    T1] SELinux:  Permission watch_mountns in class chr_file not defined in policy.
+[   23.788714][    T1] SELinux:  Permission watch_mountns in class blk_file not defined in policy.
+[   23.789603][    T1] SELinux:  Permission watch_mountns in class sock_file not defined in policy.
+[   23.790287][    T1] SELinux:  Permission watch_mountns in class fifo_file not defined in policy.
+[   23.791455][    T1] SELinux:  Permission watch_mountns in class anon_inode not defined in policy.
+[   23.792241][    T1] SELinux:  Permission watch_mountns in class memfd_file not defined in policy.
+[   23.792949][    T1] SELinux: the above unknown classes and permissions will be denied
+[   23.817947][    T1] SELinux:  policy capability network_peer_controls=1
+[   23.818926][    T1] SELinux:  policy capability open_perms=1
+[   23.819708][    T1] SELinux:  policy capability extended_socket_class=1
+[   23.820403][    T1] SELinux:  policy capability always_check_network=0
+[   23.821793][    T1] SELinux:  policy capability cgroup_seclabel=0
+[   23.822840][    T1] SELinux:  policy capability nnp_nosuid_transition=1
+[   23.823677][    T1] SELinux:  policy capability genfs_seclabel_symlinks=0
+[   23.824355][    T1] SELinux:  policy capability ioctl_skip_cloexec=0
+[   23.825545][    T1] SELinux:  policy capability userspace_initial_context=0
+[   23.826381][    T1] SELinux:  policy capability netlink_xperm=1
+[   23.826974][    T1] SELinux:  policy capability netif_wildcard=0
+[   23.827456][    T1] SELinux:  policy capability genfs_seclabel_wildcard=0
+[   23.827943][    T1] SELinux:  policy capability functionfs_seclabel=1
+[   23.828456][    T1] SELinux:  policy capability memfd_class=1
+[   23.883523][   T46] audit: type=1403 audit(1796966079.372:2): auid=4294967295 ses=4294967295 lsm=selinux res=1
+[   23.897851][   T46] audit: type=1300 audit(1796966079.372:2): arch=c00000b7 syscall=64 success=yes exit=908630 a0=4 a1=b400007fb1eb72a0 a2=ddd56 a3=ffffffffffffffff items=0 ppid=0 pid=1 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="init" exe="/system/bin/init" subj=u:r:kernel:s0 key=(null)
+[   23.900343][   T46] audit: type=1309 audit(1796966079.372:2): argc=1 a0="/system/bin/init"
+[   23.900808][   T46] audit: type=1327 audit(1796966079.372:2): proctitle=2F73797374656D2F62696E2F696E69740073656C696E75785F7365747570
+[   23.903475][   T46] audit: type=1404 audit(1796966079.572:3): enforcing=1 old_enforcing=0 auid=4294967295 ses=4294967295 enabled=1 old-enabled=1 lsm=selinux res=1
+[   23.904663][   T46] audit: type=1300 audit(1796966079.572:3): arch=c00000b7 syscall=64 success=yes exit=1 a0=4 a1=7fdd6b7280 a2=1 a3=14 items=0 ppid=0 pid=1 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="init" exe="/system/bin/init" subj=u:r:kernel:s0 key=(null)
+[   23.906184][   T46] audit: type=1327 audit(1796966079.572:3): proctitle=2F73797374656D2F62696E2F696E69740073656C696E75785F7365747570
+[   23.956446][    T1] selinux: SELinux: Loaded file context from:
+[   23.957728][    T1] selinux: 		/system/etc/selinux/plat_file_contexts
+[   23.958384][    T1] selinux: 		/system_ext/etc/selinux/system_ext_file_contexts
+[   23.958891][    T1] selinux: 		/product/etc/selinux/product_file_contexts
+[   23.959313][    T1] selinux: 		/vendor/etc/selinux/vendor_file_contexts
+[   23.959902][    T1] selinux: 		/odm/etc/selinux/odm_file_contexts
+[   24.134358][    T1] init: init second stage started!
+[   24.288433][    T1] selinux: SELinux: Loaded file context from:
+[   24.290581][    T1] selinux: 		/system/etc/selinux/plat_file_contexts
+[   24.292469][    T1] selinux: 		/system_ext/etc/selinux/system_ext_file_contexts
+[   24.294155][    T1] selinux: 		/product/etc/selinux/product_file_contexts
+[   24.295182][    T1] selinux: 		/vendor/etc/selinux/vendor_file_contexts
+[   24.295831][    T1] selinux: 		/odm/etc/selinux/odm_file_contexts
+[   24.714978][    T1] init: [libfstab] Using Android DT directory /proc/device-tree/firmware/android/
+[   24.804096][    T1] init: Overriding previous property 'ro.build.display.id':'generic_system-userdebug 17 CP4A.261205.010 17174557 test-keys' with new value 'aosp_cf_arm64_only_phone-userdebug 17 CP4A.261205.010 17174557 test-keys'
+[   24.806976][    T1] init: Overriding previous property 'ro.build.flavor':'generic_system-userdebug' with new value 'aosp_cf_arm64_only_phone-userdebug'
+[   24.808268][    T1] init: Overriding previous property 'ro.build.description':'generic_system-userdebug 17 CP4A.261205.010 17174557 test-keys' with new value 'aosp_cf_arm64_only_phone-userdebug 17 CP4A.261205.010 17174557 test-keys'
+[   24.813870][    T1] init: Overriding previous property 'ro.config.notification_sound':'OnTheHunt.ogg' with new value 'pixiedust.ogg'
+[   24.815726][    T1] init: Overriding previous property 'ro.com.android.dataroaming':'false' with new value 'true'
+[   24.821668][    T1] init: Could not set 'ro.boot.vendor.apex.com.android.hardware.weaver' to 'none' while loading .prop filesRead-only property was already set
+[   24.831573][    T1] init: Setting product property ro.product.brand to 'generic' (from ro.product.product.brand)
+[   24.832900][    T1] init: Setting product property ro.product.device to 'vsoc_arm64_only' (from ro.product.product.device)
+[   24.834114][    T1] init: Setting product property ro.product.manufacturer to 'Google' (from ro.product.product.manufacturer)
+[   24.835366][    T1] init: Setting product property ro.product.model to 'Cuttlefish arm64 phone 64-bit only' (from ro.product.product.model)
+[   24.836453][    T1] init: Setting product property ro.product.name to 'aosp_cf_arm64_only_phone' (from ro.product.product.name)
+[   24.838738][    T1] init: Setting property 'ro.build.fingerprint' to 'generic/aosp_cf_arm64_only_phone/vsoc_arm64_only:17/CP4A.261205.010/17174557:userdebug/test-keys'
+[   24.840480][    T1] init: Setting property 'ro.product.cpu.abilist' to 'arm64-v8a'
+[   24.841524][    T1] init: Setting property 'ro.product.cpu.abilist32' to ''
+[   24.842221][    T1] init: Setting property 'ro.product.cpu.abilist64' to 'arm64-v8a'
+[   24.850039][    T1] init: Running restorecon...
+[   24.955799][    T1] init: Created socket '/dev/socket/property_service_for_system', mode 660, user 0, group 1000
+[   24.963964][    T1] init: Created socket '/dev/socket/property_service', mode 666, user 0, group 0
+[   24.992980][    T1] init: [libfs_mgr] vendor overlay: vndk version not defined
+[   25.018933][    T1] init: SetupMountNamespaces done
+[   25.045761][    T1] init: Forked subcontext for 'u:r:vendor_init:s0' with pid 103
+[   25.073486][    T1] init: Parsing file /system/etc/init/hw/init.rc...
+[   25.080132][    T1] init: Added '/init.environ.rc' to import list
+[   25.085850][    T1] init: Added '/system/etc/init/hw/init.usb.rc' to import list
+[   25.087303][    T1] init: Added '/init.cutf_cvm.rc' to import list
+[   25.088370][    T1] init: Added '/vendor/etc/init/hw/init.cutf_cvm.rc' to import list
+[   25.094065][    T1] init: Added '/system/etc/init/hw/init.usb.configfs.rc' to import list
+[   25.095738][    T1] init: Added '/system/etc/init/hw/init.zygote64.rc' to import list
+[   25.144039][    T1] init: Added '/system/etc/init/init-perfetto.rc' to import list
+[   25.166114][    T1] init: Parsing file /init.environ.rc...
+[   25.171042][    T1] init: Parsing file /system/etc/init/hw/init.usb.rc...
+[   25.186442][    T1] init: Parsing file /init.cutf_cvm.rc...
+[   25.188000][    T1] init: Unable to read config file '/init.cutf_cvm.rc': open() failed: No such file or directory
+[   25.195149][    T1] init: Parsing file /vendor/etc/init/hw/init.cutf_cvm.rc...
+[   25.196161][    T1] init: Unable to read config file '/vendor/etc/init/hw/init.cutf_cvm.rc': open() failed: No such file or directory
+[   25.199125][    T1] init: Parsing file /system/etc/init/hw/init.usb.configfs.rc...
+[   25.219132][    T1] init: Parsing file /system/etc/init/hw/init.zygote64.rc...
+[   25.223237][    T1] init: Parsing file /system/etc/init/init-perfetto.rc...
+[   25.224946][    T1] init: Parsing directory /system/etc/init...
+[   25.235552][    T1] init: Parsing file /system/etc/init/aconfigd.rc...
+[   25.242913][    T1] init: Parsing file /system/etc/init/aisealhostservice.rc...
+[   25.249686][    T1] init: Parsing file /system/etc/init/android.system.suspend-service.rc...
+[   25.251875][    T1] init: Parsing file /system/etc/init/aoad.rc...
+[log cut here: first 1100 of 5858 lines kept; the rest is Android userspace output]

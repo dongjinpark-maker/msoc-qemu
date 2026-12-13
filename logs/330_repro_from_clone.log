@@ -1,0 +1,156 @@
+# Reproduction from a fresh clone, 2026-12-13 22:38 - 23:34
+# clone: git clone /home/user/qemu /home/user/repro/msoc (another path; removed afterwards)
+# outputs of the steps, shortened; the clone was at the commit "Scripts find the repository from their own location", then at "The RPMB mock tool runs without the Trusty source tree" (rpmb_dev fix), then at "vendor_boot_test: the record line of the stock vbmeta has a new form" (vbmeta fix)
+
+== 01_src_fetch
+qemu: 84f07211cc5b4fc6a371559bf8a5de4fb068e648
+  applied: 0001-virt-let-a-derived-machine-provide-the-memory-map.patch
+  applied: 0002-target-arm-set-the-event-register-on-a-failed-store-e.patch
+  applied: 0003-accel-tcg-flush-a-range-of-a-tlb-without-flushing-it-all.patch
+  applied: 0004-target-arm-keep-global-translations-when-the-ASID-changes.patch
+  applied: 0005-target-arm-no-tlb-flush-for-SCTLR-bits-no-translation-uses.patch
+  applied: 0006-target-arm-a-two-stage-tlb-entry-has-the-page-size-of-stage-1.patch
+  applied: 0007-fpu-compare-normal-float32-operands-of-min-and-max-directly.patch
+  applied: 0008-target-arm-read-the-counter-registers-without-the-BQL.patch
+  applied: 0009-accel-tcg-no-tlb-flush-work-for-a-cpu-that-is-idle-with-clean-tlbs.patch
+  applied: 0010-accel-tcg-flush-the-tlbs-of-all-cpus-without-stopping-them.patch
+lk: 40e76e412bbb9cb02a8d5ffa3f7847d6d24a5b68
+  applied: 0001-bio-keep-64-bit-offsets-in-default-read-write.patch
+  applied: 0002-psci-let-the-platform-select-the-smc-conduit.patch
+  applied: 0003-minip-let-a-target-override-the-netif-registration-callback.patch
+  applied: 0004-virtio-net-accept-host-packets-with-a-partial-checksum.patch
+  applied: 0005-arm_gic-accept-a-4K-distributor-region-for-GICv2.patch
+  applied: 0006-arm64-keep-an-EL2-stub-for-the-payload-hand-off.patch
+  applied: 0007-gic_v2m-make-allocated-SPIs-edge-triggered.patch
+  applied: 0008-arm64-take-the-lock-in-the-uniprocessor-spin_trylock.patch
+lk-exynos: 9b5a6ce329a6496ae8c87c762836b464e98dacd1
+  applied: 0001-engine-make-Werror-optional.patch
+avb: 8b471bd82eecc04e646e82e5f741cb83326b9ae4
+tfa: 1d5aa939bc8d3d892e2ed9945fa50e36a1a924cc
+  applied: 0001-trusty-spd-pass-platform-monitor-calls-to-the-generic-services.patch
+  applied: 0002-console-let-a-platform-name-BL1-BL2-and-BL31.patch
+  applied: 0003-build-a-BL2-that-runs-at-EL3-is-an-image-at-EL3.patch
+mbedtls: e185d7fd85499c8ce5ca2a54f5cf8fe7dbe3f8df
+real	1m23.650s
+== 02_trusty_fetch
+real	23m34.926s
+trusty_fetch exit=0
+== 03_trusty_build
+including /home/user/repro/msoc/trusty/project/msoc-selftest app dev dev/interrupt/hafnium dev/timer/arm_generic dev/virtio/vsock-rust external/lk/lib/device_tree kernel platform target trusty/kern
+building /home/user/repro/msoc/build/trusty-hafnium/build-msoc-trusty-hafnium/host_tests/obj/storage_host_test/trusty/user/app/storage/test/storage_host_test/../../rpmb_dev/rpmb_dev.c.o
+building /home/user/repro/msoc/build/trusty-hafnium/build-msoc-trusty-hafnium/host_tools/obj/rpmb_dev/trusty/user/app/storage/rpmb_dev/../crypt.c.o
+building /home/user/repro/msoc/build/trusty-hafnium/build-msoc-trusty-hafnium/host_tools/obj/rpmb_dev/trusty/user/app/storage/rpmb_dev/rpmb_dev.c.o
+building /home/user/repro/msoc/build/trusty-hafnium/build-msoc-trusty-hafnium/host_tools/obj/rpmb_dev/trusty/user/app/storage/rpmb_dev/main.c.o
+linking /home/user/repro/msoc/build/trusty-hafnium/build-msoc-trusty-hafnium/host_tools/rpmb_dev
+real	3m58.444s
+trusty_build exit=0
+== 04_fw_build
+real	0m5.653s
+tfa_build exit=0
+== 05_qemu_build
+Compiler for C supports arguments -fno-common: YES 
+Compiler for C++ supports arguments -fno-common: YES 
+real	2m37.678s
+qemu_build exit=0
+== 06_kernel_fetch
+common: 7db742ad9d16a7d148b90d8d776f0dcf046bd2c0
+clang: Android (15323222, +pgo, +bolt, +lto, +mlgo, based on r584948c) clang version 22.0.1 (https://android.googlesource.com/toolchain/llvm-project 2d65e4108033380e6fe8e08b1f1826cd2bfb0c99)
+artifact: kernel_aarch64_dot_config 230892
+artifact: vmlinux.symvers 573436
+trusty-modules: 753a37b7fde455153b4ea95b7e13da4fc7b5ea55
+  applied: 0001-trusty-ffa-give-Trusty-the-CPU-during-core-probe.patch
+real	0m8.858s
+kernel_fetch exit=0
+== 07_s0_fetch
+cvd(755067)  I 12-13 23:10:23 755067 755067 fetch_cvd.cc:517] Completed all fetches
+real	0m17.997s
+s0_fetch exit=0
+== 08_tamper
+PASS  unchanged image boots
+PASS  fwbl1: image byte changed
+PASS  epbl: image byte changed
+PASS  bl2: image byte changed
+PASS  bootloader: image byte changed
+PASS  el3_mon: image byte changed
+PASS  fwbl1: signed block that does not pass control on
+PASS  epbl: signed block that does not pass control on
+PASS  bl2: signed test block that only comes back
+PASS  bl2: signed block that does not come back
+PASS  bl2: signed block that comes back with another SMC
+PASS  bl2: signed block that reads secure RAM before it comes back
+PASS  bl2: signed block that takes another exception to EL3
+PASS  spmc: image byte changed
+PASS  tos_fw_config: image byte changed
+PASS  tb_fw_config: image byte changed
+PASS  tzsw: image byte changed
+PASS  bootloader: sign type of another algorithm
+PASS  bootloader: rollback count changed
+PASS  el3_mon: signature byte changed
+PASS  bootloader: signed with another key
+PASS  fwbl1: rollback count below the ROM's minimum
+RESULT PASS
+tamper exit=0
+== 09_ko_build
+real	0m13.101s
+ko_build exit=0
+== 10_app_build
+app_build exit=0
+== 11_vendor_boot_build
+vendor_boot_build exit=0
+== 12_trusty_hals_build
+real	0m2.483s
+trusty_hals_build exit=0
+== 13_launch
+launch start 23:16:30 from /home/user/repro/msoc
+KeyMint, Gatekeeper: in Trusty (/home/user/repro/msoc/build/android-trusty)
+launch exit=255 at 23:16:49
+== 16_launch
+launch start 23:20:10 from /home/user/repro/msoc
+KeyMint, Gatekeeper: in Trusty (/home/user/repro/msoc/build/android-trusty)
+launch exit=0 at 23:24:28
+== 17_trusty_hals_test
+PASS  HAL packages selected: com.android.hardware.gatekeeper.cf_remote com.android.hardware.keymint.rust_cf_remote 
+PASS  vendor.keymint-rust: /odm/bin/hw/android.hardware.security.keymint-service.trusty_tee, hal_keymint_default, pid 502, holds /dev/trusty-ipc-dev0 
+PASS  vendor.gatekeeper_default: /odm/bin/hw/android.hardware.gatekeeper-service.trusty, hal_gatekeeper_default, pid 685, holds /dev/trusty-ipc-dev0 
+PASS  the RPMB port "rpmb0" is /dev/vport14p1
+PASS  storageproxyd: /odm/bin/storageproxyd, tee, pid 662, holds /dev/trusty-ipc-dev0 /dev/vport14p1 
+PASS  no other KeyMint or Gatekeeper HAL process
+PASS  no SELinux denial for the three programs
+PASS  generated key: enforced by the secure side (ALGORITHM, KEY_SIZE, ORIGIN, ...)
+PASS  sign and verify with the key
+PASS  PIN set
+PASS  the PIN is accepted
+PASS  a wrong PIN is refused
+PASS  the PIN is accepted after the wrong one
+PASS  the RPMB device on the host was written (8704 bytes)
+PASS  Trusty's file in /data/vendor/ss: 0 -> 28672 bytes
+PASS  two key loops and one PIN loop at once: 10/10 each
+PASS  after the restart the user is locked (RUNNING_LOCKED)
+PASS  the PIN unlocks the user's storage (RUNNING_UNLOCKED)
+PASS  PIN removed
+RESULT PASS
+exit=0
+== 18_smoke
+exit=0
+== 19_ko_trusty
+PASS  push to /data/local/tmp/msoc
+PASS  ffa-core.ko is already loaded
+PASS  ffa-module.ko is already loaded
+PASS  trusty-core.ko is already loaded
+PASS  trusty-ffa.ko is already loaded
+PASS  trusty-ipc.ko is already loaded
+PASS  trusty-virtio.ko is already loaded
+PASS  test program trusty
+RESULT PASS
+exit=0
+== rpmb_dev log of the first launch (13_launch)
+rpmb_dev: error while loading shared libraries: libc++.so: cannot open shared object file (src/trusty had been removed from the clone after the build)
+
+== disk use (ext4 used, size of the WSL disk image on Windows)
+22:38:25 start: used 129.4 GiB, vhdx 124.6 GiB
+22:38:25 after removing the stopped device: used 112.7 GiB, vhdx 124.6 GiB
+23:03:56 after trusty fetch: used 134.5 GiB, vhdx 140.9 GiB
+23:09:50 Trusty built, its source removed from the clone: used 115.9 GiB, vhdx 142.7 GiB
+23:24:39 device from the clone booted: used 138.7 GiB, vhdx 142.7 GiB
+23:34:08 clone and its device removed: used 112.7 GiB, vhdx 142.7 GiB
+23:43:27 end, device of the original tree stopped and kept: used 129.4 GiB, vhdx 142.7 GiB

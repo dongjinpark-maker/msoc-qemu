@@ -1,0 +1,19 @@
+kernel: 6.18.32-android17-5-g7db742ad9d16-ab16041044-4k
+module: 6.18.32-android17-5-g7db742ad9d16-ab16041044-4k SMP preempt mod_unload modversions aarch64
+PASS  push to /data/local/tmp/msoc
+PASS  insmod ffa-core.ko
+PASS  insmod ffa-module.ko
+PASS  insmod msoc_ffa_test.ko
+        PASS  partition 0x8001: request 41 -> 42
+        PASS  request 0x1122334455667700 -> 0x1122334455667701
+        PASS  request counter 1 -> 2
+        RESULT PASS
+PASS  test program msoc_ffa_test
+PASS  rmmod msoc_ffa_test
+PASS  rmmod ffa_module
+PASS  rmmod ffa_core
+kernel log:
+        [  409.500669] ARM FF-A: Driver version 1.2
+        [  409.501851] ARM FF-A: Firmware version 1.2 found
+        [  410.877843] msoc_ffa_test arm-ffa-1: msoc_ffa_test: bound to partition 0x8001
+RESULT PASS

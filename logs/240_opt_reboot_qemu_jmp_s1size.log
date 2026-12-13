@@ -1,0 +1,113 @@
+2026-12-13 11:57:20  adb reboot (console log /var/tmp/cvd/1000/1797125582132657/home/cuttlefish/instances/cvd-1/logs/kernel.log, offset 6393885)
+
+phase                                    host s    step s    guest s
+firmware: first output                     7.23                     
+firmware: iROM -> BL1                      7.26      0.03           
+firmware: EPBL -> EL3_Monitor              7.43      0.17           
+LK starts                                  7.88      0.45           
+LK -> kernel                               9.87      1.99           
+kernel: first line                         9.97      0.10       0.00
+kernel: pKVM initialised                  15.28      5.32       4.44
+kernel: runs /init                        19.47      4.18       8.62
+init: first stage                         19.61      0.14       8.77
+init: second stage                        27.23      7.62      16.39
+init: starts zygote                      115.93     88.70     105.08
+init: starts bootanim                    165.38     49.45     154.53
+init: sys.boot_completed = 1             424.70    259.32     413.86
+adb: launcher in focus                   600.24    175.55           
+
+reboot command -> sys.boot_completed: 424.7 s
+reboot command -> launcher in focus:  600.2 s
+QEMU CPU time at sys.boot_completed: vCPU threads 1034.1 s (user 939.4, system 94.6), other threads 52.0 s
+host load average: 6.37 7.02 7.42 before, 4.88 9.39 9.28 after
+
+console silent for 1 s or more after /init started (guest clock):
+   27.6 s after    309.68: init: ... started service 'mediaextractor' has pid 1306
+                        then: servicemanager: Caller(pid=1349,uid=1068,sid=u:r:secure_element:s0:c44,c260,c512,c768) Found android.hardware.
+   12.1 s after    376.83: init: Service 'idmap2d' (pid 1507) received SIGKILL
+                        then: servicemanager: Caller(pid=1331,uid=1002,sid=u:r:bluetooth:s0) Found android.hardware.bluetooth.IBluetoothHci/
+   11.6 s after    438.38: servicemanager: Caller(pid=1758,uid=1013,sid=u:r:mediacodeclist_generator:s0) Found android.hardware.media.c2.
+                        then: type=1400 audit(1797131101.104:236): avc:  denied  { write } for  comm="mediaextractor" name="logdr" dev="tmpf
+   10.4 s after    365.12: init: Control message: Processed ctl.start for 'idmap2d' from pid: 928 (system_server)
+                        then: servicemanager: Caller(pid=928,uid=1000,sid=u:r:system_server:s0) Found android.hardware.graphics.allocator.IA
+   10.2 s after    452.30: init: ... started service 'mediaextractor' has pid 1843
+                        then: init: starting service 'idmap2d'...
+    8.4 s after    262.00: healthd: battery none chg=
+                        then: servicemanager: Caller(pid=928,uid=1000,sid=u:r:system_server:s0) Found android.hardware.npu.IScheduling/defau
+    8.3 s after    390.35: servicemanager: Caller(pid=1331,uid=1002,sid=u:r:bluetooth:s0) Found android.hardware.bluetooth.gatt.IBluetoot
+                        then: servicemanager: Caller(pid=1331,uid=1002,sid=u:r:bluetooth:s0) Found android.hardware.bluetooth.audio.IBluetoo
+    7.9 s after     73.46: init: Command 'start odsign' action=post-fs-data (/system/etc/init/hw/init.rc:1027) took 109ms and succeeded
+                        then: init: Wait for property 'odsign.key.done=1' took 7841ms
+    7.4 s after    350.48: servicemanager: Caller(pid=1249,uid=10089,sid=u:r:platform_app:s0:c512,c768) Found mapper/minigbm in device VI
+                        then: servicemanager: Caller(pid=1353,uid=1001,sid=u:r:radio:s0) Found android.hardware.radio.data.IRadioData/slot1 
+    6.4 s after    463.02: init: Control message: Processed ctl.start for 'idmap2d' from pid: 928 (system_server)
+                        then: servicemanager: Caller(pid=1582,uid=10084,sid=u:r:priv_app:s0:c512,c768) Found android.hardware.graphics.alloc
+    6.4 s after    301.29: servicemanager: Caller(pid=928,uid=1000,sid=u:r:system_server:s0) Found android.hardware.gnss.IGnss/default in
+                        then: type=1400 audit(1797130958.836:231): avc:  denied  { write } for  comm="mediaextractor" name="logdr" dev="tmpf
+    5.6 s after     33.88: init: Parsing file /apex/com.google.emulated.camera.provider.hal/etc/com.google.emulated.camera.provider.hal.r
+                        then: init: linkerconfig generated /linkerconfig with mounted APEX modules info
+exit=0
+Accelerator settings:
+one-insn-per-tb: off
+
+Translation buffer state:
+gen code size       715755795/1073577984
+TB count            1205424
+TB avg target size  20 max=1208 bytes
+TB avg host size    346 bytes (expansion ratio: 17.0)
+cross page TB count 0 (0%)
+direct jump count   749087 (62%) (2 jumps=558642 46%)
+TB hash buckets     471668/524288 (89.96% head buckets used)
+TB hash occupancy   51.73% avg chain occ. Histogram: [0,10)%|▃ ▇  █▂▆▁▄|[90,100]%
+TB hash avg chain   1.093 buckets. Histogram: 1|█▁▁▁|4
+
+Statistics:
+TB flush count      1
+TB invalidate count 28466
+TLB full flushes    0
+TLB partial flushes 34721
+TLB elided flushes  327571
+msoc fill_lo                  145592799
+msoc fill_hi                  57014459
+msoc jmp_hit_lo               2301612695
+msoc jmp_hit_hi               1713992245
+msoc jmp_miss_lo              259776667
+msoc jmp_miss_hi              250152714
+msoc flush_idx_call           50559
+msoc flush_idx_nothing_dirty  26850
+msoc flush_range_call         11230715
+msoc flush_range_few_bits     0
+msoc flush_page_call          33684
+msoc flush_page_whole_idx     25
+msoc asid_change              1323579
+msoc flush_all_cpus_synced    9964
+msoc asid_change_whole        52
+msoc asid_change_low_half     407906
+msoc range: nothing there         9457356
+msoc range: all, whole flush      407583
+msoc range: entries tested        201508
+msoc range: tlb big, whole flush  394
+msoc tlbi vmalle1is           8058
+msoc tlbi aside1is            1878
+msoc tlbi vmalle1             35
+msoc tlbi aside1              0
+msoc tlbi alle1is/vmalls12e1is 10
+msoc tlbi alle1/vmalls12e1    4
+msoc vmid change              450
+msoc security state change    688
+msoc sctlr: keys/tcf0, no flush 264894
+msoc sctlr: other, flush      1209
+msoc tcr_el1/el2 write        1364
+msoc hcr: mmu bits changed    4504
+msoc idx  0 fills 142621942 whole flushes 7732
+msoc idx  2 fills 178833 whole flushes 632
+msoc idx  3 fills 25099105 whole flushes 18287
+msoc idx  7 fills 2585 whole flushes 316
+msoc idx  8 fills 67482 whole flushes 5310
+msoc idx 10 fills 633 whole flushes 25
+msoc idx 12 fills 28314 whole flushes 2419
+msoc idx 16 fills 26155 whole flushes 1911
+msoc idx 17 fills 34530327 whole flushes 380
+msoc idx 18 fills 39611 whole flushes 6997
+msoc idx 19 fills 12271 whole flushes 518
+

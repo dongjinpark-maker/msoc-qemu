@@ -1,0 +1,61 @@
+fpu: compare normal float32 operands of min and max directly
+
+Project patch for v11.1.0, not from upstream.
+
+float32_minmax() unpacks both operands, compares the parts and packs the result again. In
+the Android boot on msoc 5 to 6 % of the CPU time QEMU used was in it, from the vector
+FMAXNM and FMINNM of the software renderer in the guest.
+
+When both operands are normal numbers or zeros and the operation is not one of the
+magnitude variants, nothing is rounded and no flag can be raised: the result is one of the
+operands unchanged. The fast path picks it by comparing sign and magnitude as integers,
+with -0 below +0 and the first operand on a tie, as parts_minmax() does.
+
+Checked against the old function with a temporary self test in the binary (not part of
+this patch): 512 million cases, all 16 flag combinations under 16 float_status settings
+(rounding mode, flush to zero, default NaN), 784 pairs of edge values plus random and
+near-equal operands; result bits and exception flags were the same in every case.
+
+diff --git a/fpu/softfloat.c b/fpu/softfloat.c
+index bc244a4..8f8ab30 100644
+--- a/fpu/softfloat.c
++++ b/fpu/softfloat.c
+@@ -4079,11 +4079,35 @@ bfloat16 bfloat16_minmax(bfloat16 a, bfloat16 b, float_status *s, int flags)
+     return bfloat16_round_pack_canonical(pr, s);
+ }
+ 
++/* Sign and magnitude as an integer that orders like the number, -0 below +0. */
++static inline int32_t float32_order(float32 a)
++{
++    int32_t v = float32_val(a);
++
++    return v ^ ((v >> 31) & INT32_MAX);
++}
++
+ float32 float32_minmax(float32 a, float32 b, float_status *s, int flags)
+ {
+-    FloatParts64 pa = float32_unpack_canonical(a, s);
+-    FloatParts64 pb = float32_unpack_canonical(b, s);
+-    FloatParts64 *pr = parts64_minmax(&pa, &pb, s, flags);
++    FloatParts64 pa, pb, *pr;
++
++    /*
++     * Two operands that are normal or zero are only compared: no flag is
++     * raised, and the result is one of them unchanged.
++     */
++    if (likely(float32_is_zero_or_normal(a) && float32_is_zero_or_normal(b)) &&
++        !(flags & float_minmax_ismag)) {
++        int32_t ka = float32_order(a), kb = float32_order(b);
++
++        if (flags & float_minmax_ismin) {
++            return kb < ka ? b : a;
++        }
++        return ka < kb ? b : a;
++    }
++
++    pa = float32_unpack_canonical(a, s);
++    pb = float32_unpack_canonical(b, s);
++    pr = parts64_minmax(&pa, &pb, s, flags);
+ 
+     return float32_round_pack_canonical(pr, s);
+ }

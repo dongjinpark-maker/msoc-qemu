@@ -1,0 +1,16 @@
+diff --git a/dev/virtio/net/virtio-net.cpp b/dev/virtio/net/virtio-net.cpp
+index 4eba60a..5c7570a 100644
+--- a/dev/virtio/net/virtio-net.cpp
++++ b/dev/virtio/net/virtio-net.cpp
+@@ -432,7 +432,10 @@ enum handler_return virtio_net_irq_driver_callback(virtio_device *dev, uint ring
+         }
+ 
+         /* signal checksum offload to the stack if the device validated it */
+-        if (hdr->flags & VIRTIO_NET_HDR_F_DATA_VALID) {
++        // NEEDS_CSUM marks a packet the host generated itself and left with a partial
++        // checksum for the guest to complete (GUEST_CSUM was negotiated). It never crossed a
++        // wire, so it is as trustworthy as one the host has validated.
++        if (hdr->flags & (VIRTIO_NET_HDR_F_DATA_VALID | VIRTIO_NET_HDR_F_NEEDS_CSUM)) {
+             p->flags |= PKTBUF_FLAG_CKSUM_TCP_GOOD | PKTBUF_FLAG_CKSUM_UDP_GOOD;
+         }
+ 

@@ -1,0 +1,45 @@
+== 1 build
+PASS  three builds (modules at boot: ffa-core.ko ffa-module.ko trusty-core.ko trusty-ffa.ko trusty-ipc.ko trusty-virtio.ko)
+PASS  same vendor_boot.img in all three (third under umask 077) (sha256 b16efd5f8b511768)
+PASS  same vbmeta.img in all three (third under umask 077) (sha256 66c885051573c13b)
+PASS  vendor_boot footer keeps the stock properties (1)
+PASS  no staging directory left
+== 2 firmware
+PASS  Hafnium + Trusty partition, msoc: use (exit 0)
+PASS  Hafnium + another partition: stock (exit 2: the firmware is not built with MSOC_SP=trusty)
+PASS  no secure OS: stock (exit 2: the firmware is not built with MSOC_SECURE_OS=hafnium, the firmware is not built with MSOC_SP=trusty)
+PASS  machine virt: stock (exit 2: MACHINE_SELECT is not msoc)
+== 3 stale
+PASS  a .ko built again since (exit 1: changed since <tmp>/s was built (< then, > now):)
+PASS  stock vbmeta changed since (exit 1: changed since <tmp>/s was built (< then, > now):)
+PASS  module.conf changed since (exit 1: changed since <tmp>/s was built (< then, > now):)
+PASS  build script changed since (exit 1: changed since <tmp>/s was built (< then, > now):)
+PASS  vbmeta.img is not the one recorded (exit 1: <tmp>/s/vbmeta.img is not the image autoload.conf describes)
+PASS  vendor_boot.img is not the one recorded (mixed set) (exit 1: <tmp>/s/vendor_boot.img is not the image autoload.conf describes)
+PASS  a link of product/ is missing (exit 1: <tmp>/s/product/boot.img is missing or points nowhere)
+PASS  product/vbmeta.img points at the stock image (exit 1: <tmp>/s/product/vbmeta.img does not point at <tmp>/s/vbmeta.img)
+PASS  set of the earlier script version (exit 1: <tmp>/s was made by an older scripts/vendor_boot_build.sh)
+PASS  no autoload.conf (exit 1: no <tmp>/s/autoload.conf)
+== 4 vbmeta
+PASS  the built vbmeta: accepted (exit 0)
+PASS  same content made here: accepted (exit 0)
+PASS  stock against stock (hash did not change): refused (exit 1: vendor_boot hash did not change)
+PASS  another rollback index: refused (exit 1: the new vbmeta differs from the stock one in more than the vendor_boot hash:)
+PASS  one more property: refused (exit 1: the new vbmeta differs from the stock one in more than the vendor_boot hash:)
+PASS  another signing key and algorithm: refused (exit 1: the new vbmeta differs from the stock one in more than the vendor_boot hash:)
+PASS  other flags: refused (exit 1: the new vbmeta differs from the stock one in more than the vendor_boot hash:)
+PASS  vendor_boot descriptor with another salt: refused (exit 1: the vendor_boot hash descriptor differs in more than size and digest:)
+PASS  footer properties taken in a second time: refused (exit 1: the new vbmeta differs from the stock one in more than the vendor_boot hash:)
+PASS  a file that is not a vbmeta: refused (exit 1: Traceback (most recent call last):)
+== 5 selection
+PASS  arm_ffa alone (explicit | ffa-core.ko ffa-module.ko | MSOC_SECURE_OS=hafnium)
+PASS  arm_ffa alone, no secure OS: stock (exit 2: the firmware is not built with MSOC_SECURE_OS=hafnium)
+PASS  arm_ffa alone, Hafnium + another partition: use (exit 0)
+PASS  unknown module: refused (exit 1: no modules/no_such_module)
+== 6 launch
+PASS  set fits the firmware: its product directory (exit 0, vendor_boot: <tmp>/a (loads at boot: ffa-core.ko ffa-module.ko trusty-core.ko trusty-ffa.ko trusty-ipc.ko trusty-virtio.ko))
+PASS  MSOC_AUTOLOAD=0: stock (exit 0, vendor_boot: stock)
+PASS  another firmware: stock (exit 0, vendor_boot: stock, <tmp>/a is not used (the firmware is not built with MSOC_SECURE_OS=hafnium, the firmware is not built with MSOC_SP=trusty))
+PASS  nothing built: stock (exit 0, vendor_boot: stock)
+PASS  mixed set: refused, no cvd command (exit 1, <tmp>/s/vbmeta.img is not the image autoload.conf describes)
+RESULT PASS

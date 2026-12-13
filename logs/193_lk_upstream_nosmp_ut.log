@@ -1,0 +1,138 @@
+# 2026-12-12  upstream LK alone, uniprocessor arm64: upstream's own unit tests before and after patches/lk/0008
+#
+# Tree: git -C src/lk archive HEAD (40e76e4, no project patches, no overlay), exported twice:
+#   a = as upstream has it, b = a + patches/lk/0008 (three lines in arch/arm64/include/arch/spinlock.h)
+# Build (upstream project, WITH_SMP := 0):
+#   make qemu-virt-arm64-nosmp-test ARCH_arm64_TOOLCHAIN_PREFIX=aarch64-linux-gnu- \
+#        ARCH_arm64_COMPILEFLAGS=-mno-outline-atomics EXTERNAL_DEFINES=HAVE_MREMAP=0
+# Run: build/qemu/qemu-system-aarch64 -cpu cortex-a76 -m 512 -smp 1 -machine virt -kernel lk.elf
+#      -display none -serial stdio -monitor none, then the shell command shown.
+# Upstream history (GitHub API, 2026-12-12):
+#   700da55 2026-11-30 [arch][kernel] make the UP arch_spin_trylock stubs take the lock, and test trylock
+#           changes arm, m68k, mips, x86 and adds kernel/test/spinlock_tests.c; arm64 is not in it
+#   49e9859 2026-11-30 [kernel][timer] wait in timer_cancel for a callback in flight on another cpu
+#           wait_queue_timeout_handler: spin_lock(&thread_lock) -> timer_trylock_or_cancel()
+#   arch/arm64/include/arch/spinlock.h: last upstream change 8c0259c 2026-02-08
+#   scripts/run-qemu-boot-tests.py has arm64, arm64-16k, arm64-64k, arm64-gicv3; no nosmp entry
+
+================ a: ut spinlock_tests
+] ut spinlock_tests
+
+CASE spinlock_tests                                    [STARTED] 
+    test_spin_trylock                                  [RUNNING]
+        [FAILED]
+        test_spin_trylock:39: lock not held after trylock: held_after_first is false
+
+        [FAILED]
+        test_spin_trylock:40: second trylock of a held lock succeeded
+        expected 0 (0), second to differ, but they are the same
+    test_spin_trylock_after_lock                       [RUNNING]
+        [FAILED]
+        test_spin_trylock_after_lock:56: trylock of a lock taken with spin_lock succeeded
+        expected 0 (0), result to differ, but they are the same
+CASE spinlock_tests                                              [FAILED]
+] 
+[run_ut] ended: done after 10 s, 1/1 commands sent
+
+================ a: ut all
+CASE kill_signal_tests                                 [STARTED] 
+    kill_ends_interruptible_wait                       [RUNNING] [PASSED] 
+    pending_kill_refuses_wait                          [RUNNING] [PASSED] 
+    interruptible_sleep                                [RUNNING]ASSERT FAILED at (kernel/thread.c:1443): spin_lock_held(&thread_lock)
+backtrace:
+#00 0xffff000000104958 assert_fail+0x27
+#01 0xffff00000011d58c thread_unblock_from_wait_queue+0xfb
+#02 0xffff00000011d6c4 wait_queue_timeout_handler+0x53
+#03 0xffff00000011daf0 timer_tick+0x19f
+#04 0xffff000000112d04 arm_gicv2_platform_irq+0x83
+#05 0xffff000000100ac4 arm64_irq_current_el_SPx+0x43
+#06 0xffff000000104f9c lk_main+0x137
+CRASH: starting debug shell, reason 'software panic'
+entering panic shell loop
+! 
+[run_ut] ended: panic after 6 s, 1/1 commands sent
+
+================ b: ut spinlock_tests
+] ut spinlock_tests
+
+CASE spinlock_tests                                    [STARTED] 
+    test_spin_trylock                                  [RUNNING] [PASSED] 
+    test_spin_trylock_after_lock                       [RUNNING] [PASSED] 
+CASE spinlock_tests                                              [PASSED]
+] 
+[run_ut] ended: done after 10 s, 1/1 commands sent
+
+================ b: ut all
+CASE unittest                                                    [PASSED]
+CASE arch_mmu_tests                                              [PASSED]
+CASE arch_mmu_contract                                           [PASSED]
+CASE arch_uspace_tests                                           [PASSED]
+CASE float_tests                                                 [PASSED]
+CASE pci_resource                                                [PASSED]
+CASE gic_its                                                     [PASSED]
+CASE aes_tests                                                   [PASSED]
+CASE asid_tests                                                  [PASSED]
+CASE clock_tests                                                 [PASSED]
+CASE kill_signal_tests                                           [PASSED]
+CASE mp_tests                                                    [PASSED]
+CASE port_tests                                                  [PASSED]
+CASE spinlock_tests                                              [PASSED]
+CASE thread_tests                                                [PASSED]
+CASE timer_tests                                                 [PASSED]
+CASE backtrace_tests                                             [PASSED]
+CASE cbuf_tests                                                  [PASSED]
+CASE cmdline_tests                                               [PASSED]
+CASE v9fs_tests                                                  [PASSED]
+CASE ext2_tests                                                  [PASSED]
+CASE fat_ram                                                     [PASSED]
+CASE fat_stress                                                  [PASSED]
+CASE fat                                                         [PASSED]
+CASE rofs_tests                                                  [PASSED]
+CASE spifs_tests_norflash                                        [PASSED]
+CASE spifs_tests_nogeom                                          [PASSED]
+CASE fs_tests                                                    [PASSED]
+CASE arp_tests                                                   [PASSED]
+CASE chksum_tests                                                [PASSED]
+CASE dhcp_tests                                                  [PASSED]
+CASE dns_tests                                                   [PASSED]
+CASE pktbuf_tests                                                [PASSED]
+CASE netstack_tests                                              [PASSED]
+CASE tcp_tests                                                   [PASSED]
+CASE udp_tests                                                   [PASSED]
+CASE partition_tests                                             [PASSED]
+CASE symtab_tests                                                [PASSED]
+CASE uefi_loader_tests                                           [PASSED]
+CASE uefi_io_buffer_tests                                        [PASSED]
+CASE uefi_memory_protocols                                       [PASSED]
+CASE uefi_image_permissions                                      [PASSED]
+CASE bio_tests                                                   [PASSED]
+CASE bio_pattern                                                 [PASSED]
+CASE fixed_point                                                 [PASSED]
+CASE fixed_point_snprintf_tests                                  [PASSED]
+CASE gfx_tests                                                   [PASSED]
+CASE heap_tests                                                  [PASSED]
+CASE libc_string_tests                                           [PASSED]
+CASE printf_tests                                                [PASSED]
+CASE printf_tests_float                                          [PASSED]
+CASE libcpp_algorithm_tests                                      [PASSED]
+CASE libcpp_array_tests                                          [PASSED]
+CASE libcpp_atomic_tests                                         [PASSED]
+CASE libcpp_cstddef_tests                                        [PASSED]
+CASE libcpp_limits_tests                                         [PASSED]
+CASE libcpp_memory_tests                                         [PASSED]
+CASE libcpp_new_tests                                            [PASSED]
+CASE libcpp_optional_tests                                       [PASSED]
+CASE libcpp_span_tests                                           [PASSED]
+CASE libcpp_string_view_tests                                    [PASSED]
+CASE libcpp_type_traits_tests                                    [PASSED]
+CASE libcpp_utility_tests                                        [PASSED]
+CASE auto_call_tests                                             [PASSED]
+CASE function_tests                                              [PASSED]
+CASE list_tests                                                  [PASSED]
+CASE ref_ptr_tests                                               [PASSED]
+CASE pool_tests                                                  [PASSED]
+    CASES:  68     SUCCESS:  68     FAILED:  0   
+SUCCESS! All test cases passed
+UNIT TEST: run_all_tests return 1
+[run_ut] ended: done after 22 s, 1/1 commands sent
+

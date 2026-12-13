@@ -1,0 +1,69 @@
+diff --git a/services/spd/trusty/generic-arm64-smcall.c b/services/spd/trusty/generic-arm64-smcall.c
+index 5c3a628..b5690f5 100644
+--- a/services/spd/trusty/generic-arm64-smcall.c
++++ b/services/spd/trusty/generic-arm64-smcall.c
+@@ -79,7 +79,7 @@ static uint64_t trusty_get_reg_base(uint32_t reg)
+ 	}
+ }
+ 
+-static uintptr_t trusty_generic_platform_smc(uint32_t smc_fid,
++uintptr_t trusty_generic_platform_smc(uint32_t smc_fid,
+ 			 u_register_t x1,
+ 			 u_register_t x2,
+ 			 u_register_t x3,
+diff --git a/services/spd/trusty/generic-arm64-smcall.h b/services/spd/trusty/generic-arm64-smcall.h
+index ac03469..0a72e66 100644
+--- a/services/spd/trusty/generic-arm64-smcall.h
++++ b/services/spd/trusty/generic-arm64-smcall.h
+@@ -21,6 +21,14 @@
+  * Get register base address
+  * r1: SMC_GET_GIC_BASE_GICD or SMC_GET_GIC_BASE_GICC
+  */
++/*
++ * Handler of the platform monitor entity. The dispatcher's fast-call range includes that
++ * entity and can end up registered after this service; it passes the calls on.
++ */
++uintptr_t trusty_generic_platform_smc(uint32_t smc_fid, u_register_t x1, u_register_t x2,
++				      u_register_t x3, u_register_t x4, void *cookie,
++				      void *handle, u_register_t flags);
++
+ #define SMC_GET_GIC_BASE_GICD	0
+ #define SMC_GET_GIC_BASE_GICC	1
+ #define SMC_GET_GIC_BASE_GICR	2
+diff --git a/services/spd/trusty/trusty.c b/services/spd/trusty/trusty.c
+index 4b44798..632f30e 100644
+--- a/services/spd/trusty/trusty.c
++++ b/services/spd/trusty/trusty.c
+@@ -23,9 +23,13 @@
+ #include <plat/common/platform.h>
+ #include <tools_share/uuid.h>
+ 
++#include "generic-arm64-smcall.h"
+ #include "sm_err.h"
+ #include "smcall.h"
+ 
++/* only there when the generic services are built (TRUSTY_SPD_WITH_GENERIC_SERVICES) */
++#pragma weak trusty_generic_platform_smc
++
+ /* Trusty UID: RFC-4122 compliant UUID version 4 */
+ DEFINE_SVC_UUID2(trusty_uuid,
+ 		 0x40ee25f0, 0xa2bc, 0x304c, 0x8c, 0x4c,
+@@ -243,6 +247,18 @@ static uintptr_t trusty_smc_handler(uint32_t smc_fid,
+ 	uint32_t vmid = 0U;
+ 	entry_point_info_t *ep_info = bl31_plat_get_next_image_ep_info(SECURE);
+ 
++	/*
++	 * Platform monitor calls (debug console, register bases) are the generic services'.
++	 * Both runtime services cover that entity; which one the SMC framework picks depends
++	 * on the link order of the two files.
++	 */
++	if ((GET_SMC_OEN(smc_fid) == SMC_ENTITY_PLATFORM_MONITOR) &&
++	    (GET_SMC_TYPE(smc_fid) == SMC_TYPE_FAST) &&
++	    (trusty_generic_platform_smc != NULL)) {
++		return trusty_generic_platform_smc(smc_fid, x1, x2, x3, x4, cookie, handle,
++						   flags);
++	}
++
+ 	/*
+ 	 * Return success for SET_ROT_PARAMS if Trusty is not present, as
+ 	 * Verified Boot is not even supported and returning success here

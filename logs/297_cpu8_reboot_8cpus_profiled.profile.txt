@@ -1,0 +1,137 @@
+samples: 39892 in all, 38672 in threads matching 'CPU'; one sample = 10000 us of CPU time
+by thread: vCPU threads 38672, qemu-system-aar 1159, ? 53, call_rcu 8
+
+samples      %  function (self time)
+   9118  23.58  [guest code]
+   2944   7.61  helper_lookup_tb_ptr
+   1842   4.76  libc.so.6:__lll_lock_wake_private@@GLIBC_PRIVATE
+   1569   4.06  qht_lookup_custom
+   1409   3.64  get_phys_addr_nogpc
+   1111   2.87  aa64_va_parameters
+    839   2.17  probe_access_internal
+    821   2.12  pauth_computepac
+    644   1.67  arm_security_space_below_el3
+    614   1.59  helper_access_check_cp_reg
+    599   1.55  tlb_reset_dirty
+    506   1.31  tlb_flush_all_cpus_direct
+    487   1.26  libglib-2.0.so.0.8000.0:g_hash_table_lookup
+    442   1.14  libc.so.6:__lll_lock_wait_private@@GLIBC_PRIVATE
+    405   1.05  tb_lookup_cmp
+    391   1.01  helper_pacia
+    367   0.95  arm_hcr_el2_eff_secstate
+    367   0.95  float32_unpack_canonical
+    361   0.93  float32_minmax
+    355   0.92  tlb_set_page_full
+    331   0.86  float32_mul
+    313   0.81  liveness_pass_1
+    301   0.78  pauth_auth
+    297   0.77  libc.so.6:__nss_database_lookup@GLIBC_2.2.5
+    296   0.77  tcg_gen_code
+    291   0.75  do_ld_8
+    276   0.71  pauth_addpac
+    267   0.69  arm_get_tb_cpu_state
+    252   0.65  tb_htable_lookup
+    251   0.65  victim_tlb_hit
+    243   0.63  cpu_exec_loop
+    234   0.61  do_ld4_mmu
+    201   0.52  tlb_flush_range_by_mmuidx_async_0
+    194   0.50  S1_ptw_translate
+    188   0.49  helper_gvec_sudot_idx_4b
+    186   0.48  libc.so.6:write@@GLIBC_2.2.5
+    178   0.46  parts64_round_to_int
+    172   0.44  soft_f32_mul
+    169   0.44  rebuild_hflags_a64
+    167   0.43  helper_crypto_sha256h
+
+callers of the busiest functions:
+helper_lookup_tb_ptr (2944)
+      2944  [guest code]
+libc.so.6:__lll_lock_wake_private@@GLIBC_PRIVATE (1842)
+       615  libc.so.6:pthread_mutex_unlock@@GLIBC_2.2.5 <- qemu_mutex_unlock_impl <- cpu_exec_loop
+       512  libc.so.6:pthread_mutex_unlock@@GLIBC_2.2.5 <- qemu_mutex_unlock_impl <- [guest code]
+       268  libc.so.6:pthread_mutex_unlock@@GLIBC_2.2.5 <- qemu_mutex_unlock_impl <- helper_get_cp_reg64
+qht_lookup_custom (1569)
+      1470  tb_htable_lookup <- helper_lookup_tb_ptr <- [guest code]
+        99  tb_htable_lookup <- cpu_exec_loop <- cpu_exec_setjmp
+get_phys_addr_nogpc (1409)
+      1150  get_phys_addr_nogpc <- get_phys_addr_gpc <- get_phys_addr
+       259  get_phys_addr_gpc <- get_phys_addr <- arm_cpu_tlb_fill_align
+aa64_va_parameters (1111)
+       502  pauth_auth <- pauth_autia <- [guest code]
+       423  pauth_addpac <- [guest code]
+       171  get_phys_addr_nogpc <- get_phys_addr_nogpc <- get_phys_addr_gpc
+probe_access_internal (839)
+       380  probe_access_full_mmu <- S1_ptw_translate <- get_phys_addr_nogpc
+       260  get_page_addr_code_hostp <- tb_htable_lookup <- helper_lookup_tb_ptr
+        93  probe_access_full <- is_guarded_page <- helper_guarded_page_check
+pauth_computepac (821)
+       415  pauth_auth <- pauth_autia <- [guest code]
+       406  pauth_addpac <- [guest code]
+arm_security_space_below_el3 (644)
+       108  helper_access_check_cp_reg <- [guest code]
+        87  arm_hcr_el2_eff <- arm_mmu_idx_el <- arm_stage1_mmu_idx
+        49  pauth_check_trap <- helper_pacia <- [guest code]
+helper_access_check_cp_reg (614)
+       614  [guest code]
+tlb_reset_dirty (599)
+       599  tlb_reset_dirty_range_all <- physical_memory_test_and_clear_dirty.part.0 <- tb_link_page
+tlb_flush_all_cpus_direct (506)
+       495  tlb_flush_range_by_mmuidx_all_cpus_synced <- [guest code]
+        10  tlb_flush_by_mmuidx_all_cpus_synced <- [guest code]
+         1  tlb_flush_page_by_mmuidx_all_cpus_synced <- [guest code]
+libglib-2.0.so.0.8000.0:g_hash_table_lookup (487)
+       446  helper_access_check_cp_reg <- [guest code]
+        15  tcg_constant_internal <- tcg_constant_i64 <- tcg_gen_addi_i64
+         6  helper_lookup_cp_reg <- [guest code]
+
+samples      %  function (itself and what it called)
+  32076  82.94  [guest code]
+   6317  16.33  helper_lookup_tb_ptr
+   4196  10.85  cpu_exec_loop
+   4162  10.76  cpu_exec_setjmp
+   4124  10.66  tcg_cpu_exec
+   4118  10.65  mttcg_cpu_thread_fn
+   4116  10.64  cpu_exec
+   3642   9.42  tlb_fill_align
+   3343   8.64  tb_htable_lookup
+   3132   8.10  qemu_thread_start
+   2784   7.20  arm_cpu_tlb_fill_align
+   2675   6.92  get_phys_addr_nogpc
+   2647   6.84  get_phys_addr_gpc
+   2638   6.82  get_phys_addr
+   2537   6.56  mmu_lookup1
+   2521   6.52  tb_gen_code
+   2411   6.23  mmu_lookup
+   2302   5.95  libc.so.6:pthread_condattr_setpshared@GLIBC_2.2.5
+   2036   5.26  probe_access_internal
+   1974   5.10  qht_lookup_custom
+   1911   4.94  pauth_autia
+   1901   4.92  qemu_mutex_unlock_impl
+   1881   4.86  libc.so.6:pthread_mutex_unlock@@GLIBC_2.2.5
+   1842   4.76  libc.so.6:__lll_lock_wake_private@@GLIBC_PRIVATE
+   1716   4.44  setjmp_gen_code.isra.0
+   1497   3.87  helper_access_check_cp_reg
+   1491   3.86  pauth_auth
+   1419   3.67  tcg_gen_code
+   1388   3.59  pauth_addpac
+   1348   3.49  do_ld8_mmu
+   1189   3.07  aa64_va_parameters
+   1026   2.65  libc.so.6:clone@@GLIBC_2.2.5
+   1025   2.65  get_page_addr_code_hostp
+    986   2.55  S1_ptw_translate
+    864   2.23  tlb_set_page_full
+    821   2.12  pauth_computepac
+    788   2.04  probe_access_full_mmu
+    767   1.98  do_ld4_mmu
+    713   1.84  helper_pacia
+    694   1.79  helper_ldul_mmu
+    652   1.69  tb_link_page
+    646   1.67  helper_gvec_fmul_s
+    644   1.67  arm_security_space_below_el3
+    637   1.65  tlb_flush_all_cpus_direct
+    632   1.63  helper_rints
+    624   1.61  tlb_flush_range_by_mmuidx_all_cpus_synced
+    606   1.57  physical_memory_test_and_clear_dirty.part.0
+    604   1.56  helper_exception_return
+    600   1.55  tlb_reset_dirty_range_all
+    600   1.55  float32_round_to_int

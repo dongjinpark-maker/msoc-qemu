@@ -1,0 +1,65 @@
+# Trusty as a secure partition under Hafnium (SPMC at S-EL2) on the msoc machine (S5).
+#
+# Builds two images: Trusty (lk.bin; it talks FF-A to the SPMC instead of SMCs to a Trusty
+# dispatcher) and Hafnium (hafnium.bin) for the machine's addresses. The file is linked into
+# src/trusty/trusty/device/arm/generic-arm64/project/ by scripts/trusty_fetch.sh; the
+# manifests that go with it are in project/msoc-hafnium/ of this repository.
+#
+# Derived from Trusty's qemu-generic-arm64-gicv3-hafnium-test-debug.mk, without the QEMU,
+# Linux and test parts of that project.
+
+# Directory of this file in the project repository (the Trusty tree only has a link to it)
+MSOC_TRUSTY_PROJECT_DIR := $(patsubst %/,%,$(dir $(realpath $(lastword $(MAKEFILE_LIST)))))
+
+KERNEL_32BIT := false
+DEBUG := 1
+GIC_VERSION := 3
+
+HAFNIUM := 1
+SPMC_EL := 2
+# with an SPMC: FF-A message loop, console through FF-A
+LIB_SM_WITH_FFA_LOOP := true
+GENERIC_ARM64_DEBUG := FFA
+# as Trusty's QEMU projects do with an SPMC: one interrupt signal, simpler FF-A handling
+ARM_MERGE_FIQ_IRQ := true
+# CPU numbering of the firmware: TF-A for msoc has PLATFORM_CORE_COUNT = 32 in clusters of 16,
+# and the partition manifest gives Trusty that many execution contexts
+SMP_MAX_CPUS := 32
+SMP_CPU_CLUSTER_SHIFT := 4
+# Trusty programs the EL1 physical timer. Hafnium traps those registers, runs the timer on
+# its own S-EL2 physical timer and delivers the interrupt as a virtual interrupt
+# (HF_VIRTUAL_TIMER_INTID).
+TIMER_ARM_GENERIC_SELECTED := CNTP
+GLOBAL_DEFINES += CACHE_LINE=64
+# Early identity mapping with 4K pages (2 MiB blocks, physical addresses below 512 MiB), as in
+# Trusty's QEMU projects. The default uses 64K pages and needs its table 64K-aligned, which it
+# is not when the image sits 0x4000 into the partition package. msoc's secure RAM ends at
+# 0x10000000, inside the 512 MiB.
+GLOBAL_DEFINES += MMU_IDENT_SIZE_SHIFT=29
+
+# Secure storage for the trusted apps (KeyMint, Gatekeeper), set up as Trusty's emulator
+# projects have it (qemu-inc.mk). The storage app derives the key of the RPMB device with
+# HKDF from the hardware key service instead of being handed one, and programs it into a
+# device that has none yet. Provisioning (attestation keys) stays allowed.
+WITH_HKDF_RPMB_KEY := true
+STATIC_SYSTEM_STATE_FLAG_PROVISIONING_ALLOWED := 1
+
+include project/generic-arm-tz-inc.mk
+
+# The RPMB device is a program on the host for now (host_tools/rpmb_dev); Android's
+# storageproxyd passes the frames on (scripts/qemu-wrap, architecture.md).
+MODULES += trusty/user/app/storage/rpmb_dev
+
+# Boot-time check of the timer interrupt path under the SPMC. It reports on the console
+# ("msoc selftest: ..."): two lines while Trusty boots, one more when the normal world first
+# runs Trusty again. The module is in this repository next to this file.
+MODULES += $(MSOC_TRUSTY_PROJECT_DIR)/msoc-selftest
+
+# Hafnium for msoc: GICv3 and console UART of the machine, loaded at the start of the
+# secure OS memory (tfa/plat/msoc/include/platform_def.h: SEC_DRAM_BASE)
+HAFNIUM_PLATFORM := secure_qemu_aarch64
+HAFNIUM_HW_GICD_BASE := 0x10400000
+HAFNIUM_HW_GICR_BASE := 0x10440000
+HAFNIUM_HW_PL011_BASE := 0x13820000
+HAFNIUM_HW_ORIGIN_ADDRESS := 0x02200000
+include external/hafnium/rules.mk

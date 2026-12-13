@@ -1,0 +1,51 @@
+waited 30 s for a quiet host
+2026-12-13 12:50:29  adb reboot (console log /var/tmp/cvd/1000/1797125582132657/home/cuttlefish/instances/cvd-1/logs/kernel.log, offset 10830056)
+
+phase                                    host s    step s    guest s
+firmware: first output                     6.21                     
+firmware: iROM -> BL1                      6.22      0.01           
+firmware: EPBL -> EL3_Monitor              6.33      0.11           
+LK starts                                  6.68      0.34           
+LK -> kernel                               7.71      1.03           
+kernel: first line                         7.76      0.05       0.00
+kernel: pKVM initialised                   9.74      1.98       1.60
+kernel: runs /init                        11.35      1.60       3.20
+init: first stage                         11.41      0.06       3.26
+init: second stage                        13.62      2.21       5.47
+init: starts zygote                       36.96     23.35      28.82
+init: starts bootanim                     54.17     17.21      46.02
+init: sys.boot_completed = 1             172.47    118.30     164.32
+adb: launcher in focus                   319.38    146.91           
+
+reboot command -> sys.boot_completed: 172.5 s
+reboot command -> launcher in focus:  319.4 s
+QEMU CPU time at sys.boot_completed: vCPU threads 499.0 s (user 474.6, system 24.4), other threads 16.6 s
+host load average: 2.71 4.05 7.35 before, 3.08 3.59 6.07 after
+other work on the host until sys.boot_completed: 0.9 CPUs on average, 3.7 in the busiest 10 s
+
+console silent for 1 s or more after /init started (guest clock):
+    9.6 s after    113.67: servicemanager: Caller(pid=892,uid=1000,sid=u:r:system_server:s0) Found android.hardware.gnss.IGnss/default in
+                        then: servicemanager: Caller(pid=1277,uid=1068,sid=u:r:secure_element:s0:c44,c260,c512,c768) Found android.hardware.
+    7.8 s after    153.18: servicemanager: Caller(pid=1250,uid=1002,sid=u:r:bluetooth:s0) Found android.hardware.bluetooth.audio.IBluetoo
+                        then: servicemanager: Caller(pid=1512,uid=10084,sid=u:r:priv_app:s0:c512,c768) Found android.hardware.graphics.alloc
+    6.3 s after    185.75: type=1320 audit(1797134022.896:239): 
+                        then: type=1400 audit(1797134029.248:240): avc:  denied  { write } for  comm="binder:1785_1" name="logdr" dev="tmpfs
+    4.8 s after    207.86: init: ... started service 'mediaextractor' has pid 2076
+                        then: servicemanager: Caller(pid=619,uid=1000,sid=u:r:hal_sensors_default:s0) Found android.system.suspend.ISystemSu
+    4.7 s after    195.07: libprocessgroup: Removed cgroup /sys/fs/cgroup/system/uid_0/pid_485
+                        then: servicemanager: Caller(pid=1299,uid=1000,sid=u:r:system_app:s0) Found android.hardware.dumpstate.IDumpstateDev
+    4.4 s after    271.59: type=1320 audit(1797134108.776:275): 
+                        then: type=1400 audit(1797134113.216:276): avc:  denied  { write } for  comm="binder:2503_1" name="logdr" dev="tmpfs
+    4.2 s after    175.72: servicemanager: Caller(pid=1709,uid=1013,sid=u:r:mediacodeclist_generator:s0) Found android.hardware.media.c2.
+                        then: type=1400 audit(1797134017.144:236): avc:  denied  { write } for  comm="mediaextractor" name="logdr" dev="tmpf
+    4.2 s after    248.57: type=1320 audit(1797134085.732:263): 
+                        then: type=1400 audit(1797134089.980:264): avc:  denied  { write } for  comm="binder:2407_1" name="logdr" dev="tmpfs
+    4.1 s after    233.75: type=1320 audit(1797134070.932:255): 
+                        then: init: Untracked process (pid: 2144 name: (input) ppid: 1 pgrp: 2141 state: Z) exited with status 129
+    4.1 s after    241.70: type=1320 audit(1797134078.888:259): 
+                        then: audit: audit_lost=18 audit_rate_limit=5 audit_backlog_limit=64
+    3.9 s after    263.13: type=1320 audit(1797134100.328:271): 
+                        then: rust_binder: Failed to allocate buffer. len:104, is_oneway:true
+    3.9 s after    299.47: type=1320 audit(1797134136.664:291): 
+                        then: type=1400 audit(1797134140.564:292): avc:  denied  { write } for  comm="binder:2558_1" name="logdr" dev="tmpfs
+exit=0

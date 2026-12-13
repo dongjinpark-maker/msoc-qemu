@@ -1,0 +1,27 @@
+18:44:10 uptime 181 s
+18:44:28 ko_test trusty exit=0
+18:44:59 rmmod trusty_virtio: NO ANSWER (1 s)
+18:44:59 device does not answer
+18:45:19 modules left: adb: device offline 
+18:45:19 uptime  s
+18:45:19 console since the first rmmod (driver, Trusty and bad lines):
+[  230.298691][ T2435] Unable to handle kernel NULL pointer dereference at virtual address 0000000000000010
+[  230.318497][ T2435] Internal error: Oops: 0000000096000045 [#1]  SMP
+[  230.319518][ T2435] Modules linked in: trusty_virtio(O-) trusty_ipc(O) trusty_ffa(O) trusty_core(O) ffa_module(O) ffa_core(O) virtio_snd virtio_pmem virtio_mmio virtio_media(O) virt_wifi vhci_hcd v
+[  230.332062][ T2435] pc : tipc_chan_queue_ctrlmsg+0x78/0x130 [trusty_ipc]
+[  230.333526][ T2435] lr : tipc_chan_queue_ctrlmsg+0x40/0x130 [trusty_ipc]
+[  230.342957][ T2435] Call trace:
+[  230.343902][ T2435]  tipc_chan_queue_ctrlmsg+0x78/0x130 [trusty_ipc f8c08e04b66485eb86f52183ed7fac4564230c54] (P)
+[  230.345325][ T2435]  vds_start_unmap+0x128/0x1a8 [trusty_ipc f8c08e04b66485eb86f52183ed7fac4564230c54]
+[  230.346450][ T2435]  vds_free_msg_buf_list+0xe0/0x114 [trusty_ipc f8c08e04b66485eb86f52183ed7fac4564230c54]
+[  230.347383][ T2435]  tipc_virtio_remove+0x40/0x314 [trusty_ipc f8c08e04b66485eb86f52183ed7fac4564230c54]
+[  230.351911][ T2435]  trusty_virtio_remove+0x8c/0x174 [trusty_virtio 5f177f9c97e1c4360ea1138eda7019890b3befd1]
+[  230.356188][ T2435]  cleanup_module+0x18/0x980 [trusty_virtio 5f177f9c97e1c4360ea1138eda7019890b3befd1]
+[  230.362661][ T2435] Kernel panic - not syncing: Oops: Fatal exception
+INFO: Loading VM id 0x8001: trusty.
+[8001 0] initializing trusty (Project: msoc-trusty-hafnium, Build: local, Built: 14:09:55 Dec 11 2026)
+fdt: added the nodes of Trusty's driver (trusty-ffa)
+[    0.000000][    T0] Booting Linux on physical CPU 0x0000000000 [0x000f0510]
+[    8.145397][  T121] apexd-bootstrap: Found pre-installed APEX /vendor/apex/com.android.hardware.keymint.rust_cf_guest_trusty_nonsecure.apex
+[    8.995259][  T121] apexd-bootstrap: Skipping APEX at path /vendor/apex/com.android.hardware.keymint.rust_cf_guest_trusty_nonsecure.apex because it does not match expected multi-install APEX proper
+18:45:19 == done

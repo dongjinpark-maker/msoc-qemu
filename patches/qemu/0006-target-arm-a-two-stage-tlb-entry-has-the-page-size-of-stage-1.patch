@@ -1,0 +1,50 @@
+target/arm: a two-stage tlb entry has the page size of stage 1
+
+Project patch for v11.1.0, not from upstream.
+
+get_phys_addr_twostage() gave the combined result the larger of the stage 1 and stage 2
+page sizes. The size is used for one thing: an invalidation of one address takes out all
+tlb entries of the large page that address is in. Under pKVM the host kernel runs with a
+stage 2 that maps memory in blocks of up to 1 GiB, so every entry of the kernel and of the
+processes counted as part of a 1 GiB page, and one TLBI for one user page removed all
+entries within the same GiB of virtual address space (or, before 0003, the whole tlb).
+
+The result goes into a tlb that is looked up and invalidated by virtual address, and an
+invalidation by virtual address covers a page of stage 1. The stage 2 size has no part in
+it: TLBI IPAS2E1* acts on the stage 2 tlb (ipas2e1_tlbmask()), and the TLBI VMALLE1* or
+ALLE1* that has to follow it for the combined entries flushes those tlbs whole. The
+combined result now has the stage 1 size.
+
+diff --git a/target/arm/ptw.c b/target/arm/ptw.c
+--- a/target/arm/ptw.c
++++ b/target/arm/ptw.c
+@@ -3766,17 +3766,22 @@ static bool get_phys_addr_twostage(CPUAR
+      * If either S1 or S2 returned a result smaller than TARGET_PAGE_SIZE,
+      * this means "don't put this in the TLB"; in this case, return a
+      * result with lg_page_size == 0 to achieve that. Otherwise,
+-     * use the maximum of the S1 & S2 page size, so that invalidation
+-     * of pages > TARGET_PAGE_SIZE works correctly. (This works even though
+-     * we know the combined result permissions etc only cover the minimum
+-     * of the S1 and S2 page size, because we know that the common TLB code
+-     * never actually creates TLB entries bigger than TARGET_PAGE_SIZE,
+-     * and passing a larger page size value only affects invalidations.)
++     * use the S1 page size, so that invalidation of pages >
++     * TARGET_PAGE_SIZE works correctly: the result goes into a TLB that
++     * is searched and invalidated by virtual address, and an invalidation
++     * by virtual address is for a page of S1. The S2 page size has no
++     * part in it: an invalidation by IPA is for the stage 2 TLB, and what
++     * follows it for the results of both stages flushes them all.
++     * (This works even though we know the combined result permissions etc
++     * only cover the minimum of the S1 and S2 page size, because we know
++     * that the common TLB code never actually creates TLB entries bigger
++     * than TARGET_PAGE_SIZE, and passing a larger page size value only
++     * affects invalidations.)
+      */
+     if (result->f.lg_page_size < TARGET_PAGE_BITS ||
+         s1_lgpgsz < TARGET_PAGE_BITS) {
+         result->f.lg_page_size = 0;
+-    } else if (result->f.lg_page_size < s1_lgpgsz) {
++    } else {
+         result->f.lg_page_size = s1_lgpgsz;
+     }
+ 
