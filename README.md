@@ -102,6 +102,7 @@ scripts/trusty_hals_build.sh                                                    
 scripts/s1_launch.sh                    # 기기 생성 + 부팅. 4~6분, 끝나면 돌아온다
 scripts/s1_adb_connect.sh               # adb를 127.0.0.1:6620에 연결
 scripts/trusty_hals_test.sh --reboot    # KeyMint, Gatekeeper, PIN, 재부팅 뒤 PIN으로 열기: RESULT PASS (19항목)
+scripts/cts_fetch.sh && scripts/cts_run.sh  # 선택: CTS의 Keystore module (약 250 MiB, 1시간. 결과는 plan.md 4절)
 scripts/s1_smoke.sh                     # adb, launcher, fastboot, 재부팅: RESULT PASS (3분)
 scripts/ko_test.sh trusty               # Trusty driver와 TIPC: RESULT PASS
 ```

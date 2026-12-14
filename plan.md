@@ -316,6 +316,19 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
 - **알려진 것**: `scripts/src_fetch.sh`는 Wycheproof 파일을 branch의 URL에서 받는다(SHA-256 확인). upstream이 파일을 바꾸면 마지막 단계에서 실패하고, 받은 파일이 남아 다시 돌려도 실패한다. 부팅까지의 순서에는 영향이 없다.
 - **확인하지 못한 것**: `README.md`의 순서를 새 clone에서 처음부터 다시 돌리는 것, 새 설치의 Ubuntu에서 패키지 목록만으로 되는지, Windows의 실제 browser에서 페이지를 여는 것, 발표 자료의 예제 실험 재실행(Icarus Verilog가 이 host에 없다).
 
+### 2026-12-14 — CTS의 Keystore module
+
+- **결과**: CTS 17_r3의 `CtsKeystoreTestCases` 1,969개 중 통과 1,302, 실패 63, 해당 없음 603(StrongBox가 없는 기기라서 598), 무시 1. 59분 걸렸다(`logs/336_cts_keystore_module.log`). 실패 63개는 세 가지다.
+  1. ML-DSA 49개: Android 17의 keystore2가 ML-DSA key를 KeyMint로 넘기는데 Trusty의 KeyMint app이 `UNSUPPORTED_ALGORITHM`으로 답한다. `src/trusty/system/keymint`에 ML-DSA가 없다(BoringSSL에는 있다).
+  2. attestation 13개: attestation key가 없다(`OUT_OF_KEYS_PENDING_INTERNET_CONNECTIVITY`). 이 구성은 key를 Google의 server에서만 받는다(`remote_provisioning.tee.rkp_only=1`).
+  3. 화면으로 잠금을 푸는 시험 1개: log에서는 잠근 뒤 14초에 PIN 확인이 성공했지만 시험은 풀리지 않았다고 끝난다. 다시 돌려도 같다. 느린 화면 때문으로 본다(시험 소스로 확인하지는 않았다).
+- **알아 둘 것**:
+  1. VTS는 공개 배포본이 없다. 이 build의 CI branch에는 기기 target만 있고 `target_files`에도 VTS binary가 없다. CTS는 `dl.google.com`에 있다(29.5 GiB).
+  2. `scripts/cts_fetch.sh`가 실행 도구와 module만 골라 받는다(약 250 MiB, `build/cts`). `scripts/cts_run.sh`가 돌린다. 묶음의 `cts-tradefed`는 heap 24 GB의 ATS console을 띄우므로 쓰지 않는다.
+  3. Tradefed는 익명 사용 통계를 Google로 보낸다. `DISABLE_CLEARCUT=1`로 끈다(script에 있다). 끄기 전의 첫 실행(목록만 뽑기)에서 한 번 나갔다.
+  4. 기기 정보 수집과 사전 조건 검사는 건너뛴다. module 하나의 결과이고 기기의 CTS 결과가 아니다.
+- **남은 것**: 호스트의 KeyMint 구성에서 같은 module을 돌려 ML-DSA 실패가 Trusty 쪽만의 것인지 보기. Gatekeeper만 보는 공개 시험은 찾지 못했다. PIN을 Gatekeeper에 등록하고 그 인증으로 key를 쓰는 시험은 이 module 안에서 통과했다(`CipherTest`의 auth-bound 시험들, `testKeyguardLockAndUnlock`).
+
 ## 5. 현재 상태와 다음 할 일
 
 - **현재**: S1, S2, S3a~S3f, S4, S5 완료. normal world의 FF-A 호출(direct request, memory sharing, notification), Trusty를 Hafnium의 partition으로, kernel의 Trusty driver와 TIPC, Trusty driver의 부팅 때 자동 로드(2026-12-12 Codex 리뷰 반영), Android의 KeyMint와 Gatekeeper가 Trusty의 app을 사용하는 것까지 동작한다. CPU는 8개, GIC는 v3, 서명은 ECDSA P-384가 기본이다. 저장 장치 안의 RPMB 모델은 보류다(Trusty의 storage는 host의 RPMB mock을 쓴다). 예전 기록에 나오는 tag(`s1-done` 등)는 저장소에 없다.
@@ -329,7 +342,7 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
   | (없음) | EL3_Monitor만 | S3f까지의 구성 |
 
   값을 바꾸면 기기를 내린 뒤 다시 빌드하고 다시 띄운다. `MACHINE_SELECT=virt`로 바꾸면 S3d 구성이다.
-- **기기 상태** (2026-12-14 06:00): 기기는 내려 둔 상태다(`cvd stop`, 지우지 않음. 12-13 23:34 생성, 12-14 05:47에 `cvd start --resume=false`로 userdata와 RPMB를 새로 시작, vCPU 8개, KeyMint와 Gatekeeper는 Trusty). 다시 올릴 때는 만들 때와 같은 flag를 준 `cvd start`(4절 "부팅 시간 확인과 `cvd start`". flag 없이 부르면 실패하고 RPMB data가 지워진다) 또는 `scripts/s1_stop.sh` 후 `scripts/s1_launch.sh`. firmware는 `build/msoc`(22:30쯤 빌드), QEMU는 `patches/qemu/0001` ~ `0010`을 넣은 빌드, guest RAM은 memfd, RPMB mock이 붙어 있다. 이 기기에서 `scripts/trusty_hals_test.sh`와 smoke를 통과했다(`logs/331`, `logs/332`. userdata를 새로 시작하기 전이다. 그 뒤로는 부팅과 service 구성만 확인했다). 비교용으로 남긴 것: `build/qemu/qemu-system-aarch64.base`(오전의 빌드), `build/msoc-base`(고치기 전 firmware). 지워도 된다. `build/msoc-next`(secure OS 없음)와 `build/msoc-rsa`(Trusty만, RSA-4096, CPU 4개)에는 시험용 구성이 들어 있다.
+- **기기 상태** (2026-12-14 13:55): 기기는 내려 둔 상태다(`cvd stop`, 지우지 않음. 12-13 23:34 생성, 12-14 12:42에 `cvd start --resume=false`로 userdata와 RPMB를 새로 시작해 CTS module을 돌린 뒤 내렸다, vCPU 8개, KeyMint와 Gatekeeper는 Trusty). 다시 올릴 때는 만들 때와 같은 flag를 준 `cvd start`(4절 "부팅 시간 확인과 `cvd start`". flag 없이 부르면 실패하고 RPMB data가 지워진다) 또는 `scripts/s1_stop.sh` 후 `scripts/s1_launch.sh`. firmware는 `build/msoc`(22:30쯤 빌드), QEMU는 `patches/qemu/0001` ~ `0010`을 넣은 빌드, guest RAM은 memfd, RPMB mock이 붙어 있다. 이 기기에서 `scripts/trusty_hals_test.sh`와 smoke를 통과했다(`logs/331`, `logs/332`. userdata를 새로 시작하기 전이다. 그 뒤로는 부팅과 service 구성만 확인했다). 비교용으로 남긴 것: `build/qemu/qemu-system-aarch64.base`(오전의 빌드), `build/msoc-base`(고치기 전 firmware). 지워도 된다. `build/msoc-next`(secure OS 없음)와 `build/msoc-rsa`(Trusty만, RSA-4096, CPU 4개)에는 시험용 구성이 들어 있다.
 - **동작 시간** (2026-12-13): reset → 홈 화면이 약 414초에서 234 ~ 266초가 됐다. 더 줄일 후보와 예상은 다음과 같다. 1 ~ 4는 guest가 보는 구성이 바뀌므로 사용자가 정한다. **사용자 결정(2026-12-13): 3은 나빠지는 것이 없으면 진행, 1·2·4는 기존 동작이 달라지므로 하지 않는다.** 그 뒤의 값은 `sys.boot_completed`까지 104 ~ 116초, 홈 화면까지 177 ~ 187초다(처음 268.6초, 413.6초).
   1. guest 그래픽을 host에서 그리기(`--gpu_mode=gfxstream_guest_angle_host_swiftshader` 계열). 지금은 guest 안의 SwiftShader가 TCG 위에서 화면을 그린다. `sys.boot_completed` 뒤 launcher가 뜰 때까지의 110초가 대부분 SystemUI와 launcher의 시작이고, composer와 SurfaceFlinger도 부팅 동안 CPU 100초를 쓴다. 우리 QEMU 빌드에 rutabaga(gfxstream) 지원을 넣어야 하고(Cuttlefish 호스트 패키지에 library는 있다) 동작 여부는 해 봐야 안다. 가장 큰 폭이 기대되는 항목이다.
   2. boot animation 끄기(`--enable_bootanimation=false`). 부팅 동안 animation을 그리는 CPU가 빠진다.
@@ -397,6 +410,7 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
    scripts/vendor_boot_test.sh           # 기기 없이: 위 script의 검사와 launch의 이미지 선택 시험 (15초)
    scripts/trusty_hals_build.sh          # KeyMint, Gatekeeper를 Trusty로: odm, super, vbmeta -> build/android-trusty (4a의 Hafnium 구성 빌드 뒤)
    scripts/trusty_hals_test.sh --reboot  # 위 구성으로 띄운 기기에서: HAL process, key, PIN, 재부팅 뒤 PIN으로 열기
+   scripts/cts_fetch.sh && scripts/cts_run.sh   # CTS의 Keystore module만 받아 실행 (약 1시간, 4절 "CTS의 Keystore module")
    ```
 
    - `scripts/kernel_fetch.sh`는 Trusty driver(`kernel/common-modules/trusty`)도 `src/kernel/trusty-modules`에 받고 `patches/kernel-trusty-modules/`를 적용한다.
