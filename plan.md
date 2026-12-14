@@ -319,7 +319,7 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
 ### 2026-12-14 — CTS의 Keystore module
 
 - **결과**: CTS 17_r3의 `CtsKeystoreTestCases` 1,969개 중 통과 1,302, 실패 63, 해당 없음 603(StrongBox가 없는 기기라서 598), 무시 1. 59분 걸렸다(`logs/336_cts_keystore_module.log`). 실패 63개는 세 가지다.
-  1. ML-DSA 49개: Android 17의 keystore2가 ML-DSA key를 KeyMint로 넘기는데 Trusty의 KeyMint app이 `UNSUPPORTED_ALGORITHM`으로 답한다. `src/trusty/system/keymint`에 ML-DSA가 없다(BoringSSL에는 있다).
+  1. ML-DSA 49개: Android 17의 keystore2가 ML-DSA key를 KeyMint로 넘기고 `UNSUPPORTED_ALGORITHM`이 돌아온다. HAL과 app 둘 다 ML-DSA를 모른다. ML-DSA(`Algorithm::ML_DSA`)는 KeyMint interface V5(Android 17)에서 들어왔는데, odm의 HAL은 Trusty prebuilt(build 13220976, Android 16)의 V4다. stock의 `rust_cf_remote` HAL은 V5다. app 쪽 `src/trusty/system/keymint`(공개 `main`의 마지막 commit, 2025-02-21)에도 ML-DSA가 없다.
   2. attestation 13개: attestation key가 없다(`OUT_OF_KEYS_PENDING_INTERNET_CONNECTIVITY`). 이 구성은 key를 Google의 server에서만 받는다(`remote_provisioning.tee.rkp_only=1`).
   3. 화면으로 잠금을 푸는 시험 1개: log에서는 잠근 뒤 14초에 PIN 확인이 성공했지만 시험은 풀리지 않았다고 끝난다. 다시 돌려도 같다. 느린 화면 때문으로 본다(시험 소스로 확인하지는 않았다).
 - **알아 둘 것**:
@@ -327,7 +327,7 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
   2. `scripts/cts_fetch.sh`가 실행 도구와 module만 골라 받는다(약 250 MiB, `build/cts`). `scripts/cts_run.sh`가 돌린다. 묶음의 `cts-tradefed`는 heap 24 GB의 ATS console을 띄우므로 쓰지 않는다.
   3. Tradefed는 익명 사용 통계를 Google로 보낸다. `DISABLE_CLEARCUT=1`로 끈다(script에 있다). 끄기 전의 첫 실행(목록만 뽑기)에서 한 번 나갔다.
   4. 기기 정보 수집과 사전 조건 검사는 건너뛴다. module 하나의 결과이고 기기의 CTS 결과가 아니다.
-- **남은 것**: 호스트의 KeyMint 구성에서 같은 module을 돌려 ML-DSA 실패가 Trusty 쪽만의 것인지 보기. Gatekeeper만 보는 공개 시험은 찾지 못했다. PIN을 Gatekeeper에 등록하고 그 인증으로 key를 쓰는 시험은 이 module 안에서 통과했다(`CipherTest`의 auth-bound 시험들, `testKeyguardLockAndUnlock`).
+- **남은 것**: ML-DSA를 되게 하려면 세 가지가 다 Android 17 세대여야 한다. (1) `platform/system/keymint`의 `android17-qpr2-release`(ML-DSA commit 14개), (2) `trusty/app/keymint`의 Android 17 branch, (3) BoringSSL: 지금 것은 `MLDSA65_*`의 일부만 있고 새 코드가 쓰는 `MLDSA87_*`, `MLDSA65_prehash_*`가 없다. 그리고 V5 HAL이 필요하다. Trusty prebuilt에는 더 새 빌드가 없고(2025-03의 13220976이 마지막), 기기 빌드의 `rust_cf_guest_trusty_nonsecure` APEX에는 실행 파일이 없다. HAL은 AOSP 밖에서 직접 빌드해야 한다. Gatekeeper만 보는 공개 시험은 찾지 못했다. PIN을 Gatekeeper에 등록하고 그 인증으로 key를 쓰는 시험은 이 module 안에서 통과했다(`CipherTest`의 auth-bound 시험들, `testKeyguardLockAndUnlock`).
 
 ## 5. 현재 상태와 다음 할 일
 
