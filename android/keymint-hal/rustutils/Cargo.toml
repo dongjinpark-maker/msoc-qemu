@@ -1,0 +1,10 @@
+# Stand-in for Android's librustutils (platform/system/librustutils), which is built with Soong
+# against bionic's property API through generated bindings. kmr_hal uses one function of it:
+# reading a system property (the patch levels it reports to the TA).
+[package]
+name = "rustutils"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+path = "src/lib.rs"

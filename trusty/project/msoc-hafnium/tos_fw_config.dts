@@ -103,6 +103,18 @@
             load_address = <0x04000000>;
             vcpu_count = <32>;
             mem_size = <0x08000000>;
+            /*
+             * SMCs of the Trusty partition that go on to EL3: the TRNG calls (version,
+             * features, UUID, random 32 and 64 bit), which Trusty of the Android 17 release
+             * needs for KASLR and crypto. The same list as Trusty's own Hafnium project.
+             */
+            smc_whitelist = <
+                0x84000050
+                0x84000051
+                0x84000052
+                0x84000053
+                0xc4000053
+            >;
         };
     };
 };

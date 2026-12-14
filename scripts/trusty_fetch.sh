@@ -13,6 +13,9 @@
 # Revisions: the first run takes the manifest's revisions (mostly the "main" branch heads) and
 # writes what it got to scripts/trusty.lock (path, repository, commit). Later runs check out
 # the commits of that file, so a fresh tree matches the one that was tested.
+# Since 2026-12-14 the lock holds the Android 17 release (tag android-17.0.0_r2) of every
+# project that has that tag; the public Trusty manifest stopped in 2025-03. The Rust toolchain
+# of that release is in its own repository (prebuilts/rust-toolchain/linux-x86).
 set -euo pipefail
 ROOT=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)   # the repository
 TOP=$ROOT/src/trusty
@@ -21,8 +24,8 @@ BASE=https://android.googlesource.com
 MANIFEST_URL="$BASE/trusty/manifest/+/refs/heads/main/default.xml?format=TEXT"
 
 # toolchain versions: trusty/vendor/google/aosp/scripts/envsetup.sh
-CLANG_VERSION=${TRUSTY_BUILD_CLANG_VERSION:-clang-r536225}
-RUST_VERSION=${TRUSTY_BUILD_RUST_VERSION:-1.82.0}
+CLANG_VERSION=${TRUSTY_BUILD_CLANG_VERSION:-clang-r596125}
+RUST_VERSION=${TRUSTY_BUILD_RUST_VERSION:-1.96.0}
 
 # not needed for the secure-world image of generic-arm64
 SKIP="prebuilts/android-emulator external/linux linux/common-modules/trusty
@@ -55,6 +58,7 @@ fetch_one() {   # path name revision
   case "$path" in
     prebuilts/clang/host/linux-x86) sparse="$CLANG_VERSION" ;;
     prebuilts/rust)                 sparse="linux-x86/$RUST_VERSION" ;;
+    prebuilts/rust-toolchain/linux-x86) sparse="$RUST_VERSION" ;;
   esac
   if [ ! -d $path/.git ]; then
     mkdir -p $path
@@ -65,6 +69,10 @@ fetch_one() {   # path name revision
       git -C $path config remote.origin.partialclonefilter blob:none
       git -C $path sparse-checkout set --cone "$sparse"
     fi
+  fi
+  # the version directory to check out can change with the lock (toolchain updates)
+  if [ -n "$sparse" ] && [ "$(git -C $path sparse-checkout list 2>/dev/null)" != "$sparse" ]; then
+    git -C $path sparse-checkout set --cone "$sparse"
   fi
   if [ "$(git -C $path rev-parse -q --verify HEAD 2>/dev/null)" != "$rev" ] || [ -z "$(ls $path | head -1)" ]; then
     git -C $path fetch -q --depth 1 ${sparse:+--filter=blob:none} origin "$rev"
@@ -83,7 +91,8 @@ done
 rm -f $NEW
 
 # the top-level files repo would link in (manifest <linkfile> elements)
-ln -sfn external/lk/makefile makefile
+# Android 17 Trusty expects the AOSP layout: LK in external/trusty/lk (the lock uses those paths)
+ln -sfn external/trusty/lk/makefile makefile
 ln -sfn trusty/vendor/google/aosp/lk_inc.mk lk_inc.mk
 
 # Project additions for the msoc machine (S5, Hafnium at S-EL2):

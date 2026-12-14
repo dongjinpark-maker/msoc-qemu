@@ -9,8 +9,10 @@
 / {
     compatible = "arm,ffa-manifest-1.0";
     ffa-version = <0x00010002>; /* 31:16 - Major, 15:0 - Minor */
+    /* the second UUID is the one of the Android 17 release (android-17.0.0_r2); Trusty of that
+     * release does not take the FF-A path with the earlier one */
     uuid = <0xf025ee40 0x4c30bca2 0x73a14c8c 0xf18a7dc5>,
-           <0x9120b8c5 0xbb48fed4 0x244de7b7 0xbe28bb6e>;
+           <0xb52860c6 0xa14a9824 0xda77e79d 0xf0ab2261>;
     id = <1>;
     auxiliary-id = <0xaf>;
     description = "Trusty";

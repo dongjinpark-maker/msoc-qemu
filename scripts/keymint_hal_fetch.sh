@@ -1,0 +1,87 @@
+#!/bin/bash
+# Fetch what scripts/keymint_hal_build.sh needs to build the Android 17 KeyMint HAL for Trusty
+# without an Android build. Everything goes to src/ (not in git).
+#
+#   src/a17/<path>      Android 17 release sources (tag android-17.0.0_r2), shallow and sparse:
+#                       the HAL (system/core/trusty/keymint), the Trusty IPC crate
+#                       (system/core/trusty/libtrusty-rs), the KeyMint HAL library
+#                       (system/keymint), the interfaces (hardware/interfaces/security/*/aidl),
+#                       binder for Rust (frameworks/native/libs/binder) and the third-party
+#                       crates Android ships (external/rust/android-crates-io, only those used)
+#   src/a17/system/logging, system/core/libcutils/include: liblog for the host build of the
+#                       aidl compiler (scripts/aidl_build.sh)
+#   src/a17/crates.io   crates that Android does not ship because Soong does not need them
+#                       (build-script helpers), from crates.io, checked by SHA-256
+#   src/a17/device-libs libbinder_ndk.so and liblog.so of the device build (17174557), to link
+#                       against: the NDK's libbinder_ndk.so lacks the platform functions a HAL
+#                       uses (service manager, thread pool, VINTF stability)
+#   src/ndk/            the aarch64 sysroot of NDK r29 (headers, crt objects, libc stubs),
+#                       about 60 MiB read out of the 0.73 GiB archive
+#
+# The compilers, aidl and bindgen come from the Trusty tree (scripts/trusty_fetch.sh).
+# Usage: scripts/keymint_hal_fetch.sh
+set -euo pipefail
+ROOT=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
+A17=$ROOT/src/a17
+TAG=android-17.0.0_r2
+BASE=https://android.googlesource.com
+DEVICE_TF=https://ci.android.com/builds/submitted/17174557/aosp_cf_arm64_only_phone-userdebug/latest/raw/aosp_cf_arm64_only_phone-target_files-17174557.zip
+NDK_ZIP=https://dl.google.com/android/repository/android-ndk-r29-linux.zip
+
+# third-party crates of the HAL and its libraries (android-crates-io names)
+CRATES="aho-corasick android_log-sys android_logger anstyle async-trait bitflags cfg-if ciborium
+ciborium-io ciborium-ll clap clap_builder clap_derive clap_lex coset downcast-rs enumn env_filter
+half heck hex libc log memchr memoffset nix once_cell proc-macro2 quote regex regex-automata
+regex-syntax serde serde_core serde_derive static_assertions strsim syn thiserror thiserror-impl
+unicode-ident zerocopy zerocopy-derive zeroize zeroize_derive"
+# crates.io: name version sha256
+CRATES_IO="cfg_aliases 0.2.1 613afe47fcd5fac7ccf1db93babcb082c5994d996f20b8b159f2ad1658eb5724
+autocfg 1.5.2 107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c
+crunchy 0.2.4 460fbee9c2c2f33933d720630a6a0bac33ba7053db5344fac858d4b8952d77d5"
+
+sparse_repo() {   # path repository [directories...]
+  local path=$1 repo=$2; shift 2
+  mkdir -p $A17/$path
+  cd $A17/$path
+  if [ ! -d .git ]; then
+    git init -q
+    git remote add origin $BASE/$repo
+    git config remote.origin.promisor true
+    git config remote.origin.partialclonefilter blob:none
+  fi
+  if [ $# -gt 0 ]; then git sparse-checkout set --cone "$@"; fi
+  git fetch -q --depth 1 --filter=blob:none origin refs/tags/$TAG
+  git checkout -q --detach FETCH_HEAD
+  echo "$path $(git rev-parse HEAD)"
+  cd - > /dev/null
+}
+
+sparse_repo system/keymint platform/system/keymint
+sparse_repo system/core platform/system/core trusty/keymint trusty/libtrusty-rs libcutils/include
+sparse_repo system/logging platform/system/logging liblog   # for scripts/aidl_build.sh
+sparse_repo hardware/interfaces platform/hardware/interfaces security/keymint/aidl \
+  security/secureclock/aidl security/sharedsecret/aidl security/rkp/aidl
+sparse_repo frameworks/native platform/frameworks/native libs/binder/rust libs/binder/ndk
+sparse_repo external/rust/android-crates-io platform/external/rust/android-crates-io \
+  $(for c in $CRATES; do echo crates/$c; done)
+
+mkdir -p $A17/crates.io
+echo "$CRATES_IO" | while read -r name ver sum; do
+  d=$A17/crates.io/$name-$ver
+  [ -f $d/Cargo.toml ] && continue
+  f=$A17/crates.io/$name-$ver.crate
+  curl -fsSL -o $f https://static.crates.io/crates/$name/$name-$ver.crate
+  echo "$sum  $f" | sha256sum -c --quiet
+  tar -xzf $f -C $A17/crates.io
+  rm -f $f
+  echo "crates.io $name $ver"
+done
+
+ZR="python3 -I $ROOT/scripts/zip_remote.py"
+mkdir -p $A17/device-libs
+[ -f $A17/device-libs/SYSTEM/lib64/libbinder_ndk.so ] || \
+  $ZR get $DEVICE_TF $A17/device-libs 'SYSTEM/lib64/(libbinder_ndk|liblog)\.so'
+mkdir -p $ROOT/src/ndk
+[ -f $ROOT/src/ndk/android-ndk-r29/source.properties ] || \
+  $ZR get $NDK_ZIP $ROOT/src/ndk 'android-ndk-r29/(toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/(include/.+|lib/aarch64-linux-android/(35/[^/]+|libc\+\+_static\.a|libc\+\+abi\.a))|source\.properties|NOTICE)'
+du -sh $A17 $ROOT/src/ndk

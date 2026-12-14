@@ -12,8 +12,11 @@
 #                 need that the device's vendor side does not have
 #               /odm/etc/init/init.msoc_trusty.rc, /odm/etc/ueventd.rc,
 #               /odm/etc/selinux/odm_file_contexts            (android/odm-trusty)
-#             The programs are taken, unchanged, from the Android build the Trusty tree is
-#             tested with (src/trusty/trusty/prebuilts/aosp, target qemu_trusty_arm64).
+#             The KeyMint HAL is the Android 17 one built by scripts/keymint_hal_build.sh
+#             (KeyMint interface V5). The Gatekeeper HAL, storageproxyd and the libraries are
+#             taken, unchanged, from the Android build the Trusty tree has as a prebuilt
+#             (src/trusty/trusty/prebuilts/aosp, target qemu_trusty_arm64, Android 16); the
+#             Gatekeeper HAL's interface library needs the KeyMint V4 and secure clock ones.
 #             The stock SELinux policy already has the domains and rules they run under;
 #             only labels are added.
 #   super     the stock super.img with odm_a replaced
@@ -32,6 +35,7 @@ AB=${MSOC_ANDROID_OUT:-$ROOT/build/android}
 OUT=${MSOC_TRUSTY_HALS_OUT:-$ROOT/build/android-trusty}
 SRC=$ROOT/android/odm-trusty
 TF=$ROOT/src/trusty/trusty/prebuilts/aosp/pristine/qemu_trusty_arm64-target_files-13220976.zip
+KMHAL=$ROOT/build/keymint-hal/android.hardware.security.keymint-service.trusty_tee
 KEY=$ROOT/src/avb/test/data/testkey_rsa4096.pem
 GROUP=google_vendor_dynamic_partitions_a
 ODM_SIZE=$((8 * 1024 * 1024))          # the new odm partition, with the hashtree
@@ -43,6 +47,7 @@ inputs() {
   ( cd $ROOT && sha256sum scripts/trusty_hals_build.sh android/odm-trusty/* \
       ${AB#$ROOT/}/vbmeta.img ${KEY#$ROOT/} )
   stat -c '%s %Y %n' $CF/super.img $TF
+  sha256sum $KMHAL
 }
 
 if [ "${1:-}" = "--check" ]; then
@@ -56,7 +61,7 @@ if [ "${1:-}" = "--check" ]; then
   exit 0
 fi
 [ $# -eq 0 ] || die "usage: $0 [--check]"
-for f in $CF/super.img $TF $KEY $AB/vbmeta.img $SRC/init.msoc_trusty.rc; do
+for f in $CF/super.img $TF $KMHAL $KEY $AB/vbmeta.img $SRC/init.msoc_trusty.rc; do
   [ -e $f ] || die "missing $f"
 done
 export PATH=$CF/bin:$PATH
@@ -150,8 +155,7 @@ mkdir -p $W/root/odm/bin/hw $W/root/odm/lib64 $W/root/odm/etc/init
 python3 -I - $TF $W/root/odm <<'EOF'
 import sys, zipfile
 z = zipfile.ZipFile(sys.argv[1])
-for src, dst in (('VENDOR/bin/hw/android.hardware.security.keymint-service.trusty_tee', 'bin/hw/android.hardware.security.keymint-service.trusty_tee'),
-                 ('VENDOR/bin/hw/android.hardware.gatekeeper-service.trusty', 'bin/hw/android.hardware.gatekeeper-service.trusty'),
+for src, dst in (('VENDOR/bin/hw/android.hardware.gatekeeper-service.trusty', 'bin/hw/android.hardware.gatekeeper-service.trusty'),
                  ('VENDOR/bin/storageproxyd', 'bin/storageproxyd')) + tuple(
                  ('VENDOR/lib64/' + lib, 'lib64/' + lib) for lib in (
                      # what the three programs need and the device's vendor side does not
@@ -163,6 +167,7 @@ for src, dst in (('VENDOR/bin/hw/android.hardware.security.keymint-service.trust
                      'libgatekeeper.so', 'libhardware_legacy.so', 'libtrusty.so')):
     open(sys.argv[2] + '/' + dst, 'wb').write(z.read(src))
 EOF
+install -m 755 $KMHAL $W/root/odm/bin/hw/android.hardware.security.keymint-service.trusty_tee
 cp $SRC/init.msoc_trusty.rc $W/root/odm/etc/init/
 cp $SRC/ueventd.rc $W/root/odm/etc/ueventd.rc
 cp $SRC/odm_file_contexts $W/root/odm/etc/selinux/odm_file_contexts

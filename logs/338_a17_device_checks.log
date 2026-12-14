@@ -1,0 +1,73 @@
+2026-12-15: msoc with Hafnium + Trusty of the Android 17 release (android-17.0.0_r2) and the KeyMint HAL V5
+built by scripts/keymint_hal_build.sh. Device created with scripts/s1_launch.sh 00:24:03, running 00:28:18.
+
+== firmware alone (BOOT_CHAIN=msoc scripts/lk_run_standalone.sh): Trusty under Hafnium
+INFO: Loading VM id 0x8001: trusty.
+INFO: Loaded with 32 vCPUs, entry at 0x4000000.
+INFO: Hafnium initialisation completed
+[8001 0] boot args 0x0 0x0 0x0 0x0
+[8001 0] status_t arm_ffa_setup(void):2037: Warning FFA_MEM_RETRIEVE_REQ does not have 64 bit reference count (1)
+[8001 0] msoc selftest: sleeping 20 ms
+[8001 0] msoc selftest: woke up after 20861 us, the timer interrupt works
+[8001 0] initializing trusty (Project: msoc-trusty-hafnium, Build: local, Built: 23:47:16 Dec 14 2026)
+[8001 0] INFO: devicestatehal: trusty/user/app/sample/devicestatehal/server/app/main.rs:38 starting DeviceState server
+[8001 0] hwaes_srv: 298: hwaes server is using SW Crypto
+[8001 0] hwkey_fake_srv: 1059: Init FAKE!!!! HWKEY service provider
+[8001 0] hwkey_fake_srv: 1060: FAKE HWKEY service provider MUST be replaced with the REAL one
+[8001 0] INFO: hwcryptohal: trusty/user/app/sample/hwcryptohal/server/app/main.rs:38 starting HWCrypto server
+NOTICE: Finished bootstrapping all SPs on CPU0
+NOTICE: Finished bootstrapping all SPs on CPU1
+NOTICE: Finished bootstrapping all SPs on CPU2
+
+== kernel log of the device: Trusty driver
+trusty-core trusty-ffa:trusty-core: trusty version: Project: msoc-trusty-hafnium, Build: local, Built: 23:47:16 Dec 14 2026
+trusty-core trusty-ffa:trusty-core: selected api version: 5 (requested 5)
+
+== scripts/trusty_hals_test.sh --reboot (00:29:23 - 00:33:34)
+== what Android runs
+PASS  HAL packages selected: com.android.hardware.gatekeeper.cf_remote com.android.hardware.keymint.rust_cf_remote 
+PASS  vendor.keymint-rust: /odm/bin/hw/android.hardware.security.keymint-service.trusty_tee, hal_keymint_default, pid 496, holds /dev/trusty-ipc-dev0 
+PASS  vendor.gatekeeper_default: /odm/bin/hw/android.hardware.gatekeeper-service.trusty, hal_gatekeeper_default, pid 682, holds /dev/trusty-ipc-dev0 
+PASS  the RPMB port "rpmb0" is /dev/vport14p1
+PASS  storageproxyd: /odm/bin/storageproxyd, tee, pid 658, holds /dev/trusty-ipc-dev0 /dev/vport14p1 
+PASS  no other KeyMint or Gatekeeper HAL process
+PASS  no SELinux denial for the three programs
+== KeyMint
+PASS  generated key: enforced by the secure side (ALGORITHM, KEY_SIZE, ORIGIN, ...)
+PASS  sign and verify with the key
+== Gatekeeper and secure storage
+PASS  PIN set
+PASS  the PIN is accepted
+PASS  a wrong PIN is refused
+PASS  the PIN is accepted after the wrong one
+PASS  the RPMB device on the host was written (10240 bytes)
+PASS  Trusty's file in /data/vendor/ss: 4096 -> 28672 bytes
+== used at the same time
+PASS  two key loops and one PIN loop at once: 10/10 each
+== restart with the PIN set
+PASS  after the restart the user is locked (RUNNING_LOCKED)
+PASS  the PIN unlocks the user's storage (RUNNING_UNLOCKED)
+PASS  PIN removed
+RESULT PASS
+
+== scripts/s1_smoke.sh
+01:39:32 PASS  adb boot_completed (0s)
+01:39:33 PASS  modules loaded at boot, first boot (6 of the boot list)
+01:39:33 PASS  build fingerprint (generic/aosp_cf_arm64_only_phone/vsoc_arm64_only:17/CP4A.261205.010/17174557:userdebug/test-keys)
+01:39:33 PASS  kernel release (6.18.32-android17-5-g7db742ad9d16-ab16041044-4k)
+01:39:42 PASS  launcher in focus (Launcher3)
+01:40:01 PASS  fastbootd (15s, product: vsoc_arm64_only)
+01:40:02 PASS  bootloader fastboot (1s, version-bootloader: LK-PCEFB_LOCAL)
+01:42:00 PASS  reboot to Android (108s)
+01:42:02 PASS  modules loaded at boot, after reboot (6 of the boot list)
+01:42:02 RESULT PASS total 150s
+
+== scripts/ko_test.sh trusty: right after the smoke test's reboot, then twice when the guest load average was below 2
+        PASS  50 more round trips, 96.1 ms each
+        PASS  50 more round trips, 7.8 ms each
+        PASS  50 more round trips, 8.0 ms each
+RESULT PASS
+
+== scripts/msoc_tamper_test.sh (01:45:22 - 01:48:21)
+RESULT PASS
+22 cases PASS

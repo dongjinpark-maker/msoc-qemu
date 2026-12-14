@@ -397,7 +397,7 @@ EL3_Monitor (EL3)
 
 | 항목 | 내용 |
 |---|---|
-| 소스 | `scripts/trusty_fetch.sh`: Trusty manifest(`trusty/manifest`, `main`)의 project를 git으로 shallow clone해 `src/trusty`에 둔다(21 GB). clang/Rust prebuilt는 필요한 버전만 sparse checkout. 받은 commit은 `scripts/trusty.lock`에 기록되고, 다음부터는 그 commit을 받는다 |
+| 소스 | `scripts/trusty_fetch.sh`: Trusty manifest(`trusty/manifest`, `main`)의 project를 git으로 shallow clone해 `src/trusty`에 둔다. 2026-12-15부터는 project마다 Android 17 release(tag `android-17.0.0_r2`)의 commit이고 배치도 AOSP 것(`external/trusty/lk` 등)이다(30 GB, "Trusty를 Android 17 release로"). clang/Rust prebuilt는 필요한 버전만 sparse checkout. 받은 commit은 `scripts/trusty.lock`에 기록되고, 다음부터는 그 commit을 받는다 |
 | 빌드 | `scripts/trusty_build.sh`: project `generic-arm64`, `GIC_VERSION=3`. Trusty tree의 prebuilt clang/Rust/make를 쓴다. 산출물 `build/trusty/build-generic-arm64/lk.bin`(11.8 MiB, debug 빌드, keymint·gatekeeper·storage 등 TA 포함) |
 | firmware | `MSOC_SECURE_OS=trusty scripts/tfa_build.sh msoc`. EL3_Monitor에 `SPD=trusty TRUSTY_SPD_WITH_GENERIC_SERVICES=1`. Trusty의 console과 GIC 주소 조회는 SMC로 EL3_Monitor가 처리한다(콘솔 출력은 `secure os:` 접두로 같은 UART에 나온다) |
 | 메모리 | secure RAM을 `0x0202_0000`~`0x0fff_ffff`(224 MiB)로 키웠다. 앞 2 MiB는 firmware(iROM data, EPBL, EL3_Monitor), `0x0220_0000`부터 Trusty. 실제 SoC는 DRAM 일부를 TZASC로 보호해 쓰지만 여기서는 별도 secure RAM이다 |
@@ -453,7 +453,7 @@ EL3_Monitor (EL3, SPMD)
 
 | 항목 | 내용 |
 |---|---|
-| Hafnium | Trusty tree의 `external/hafnium`(v2.13 기반, commit은 `scripts/trusty.lock`)을 Trusty build로 빌드한다(`TRUSTY_OUT=build/trusty-hafnium scripts/trusty_build.sh msoc-trusty-hafnium`, project 파일 `trusty/project/msoc-trusty-hafnium.mk`). platform은 `secure_qemu_aarch64`이고, 주소를 project에서 줄 수 있게 했다(`patches/trusty-external-hafnium/0001`): GICD `0x1040_0000`, GICR `0x1044_0000`, PL011 `0x1382_0000`, load address `0x0220_0000` |
+| Hafnium | Trusty tree의 `external/hafnium`(2026-12-15부터 Android 17 release의 것, commit은 `scripts/trusty.lock`)을 Trusty build로 빌드한다(`TRUSTY_OUT=build/trusty-hafnium scripts/trusty_build.sh msoc-trusty-hafnium`, project 파일 `trusty/project/msoc-trusty-hafnium.mk`). platform은 `secure_qemu_aarch64`이고, 주소를 project에서 줄 수 있게 했다(`patches/trusty-external-hafnium/0001`): GICD `0x1040_0000`, GICR `0x1044_0000`, PL011 `0x1382_0000`, load address `0x0220_0000` |
 | boot storage | slot 3개 추가: `spmc`, `tos_fw_config`, `tb_fw_config`. partition package는 `tzsw` slot에 둔다. 다른 slot과 같은 형식으로 서명하고 EPBL이 검증한다(`tfa/plat/msoc/msoc_io_storage.c`) |
 | TF-A | `SPD=spmd SPMD_SPM_AT_SEL2=1 CTX_INCLUDE_EL2_REGS=1 ENABLE_FEAT_SEL2=2 ENABLE_SVE_FOR_SWD=1`. partition package(`[header][manifest][image]`)는 TF-A의 `sp` target이 만든다. TF-A의 규칙 생성기(`sp_mk_generator.py`)는 Poetry와 Python `fdt` package가 필요해서, partition 하나짜리 규칙 파일(`sp_gen.mk`)은 `scripts/tfa_build.sh`가 직접 쓴다 |
 | manifest | SPMC manifest(secure RAM `0x0202_0000`~`0x0fff_ffff`, non-secure memory `0x8000_0000`~, partition 위치), partition 목록, partition manifest. test partition용은 `secure/testsp/`, Trusty용은 `trusty/project/msoc-hafnium/` |
@@ -475,8 +475,8 @@ EL3_Monitor (EL3, SPMD)
 
 | 항목 | 내용 |
 |---|---|
-| Trusty의 interrupt driver | 공개 tree `main`의 `external/lk/dev/interrupt/hafnium/interrupts.c`는 전 함수가 미구현이다. release branch(`trusty/lk/common`의 `android17-qpr2-release`)에 구현이 있어 commit 2건을 고정 revision(`3a18735a`) 위로 옮겼다: `f4e60f71`(IPI 함수를 interrupt driver로 이동, `patches/trusty-external-lk/0001`), `46e89e0b`(Hafnium driver, `0002`). driver는 Hafnium의 para-virtual interrupt hypercall(`HF_INTERRUPT_ENABLE`, `HF_INTERRUPT_GET`, `HF_INTERRUPT_SEND_IPI`)을 쓴다 |
-| Hafnium revision | v2.13 기반(`fd7ddc01`). v2.12 기반이던 이전 revision은 S-EL2 timer가 빌드에서 빠져 있고 `sri-interrupts-policy`를 모른다. 새 revision에는 Trusty partition으로 시험했다고 적힌 수정 2건(IPI handler deadlock, `FFA_MSG_WAIT`의 managed exit flag)이 들어 있다. FF-A는 1.2 그대로다 |
+| Trusty의 interrupt driver | 공개 tree `main`의 `external/lk/dev/interrupt/hafnium/interrupts.c`는 전 함수가 미구현이다. release branch(`trusty/lk/common`의 `android17-qpr2-release`)에 구현이 있어 commit 2건을 고정 revision(`3a18735a`) 위로 옮겼다: `f4e60f71`(IPI 함수를 interrupt driver로 이동, `patches/trusty-external-lk/0001`), `46e89e0b`(Hafnium driver, `0002`). driver는 Hafnium의 para-virtual interrupt hypercall(`HF_INTERRUPT_ENABLE`, `HF_INTERRUPT_GET`, `HF_INTERRUPT_SEND_IPI`)을 쓴다. 2026-12-15의 Android 17 release에는 두 commit이 다 들어 있어 patch를 뺐다 |
+| Hafnium revision | v2.13 기반(`fd7ddc01`). v2.12 기반이던 이전 revision은 S-EL2 timer가 빌드에서 빠져 있고 `sri-interrupts-policy`를 모른다. 새 revision에는 Trusty partition으로 시험했다고 적힌 수정 2건(IPI handler deadlock, `FFA_MSG_WAIT`의 managed exit flag)이 들어 있다. FF-A는 1.2 그대로다. 2026-12-15부터 Android 17 release(`c92fe3f`, 2026-06-05)이고 FF-A 1.3이다. 그 revision에 고친 것 하나가 `patches/trusty-external-hafnium/0002`다("Trusty를 Android 17 release로") |
 | partition manifest | `trusty/project/msoc-hafnium/trusty.dts`. `sri-interrupts-policy = <3>`: Trusty가 대기 중일 때 온 interrupt는 pending으로 두고 Hafnium이 normal world에 schedule receiver interrupt를 올린다. `vm-availability-messages = <3>`: pKVM이 host에 대한 "VM created" message를 Trusty에 보낸다. `managed-exit-virq`, `ns-interrupts-action = <1>`: normal world interrupt가 오면 Trusty가 스스로 CPU를 내놓는다 |
 | timer | Trusty는 EL1 physical timer(CNTP)를 쓴다. Hafnium이 이 register 접근을 trap해 S-EL2 physical timer로 돌리고, 만료를 virtual interrupt로 전달한다. QEMU의 S-EL2 timer(PPI 20) 연결은 `virt`에서 물려받았다 |
 | CPU | manifest의 execution context는 32개(firmware의 CPU 번호 체계와 같음)이고, 실제로 시작되는 것은 켜진 CPU 수만큼이다. context는 CPU에 고정이다: CPU n에서 보낸 호출은 context n이 받는다. Hafnium이 쓰는 CPU 목록(`tos_fw_config.dts`의 `cpus`)에는 node가 8개 있다(2026-12-13에 4 → 8) |
@@ -654,7 +654,7 @@ apps/trusty (EL0)                open(/dev/trusty-ipc-dev0), TIPC_IOC_CONNECT("c
 | Trusty에 CPU를 주는 경로 | `trusty-core`가 CPU마다 nop thread를 둔다. standard call이나 virtqueue kick이 걸리면 그 CPU에서 direct request를 보내고, Trusty가 idle이 될 때까지 `FFA_RUN`을 반복한다. Trusty가 스스로 CPU를 원할 때(timer, 다른 CPU의 thread 깨우기)는 schedule receiver interrupt → `trusty-ffa`의 callback → 해당 CPU의 nop thread 순서다 |
 | virtqueue | `trusty-virtio`가 device 목록(descriptor)과 virtqueue page를 `FFA_MEM_SHARE`로 Trusty와 공유한다. Linux → Trusty는 kick(nop call), Trusty → Linux는 Trusty에서 돌아올 때마다 driver가 queue를 확인한다 |
 | driver patch | `patches/kernel-trusty-modules/0001`. (1) schedule receiver callback은 core device를 알아야 nop을 걸 수 있는데, core device의 probe 중에는 그 pointer가 아직 없어 probe 안의 첫 standard call이 끝나지 않았다. probe 중에는 platform bus에서 이름으로 찾는다. (2) Hafnium은 대기 중인 Trusty CPU의 pending interrupt를 `FFA_NOTIFICATION_INFO_GET`으로 한 번만 보고한다. 그 보고가 driver 준비 전에 소비되므로, Trusty의 scheduler 상태 page를 넘겨받는 시점에 모든 online CPU에 nop을 한 번 건다 |
-| Trusty 쪽 수정 | `patches/trusty-trusty-kernel/0001`. upstream `cd97f316`의 backport: FF-A 1.2의 `FFA_MSG_WAIT`은 RX buffer를 놓는데, Trusty는 retrieve 응답을 읽기 전에 buffer를 잃지 않도록 유지 flag를 줘야 한다. 없으면 memory retrieve 뒤 `arm_ffa_rx_release … err = -31`이 난다 |
+| Trusty 쪽 수정 | `patches/trusty-trusty-kernel/0001`. upstream `cd97f316`의 backport: FF-A 1.2의 `FFA_MSG_WAIT`은 RX buffer를 놓는데, Trusty는 retrieve 응답을 읽기 전에 buffer를 잃지 않도록 유지 flag를 줘야 한다. 없으면 memory retrieve 뒤 `arm_ffa_rx_release … err = -31`이 난다. Android 17 release에는 들어 있어 2026-12-15에 patch를 뺐다 |
 | QEMU 쪽 수정 | `patches/qemu/0002`(S3a 절). 없으면 driver를 올리고 십수 초 뒤 기기가 멈춘다. Trusty CPU 둘이 managed exit interrupt 처리 중 scheduler lock(`thread_lock`)을 다투다 `WFE`에서 깨어나지 못한다. lock은 비어 있고, Hafnium이 그 구간에서 normal world interrupt를 막아 두므로(`ICC_PMR_EL1`) kernel의 IPI도 그 CPU를 깨우지 못한다. kernel에는 hard lockup으로 보인다 |
 | unload | driver를 내리는 경로는 쓰지 않는다. `rmmod trusty_virtio`가 `tipc_virtio_remove` 아래(`tipc_chan_queue_ctrlmsg`)에서 NULL pointer로 panic한다(원인 미확인, `logs/169_recheck_rmmod.log`). `module.conf`의 `KEEP=1`이 `ko_test.sh`에 "시험 뒤 내리지 않음"을 알린다. 내리려면 재부팅한다. 자동 로드 이미지로 만든 기기(S2 "부팅 때 자동 로드")는 재부팅하면 driver가 다시 올라온다. stock 이미지의 기기는 `ko_test.sh trusty`로 다시 올린다 |
 
@@ -680,7 +680,7 @@ gatekeeperd ─ binder ── Gatekeeper HAL  /odm/bin/hw/android.hardware.gatek
 
 | 항목 | 내용 |
 |---|---|
-| HAL 실행 파일 | Trusty tree가 시험에 쓰는 Android prebuilt(`src/trusty/trusty/prebuilts/aosp/pristine/qemu_trusty_arm64-target_files-13220976.zip`, board api 202604로 이 기기와 같다)의 vendor 실행 파일 셋(KeyMint HAL, Gatekeeper HAL, `storageproxyd`)을 그대로 쓴다. 이 프로그램들이 찾는 library 가운데 기기의 vendor 쪽에 없는 여섯(`libtrusty.so`, `libhardware_legacy.so`, `libgatekeeper.so`, `android.hardware.gatekeeper-V1-ndk.so`, `android.hardware.security.keymint-V4-ndk.so`, `android.hardware.security.secureclock-V1-ndk.so`)도 같은 prebuilt에서 `/odm/lib64`로 가져온다 |
+| HAL 실행 파일 | Trusty tree가 시험에 쓰는 Android prebuilt(`src/trusty/trusty/prebuilts/aosp/pristine/qemu_trusty_arm64-target_files-13220976.zip`, board api 202604로 이 기기와 같다)의 vendor 실행 파일 셋(KeyMint HAL, Gatekeeper HAL, `storageproxyd`)을 그대로 쓴다. 이 프로그램들이 찾는 library 가운데 기기의 vendor 쪽에 없는 여섯(`libtrusty.so`, `libhardware_legacy.so`, `libgatekeeper.so`, `android.hardware.gatekeeper-V1-ndk.so`, `android.hardware.security.keymint-V4-ndk.so`, `android.hardware.security.secureclock-V1-ndk.so`)도 같은 prebuilt에서 `/odm/lib64`로 가져온다. 2026-12-15부터 KeyMint HAL만은 Android 17 소스에서 직접 빌드한 것(V5)이다("Trusty를 Android 17 release로"). library 여섯은 Gatekeeper HAL이 여전히 쓴다 |
 | odm partition | stock odm은 0.5 MiB의 erofs이고 설정 파일과 SELinux 파일만 있다. `scripts/trusty_hals_build.sh`가 stock 내용에 위 파일과 `android/odm-trusty/`의 셋(init rc, `odm_file_contexts`, `ueventd.rc`)을 더해 8 MiB ext4로 다시 만든다(fstab에 odm의 ext4 줄이 원래 있다). `super.img`의 `odm_a`를 `lpadd --replace`로 바꾸고, `build/android/vbmeta.img`에서 odm의 hashtree descriptor만 새것으로 바꿔 다시 서명한다. dm-verity는 그대로 걸린다. vbmeta는 64 KiB로 만든다(cvd가 넘겨받은 vbmeta를 처음 쓸 때 그 자리에서 이 크기로 늘리기 때문에, 처음부터 그 크기여야 file이 바뀌지 않는다. `scripts/vendor_boot_build.sh`의 vbmeta도 같다). 산출물은 `build/android-trusty`(`odm.img`, `super.img`, `vbmeta.img`, cvd에 주는 `product/`) |
 | service 정의 | vendor image와 APEX는 건드리지 않는다. `cvd`에 `--secure_hals=oemlock,host_keymint_secure,host_gatekeeper_secure`를 주면 guest가 host process와 통신하는 HAL package(`com.android.hardware.keymint.rust_cf_remote`, `com.android.hardware.gatekeeper.cf_remote`)를 고르고, 그 package의 VINTF(`IKeyMintDevice`, `ISharedSecret`, `ISecureClock`, `IRemotelyProvisionedComponent`, `IGatekeeper`의 `default`)가 등록된다. init은 이름이 같은 service 정의 가운데 먼저 읽은 것만 쓰고 `/odm/etc/init`을 APEX보다 먼저 읽는다. 그래서 odm의 rc(`android/odm-trusty/init.msoc_trusty.rc`)가 같은 이름(`vendor.keymint-rust`, `vendor.gatekeeper_default`)으로 Trusty HAL을 정의하면 package의 정의는 무시되고(`ignored duplicate definition`) Trusty HAL이 그 interface를 등록한다. host의 `secure_env`는 떠 있지만 guest에서 부르는 쪽이 없다 |
 | SELinux | 정책은 바꾸지 않았다(Enforcing). stock 정책에 `tee`, `hal_keymint_default`, `hal_gatekeeper_default` domain과 `tee_device`, `tee_data_file` 규칙이 이미 있다. 더한 것은 label(`odm_file_contexts`: 실행 파일 셋, `/dev/trusty-ipc-dev0`, `/dev/vport14p1`, `/data/vendor/ss`)과 device node의 소유자·mode(`ueventd.rc`)다 |
@@ -712,8 +712,36 @@ RSA key 생성(`keystore_cli_v2 generate`) 2.1초, PIN 등록 1.9초, PIN 확인
 - **key의 뿌리.** Trusty의 hwkey와 hwrng는 fake 구현이다(S4 절). RPMB key와 storage 암호화 key가 여기서 나오므로 고정값에서 유도된 key다. SoC의 RoT 블록 모델이 들어갈 자리다.
 - **RPMB는 host의 file이다.** 쓰기 인증과 counter는 Trusty와 mock 사이에서 지켜지지만, host에서 file을 지우거나 예전 것으로 바꾸는 것은 막지 못한다. eMMC/UFS의 RPMB 모델이 아니다.
 - **attestation.** Trusty의 storage에 attestation key와 ID를 넣지 않았다. HAL이 넘기는 ID는 app이 거절한다(`Attempt to set attestation IDs externally`). key attestation은 시험하지 않았다.
-- **prebuilt와 기기의 조합.** HAL은 Android 16 기반 빌드의 것이고 기기는 Android 17이다. `/vendor/lib64`의 library(`libbase` 등)와는 ABI 보장이 없다. 필요한 symbol이 모두 풀리는 것과 위 시험의 동작까지 확인했다.
+- **prebuilt와 기기의 조합.** Gatekeeper HAL과 `storageproxyd`는 Android 16 기반 빌드의 것이고 기기는 Android 17이다(KeyMint HAL은 2026-12-15부터 Android 17 소스에서 빌드한다). `/vendor/lib64`의 library(`libbase` 등)와는 ABI 보장이 없다. 필요한 symbol이 모두 풀리는 것과 위 시험의 동작까지 확인했다.
 - **하지 않은 것.** StrongBox는 없다. Weaver, oemlock, confirmation UI 등 다른 HAL은 Cuttlefish의 것 그대로다. 기기 안에서 factory reset을 해 `/data`만 새것이 된 경우는 시험하지 않았다.
+
+### Trusty를 Android 17 release로, KeyMint V5 HAL — 2026-12-15
+
+CTS의 Keystore module에서 ML-DSA 시험 49개가 실패했다(`logs/336`). ML-DSA는 KeyMint interface V5(Android 17)에서 들어왔는데 HAL은 Trusty prebuilt의 V4였고, Trusty의 KeyMint app도 ML-DSA를 몰랐다. Trusty tree 전체를 Android 17 release로 올리고 V5 HAL을 직접 빌드했다.
+
+**Trusty tree.** 공개 Trusty manifest는 2025-03에 멈췄다. 대신 project마다 있는 tag `android-17.0.0_r2`의 commit을 `scripts/trusty.lock`에 적었다(없는 project 9개는 이전 commit). 세 저장소(KeyMint, KeyMint app, BoringSSL)만 올리는 방법은 Android 17의 crate와 KeyMint 코드가 Rust 1.85 이상을 요구해 다른 저장소로 번져서 버렸다. toolchain은 그 release가 고르는 clang `r596125`와 Rust 1.96.0(`prebuilts/rust-toolchain/linux-x86`)이다. makefile이 AOSP 배치를 전제하므로 LK, headers, TF-A(Trusty의 것)를 `external/trusty/` 아래로 옮겼다. 그 결과 Trusty 쪽에 얹었던 patch 셋(LK의 Hafnium interrupt driver 둘, Trusty kernel의 RX buffer 하나)이 release에 들어 있어 빠졌다.
+
+| 바꾼 것 | 이유 |
+|---|---|
+| `aidl`을 소스에서 빌드(`scripts/aidl_build.sh`) | tree의 prebuilt `aidl`(2026-08-28 snapshot)은 release보다 새것이라 C++ 출력이 `TransactionCodeData::schemas`를 쓰고, release의 binder에는 그 field가 없다. Android tree 안의 빌드도 직접 빌드한 `aidl`을 쓴다 |
+| Trusty의 메모리를 고정값으로(`ARM64_BOOT_PROTOCOL := STATIC`, `MEMBASE`, `MEMSIZE`, `KERNEL_LOAD_OFFSET`) | release의 Hafnium은 partition을 `x0 = 0`으로 시작한다. Trusty의 기본(`X0_MEMSIZE`)은 x0를 메모리 크기로 읽어 identity map이 2 MiB만 덮고, BSS를 지우다 translation fault로 멈춘다(console이 켜지기 전이라 Hafnium에는 `SMC 0x3c000000` 반복만 보인다). Trusty의 Hafnium project(`qemu-generic-arm64-gicv3-hafnium-test-debug.mk`)와 같은 설정이다 |
+| EL3_Monitor에 TRNG 서비스(`TRNG_SUPPORT=1`, `tfa/plat/msoc/msoc_trng.c`) | release의 Trusty는 entropy를 SMCCC TRNG에서 받고 없으면 panic한다. entropy는 CPU의 `RNDR`(QEMU가 host의 난수로 답한다)이다. 실제 SoC라면 TRNG 블록이 할 일이고, RoT 모델이 들어갈 자리다 |
+| Hafnium manifest에 `smc_whitelist`(TRNG 다섯 개) | Hafnium은 partition의 SMC를 기본으로 막는다. Trusty의 Hafnium project와 같은 목록이다 |
+| partition manifest의 두 번째 UUID | release 값(`b52860c6…`)으로 |
+| `patches/trusty-external-hafnium/0002` | release의 Hafnium은 normal world에서 `FFA_VERSION`이 아닌 FF-A 호출이 오면 그 world의 버전을 고정한다. SPMD가 secure interrupt를 알리는 `FFA_INTERRUPT`도 그렇게 세어서, LK가 AVB를 하는 동안 Trusty의 timer interrupt가 오면 버전이 v1.3으로 고정되고 pKVM의 `FFA_VERSION 1.2`가 거절된다(`kvm: Failed to init hyp memory protection`). `FFA_INTERRUPT`를 그 조건에서 뺐다. AOSP `main`에도 같은 조건이 있다 |
+
+**KeyMint HAL.** `android.hardware.security.keymint-service.trusty_tee.nonsecure`(`system/core/trusty/keymint`, feature `nonsecure`: RoT 값을 Android property에서 읽어 넘긴다)를 AOSP 빌드 없이 만든다. 이름은 odm에서 쓰던 것(`…keymint-service.trusty_tee`) 그대로다.
+
+| 단계 | 내용 |
+|---|---|
+| 소스 | `scripts/keymint_hal_fetch.sh`: 같은 tag의 sparse clone(`src/a17`), Android의 crate 모음에서 쓰는 crate만, crates.io에서 build 보조 crate 셋(Soong에는 필요 없어 모음에 없다), 기기 빌드의 `libbinder_ndk.so`, NDK r29의 aarch64 sysroot 일부(60 MiB) |
+| AIDL | 고정된 interface(keymint V5, rkp V3, secureclock V1, sharedsecret V1)를 직접 빌드한 `aidl`로 Rust로 만들고, Soong의 `aidl_rust_glue.py`로 crate root를 만든다 |
+| binder | NDK binder header를 Trusty tree의 `bindgen`으로(Android.bp의 flag 그대로), compat shim(C++)은 정적 library로 |
+| 빌드 | `android/keymint-hal/gen_workspace.py`가 crate마다 Cargo.toml을 만든다(Android.bp의 vendor variant와 같은 feature, cfg `android_vendor`). 제3자 crate는 Android의 모음을 cargo의 directory source로 준다. crate마다 하나의 version만 있으므로 version 요구는 풀었다(Soong과 같다). `rustutils`는 property 읽기 함수 하나짜리 대체물(`android/keymint-hal/rustutils`) |
+| target | Rust 1.96.0의 `aarch64-linux-android` std(BTI와 `panic=abort`로 빌드되어 있어 모든 crate를 그렇게 빌드), NDK sysroot, link는 기기의 `libbinder_ndk.so`(NDK 것에는 service manager 등 platform 함수가 없다) |
+| 결과 | 2.1 MB, 필요한 library는 `liblog`, `libbinder_ndk`, `libc`, `libdl`뿐이다. interface hash가 V5의 것이다 |
+
+**확인.** firmware 단독 실행에서 Trusty가 FF-A로 뜨고, 기기가 4분 16초에 부팅했다. Trusty driver가 release의 Trusty와 API 5로 붙는다. `scripts/trusty_hals_test.sh --reboot` 19항목 통과, CTS의 `MlDsaTest` 7개 통과(전체 module 결과는 `plan.md` 4절).
 
 ## 4. 호스트 환경에서 확인된 사실과 우회 (WSL2)
 

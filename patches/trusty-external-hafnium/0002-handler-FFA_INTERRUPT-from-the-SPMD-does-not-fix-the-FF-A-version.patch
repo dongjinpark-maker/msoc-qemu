@@ -1,0 +1,35 @@
+handler: FFA_INTERRUPT from the SPMD does not fix the normal world's FF-A version
+
+Hafnium of the Android 17 release (android-17.0.0_r2) marks the FF-A version of a VM as
+negotiated after its first FF-A call other than FFA_VERSION, and refuses a later FFA_VERSION
+with another version. For the other world that also counts FFA_INTERRUPT, which the SPMD
+sends when a secure interrupt fires while the normal world runs.
+
+On msoc Trusty's timer interrupt arrives while the bootloader still runs (AVB on TCG takes
+about 0.8 s), so the normal world's version is fixed at v1.3 before any normal world
+software has called FF-A, and pKVM's FFA_VERSION 1.2 is refused:
+
+  ERROR: FFA_VERSION: Cannot change FF-A version from v1.3 to v1.2 after other FF-A calls have been made
+  kvm [1]: Failed to init hyp memory protection
+
+The same condition is in AOSP's main branch of Hafnium.
+
+diff --git a/src/arch/aarch64/hypervisor/handler.c b/src/arch/aarch64/hypervisor/handler.c
+index 7655d59..a98f785 100644
+--- a/src/arch/aarch64/hypervisor/handler.c
++++ b/src/arch/aarch64/hypervisor/handler.c
+@@ -656,7 +656,13 @@ static bool hvc_smc_handler(struct ffa_value args, struct vcpu *vcpu,
+ 			ffa_notifications_sri_trigger_if_delayed(vcpu->cpu);
+ 		}
+ #endif
+-		if (func != FFA_VERSION_32) {
++		/*
++		 * FFA_INTERRUPT reaching the SPMC from the other world is the
++		 * SPMD signalling a secure interrupt, not a call of a normal
++		 * world endpoint, so it does not fix the normal world's FF-A
++		 * version.
++		 */
++		if (func != FFA_VERSION_32 && func != FFA_INTERRUPT_32) {
+ 			struct vm_locked vm_locked = vm_lock(vcpu->vm);
+ 
+ 			vm_locked.vm->ffa_version_negotiated = true;

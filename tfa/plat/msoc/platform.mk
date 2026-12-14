@@ -108,6 +108,10 @@ endif
 BL31_SOURCES		:=	$(filter-out ${PLAT_QEMU_COMMON_PATH}/qemu_pm.c,${BL31_SOURCES})	\
 				plat/msoc/msoc_pm.c
 
+# SMCCC TRNG service for the secure OS (Trusty of Android 17 needs it), entropy from RNDR
+TRNG_SUPPORT		:=	1
+BL31_SOURCES		+=	plat/msoc/msoc_trng.c
+
 # plat/qemu/common has a few sections that are only compiled for PLAT=qemu
 PLAT_qemu		:=	1
 $(eval $(call add_define,PLAT_qemu))

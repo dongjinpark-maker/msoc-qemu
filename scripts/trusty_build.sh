@@ -35,6 +35,9 @@ set +u
 source trusty/vendor/google/aosp/scripts/envsetup.sh
 set -u
 export GIC_VERSION=${GIC_VERSION:-3}
+# the aidl of the release built from source (scripts/aidl_build.sh): the prebuilt one of the
+# tree is newer than the release's binder (trusty/user/base/make/aidl.mk takes AIDL_TOOL)
+if [ -x $ROOT/build/aidl/aidl ]; then export AIDL_TOOL=$ROOT/build/aidl/aidl; fi
 export BUILDROOT=${TRUSTY_OUT:-$ROOT/build/trusty}
 export BUILDID=${BUILDID:-local}
 mkdir -p $BUILDROOT

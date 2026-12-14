@@ -1,0 +1,73 @@
+//! The part of Android's `rustutils` that `kmr_hal` uses: `android::system_properties::read`.
+//! It calls bionic's property API directly (the same calls as the original, without bindgen).
+
+pub mod android {
+    pub mod system_properties {
+        use std::ffi::{c_char, c_void, CStr, CString};
+
+        #[repr(C)]
+        struct PropInfo {
+            _private: [u8; 0],
+        }
+
+        extern "C" {
+            fn __system_property_find(name: *const c_char) -> *const PropInfo;
+            fn __system_property_read_callback(
+                pi: *const PropInfo,
+                callback: unsafe extern "C" fn(
+                    cookie: *mut c_void,
+                    name: *const c_char,
+                    value: *const c_char,
+                    serial: u32,
+                ),
+                cookie: *mut c_void,
+            );
+        }
+
+        /// Errors of [`read`].
+        #[derive(Debug)]
+        pub enum PropertyWatcherError {
+            /// The name has a NUL byte.
+            InvalidName,
+            /// The value is not UTF-8.
+            InvalidValue,
+        }
+
+        unsafe extern "C" fn copy_value(
+            cookie: *mut c_void,
+            _name: *const c_char,
+            value: *const c_char,
+            _serial: u32,
+        ) {
+            // SAFETY: cookie is the Option<Vec<u8>> passed by read(); value is a NUL-terminated
+            // string that bionic keeps valid for the duration of the callback.
+            unsafe {
+                let out = &mut *(cookie as *mut Option<Vec<u8>>);
+                *out = Some(CStr::from_ptr(value).to_bytes().to_vec());
+            }
+        }
+
+        /// Value of the property `name`, or `None` if it is not set.
+        pub fn read(name: &str) -> Result<Option<String>, PropertyWatcherError> {
+            let cname = CString::new(name).map_err(|_| PropertyWatcherError::InvalidName)?;
+            // SAFETY: cname is a valid C string.
+            let pi = unsafe { __system_property_find(cname.as_ptr()) };
+            if pi.is_null() {
+                return Ok(None);
+            }
+            let mut value: Option<Vec<u8>> = None;
+            // SAFETY: pi comes from __system_property_find; copy_value only writes to `value`.
+            unsafe {
+                __system_property_read_callback(
+                    pi,
+                    copy_value,
+                    &mut value as *mut Option<Vec<u8>> as *mut c_void,
+                )
+            };
+            match value {
+                Some(v) => String::from_utf8(v).map(Some).map_err(|_| PropertyWatcherError::InvalidValue),
+                None => Ok(None),
+            }
+        }
+    }
+}

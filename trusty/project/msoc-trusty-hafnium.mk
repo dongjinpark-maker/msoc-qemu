@@ -17,6 +17,15 @@ GIC_VERSION := 3
 
 HAFNIUM := 1
 SPMC_EL := 2
+# Memory of the partition, given at build time (as the Android 17 project does): Hafnium of
+# that release starts a partition with x0 = 0, so Trusty's default protocol (memory size in
+# x0) maps only one 2 MiB block and faults on its first BSS store. Load address and size are
+# those of trusty.dts and tos_fw_config.dts in project/msoc-hafnium; the image starts 16 KiB
+# in (entrypoint-offset).
+ARM64_BOOT_PROTOCOL := STATIC
+MEMBASE := 0x04000000
+MEMSIZE := 0x08000000
+KERNEL_LOAD_OFFSET := 0x4000
 # with an SPMC: FF-A message loop, console through FF-A
 LIB_SM_WITH_FFA_LOOP := true
 GENERIC_ARM64_DEBUG := FFA
