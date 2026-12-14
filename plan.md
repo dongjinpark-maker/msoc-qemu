@@ -311,7 +311,7 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
 - **`README.md`**: 처음 받아서 부팅까지 가는 순서. 쓴 뒤 다른 agent에게 script와 대조시켜 고쳤다(변조 시험은 QEMU 빌드 뒤에, `src/trusty`는 지우지 않는다 등).
 - **`HISTORY.md`**: 2026-12-13에 합치기 전의 commit 38개를 단계별로 줄인 것.
 - **이름**: 문서와 log에 사용자 이름을 남기지 않는다(home 경로는 `~/` 또는 `/home/user`). commit 작성자의 e-mail은 남아도 된다(사용자 결정).
-- **HTML**: Boot Explorer를 KeyMint 이후의 상태로 고쳤고(headless Chromium으로 확인), 발표 자료 `overview/briefing/`을 내용 변경 없이 저장소에 넣었다(`node overview/briefing/check.cjs` 통과). artifact는 다시 게시하지 않았다.
+- **HTML**: Boot Explorer를 KeyMint 이후의 상태로 고쳤고(headless Chromium으로 확인), 발표 자료 `overview/briefing/`을 내용 변경 없이 저장소에 넣었다(`node overview/briefing/check.cjs` 통과). artifact는 같은 날 게시본을 headless로 확인한 뒤 다시 게시했다.
 - **줄인 것** (사용자 요청 "과하다고 한 부분 2개 정리"): 이 절을 760줄에서 지금 분량으로 줄였다. `logs/`는 문서, 페이지, script가 가리키는 것만 남겼다(339개 21 MB → 114개 8.7 MB. 끊어진 참조는 없다). 그 뒤 commit을 다시 하나로 합쳤다.
 - **알려진 것**: `scripts/src_fetch.sh`는 Wycheproof 파일을 branch의 URL에서 받는다(SHA-256 확인). upstream이 파일을 바꾸면 마지막 단계에서 실패하고, 받은 파일이 남아 다시 돌려도 실패한다. 부팅까지의 순서에는 영향이 없다.
 - **확인하지 못한 것**: `README.md`의 순서를 새 clone에서 처음부터 다시 돌리는 것, 새 설치의 Ubuntu에서 패키지 목록만으로 되는지, Windows의 실제 browser에서 페이지를 여는 것, 발표 자료의 예제 실험 재실행(Icarus Verilog가 이 host에 없다).
@@ -338,7 +338,7 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
   5. QEMU 쪽 추가 작업(동작은 그대로): ASID별로 TLB를 보관해 address space 전환 뒤 다시 채우지 않기, pointer authentication 계산값 cache, QEMU의 PGO/LTO 빌드. 각각 몇 %로 본다.
   6. firmware 0.5초를 더 줄이기: `tzsw` hash에 SHA-512 명령 쓰기, base point의 table을 미리 만들어 두기, Hafnium·Trusty가 내는 broadcast TLBI에서 잠든 CPU를 깨우지 않게 QEMU 고치기. 0.35초쯤이 한계로 보이고 전체 시간에는 영향이 없다.
 - **실리콘 이식 준비**: [SoC 실습](overview/lab/index.html)과 `python3 overview/lab/probe.py`로 현재 모델을 확인한다. 목표 RTL과 비교할 때는 레지스터가 응답해도 클록·리셋과 실제 출력의 선행 조건을 따로 확인한다.
-- **개요**: [Boot Explorer](overview/index.html)에서 현재 Hafnium + Trusty 구성과 검증 결과를 확인할 수 있다. claude.ai의 artifact도 2026-12-12에 이 페이지로 다시 게시했다(`scripts/overview_artifact.py`. 단계 이름을 바꾼 뒤와 BL1, EPBL block을 넣은 뒤에도 다시 게시). 2026-12-14에 저장소의 페이지를 지금 상태로 고쳤다(4절 "문서와 저장소 정리"). artifact는 다시 게시하지 않아 2026-12-12의 내용 그대로다. 발표 자료는 `overview/briefing/index.html`이다.
+- **개요**: [Boot Explorer](overview/index.html)에서 현재 Hafnium + Trusty 구성과 검증 결과를 확인할 수 있다. claude.ai의 artifact도 2026-12-12에 이 페이지로 다시 게시했다(`scripts/overview_artifact.py`. 단계 이름을 바꾼 뒤와 BL1, EPBL block을 넣은 뒤에도 다시 게시). 2026-12-14에 저장소의 페이지를 지금 상태로 고쳤다(4절 "문서와 저장소 정리"). artifact도 같은 날 이 내용으로 다시 게시했다. 발표 자료는 `overview/briefing/index.html`이다.
 - **다음에 할 수 있는 일** (순서는 사용자와 정한다):
   1. Trusty driver 위의 다음 단계: `trusty-log`(Trusty log를 kernel log로), 여러 client 동시 사용에서의 응답 유실 원인 확인(4절. KeyMint·Gatekeeper·storage를 함께 쓰는 시험에서는 나오지 않았다). KeyMint / Gatekeeper는 2026-12-13에 Trusty로 옮겼다. 그 위의 다음 단계: attestation key와 ID의 provisioning, RoT 정보를 bootloader 쪽에서 넘기는 방법(bootloader는 FF-A를 부르지 않는다는 결정과 함께 정해야 한다).
   2. RoT placeholder: RPMB 모델로 lock state와 rollback index 저장. Trusty의 secure storage는 지금 host의 RPMB mock 위에 서 있다(저장 장치 모델 안의 RPMB가 아니다).
