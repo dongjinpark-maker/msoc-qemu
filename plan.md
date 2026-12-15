@@ -370,6 +370,22 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
   4. AOSP의 `gen_signed_vm_assembly_file.sh`는 `xxd -c 0 -i <file>` 출력에 기대는데, host의 xxd는 C 선언을 붙여 조립되지 않는다. 같은 section 내용을 `.incbin`으로 만든다.
   5. 처음 TEE를 다시 빌드할 때 기기를 먼저 멈추지 않아, 기기가 쓰는 `host_tools/lib/libc++.so`가 빌드 중에 다시 쓰였다. 그 기기는 곧바로 지우고 새로 만들었다.
 
+### 2026-12-15 — security VM P3: KeyMint·Gatekeeper를 security VM으로
+
+결정(사용자): KeyMint는 VM으로, 이미지와 launcher는 Android 표준. 계획과 진행은 `reports/pkvm_security_vm.md` 5절 P3.
+
+- **빌드**(모두 AOSP 빌드 없이, Android 17 release 소스): payload `scripts/trusty_vm_build.sh security`, launcher와 `system_ext` KeyMint HAL `scripts/security_vm_android_build.sh`(Rust), TEE hwcrypto HAL `scripts/hwcrypto_hal_build.sh`(C++, 기기의 vendor libbinder와 platform libc++ ABI). 이미지 `scripts/trusty_hals_build.sh vm`: `system_ext`를 ext4로 다시 만들고(원래 파일 159개의 소유자·권한·label이 기기와 같음, `logs/344`) `vbmeta_system`을 다시 서명, odm에 VM의 서비스 선언(accessor)과 hwcrypto HAL, launcher를 `/data` 전에 시작하는 init 파일. 띄우기: `MSOC_TRUSTY_HALS_OUT=$PWD/build/android-secvm scripts/s1_launch.sh`(Cuttlefish의 KeyMint·Gatekeeper package 선택을 `none`으로).
+- **결과**(`logs/345_security_vm_device.log`): 부팅 완료. VM이 TEE에 DICE로 인증되고 accessor 여섯을 낸다. `trusty_hals_test.sh`의 KeyMint(키 생성, 서명·검증)와 Gatekeeper(PIN 설정, 맞는 PIN, 틀린 PIN, RPMB 기록) 항목 통과. 동시 사용 시험에서 멈춘다(아래 2).
+- **고친 것**:
+  1. LK: Cuttlefish가 bootconfig의 `key:=value`(덮어쓰기)를 원래 줄보다 앞에 쓰면 kernel이 bootconfig 전체를 버려 recovery로 부팅한다. LK가 덮어쓰기를 풀어 한 번만 쓴다.
+  2. 정책: Cuttlefish의 `system_ext` 정책에는 AOSP 참조 기기(`device/generic/trusty`)의 규칙 일부가 없다(VM의 FF-A, KeyMint accessor 등록, keystore·gatekeeperd·KeyMint HAL이 launcher를 부르는 것). CIL로 더하고 hash를 다시 써서 init이 부팅 때 정책을 컴파일한다(약 6.5초). 참조 기기에 없는 것 하나: servicemanager가 KeyMint HAL을 되부르는 것.
+  3. `/data`의 metadata 암호화 키를 vold가 keystore·KeyMint로 지킨다. init은 `/data`를 올리는 동안 서비스 시작 요청을 처리하지 않으므로, VM이 그 전에 떠 있어야 한다. launcher를 `post-fs`에 띄운다(porting guide는 KeyMint를 쓰지 않는 FBE를 전제한다).
+  4. VM KeyMint의 `deleteAllKeys`가 새 기기에서 secure deletion 파일이 없다고 영원히 다시 시도했다. TEE판처럼 없는 파일은 지운 것으로 본다(`patches/trusty-trusty-user-app-keymint`).
+  5. Gatekeeper의 auth token 키는 TEE hwcrypto의 shared secret이다. keystore가 `ISharedSecret/hwcrypto`로 맞추므로 TEE hwcrypto HAL이 필요했다.
+- **남은 것**:
+  1. 동시 사용(KeyMint 두 줄과 PIN 한 줄을 함께)에서 VM의 vCPU 하나가 계속 돌고 요청이 멈춘다. VM 안에는 FF-A notification이 없어("not implemented") VM↔TEE의 virtio-msg가 poll로 동작한다. pKVM의 guest FF-A notification과 Hafnium 쪽을 볼 차례다.
+  2. `--reboot` 시험, CTS Keystore, 부팅 시간 비교는 1 뒤에.
+
 ## 5. 현재 상태와 다음 할 일
 
 - **현재**: S1, S2, S3a~S3f, S4, S5 완료. normal world의 FF-A 호출(direct request, memory sharing, notification), Trusty를 Hafnium의 partition으로, kernel의 Trusty driver와 TIPC, Trusty driver의 부팅 때 자동 로드(2026-12-12 Codex 리뷰 반영), Android의 KeyMint와 Gatekeeper가 Trusty의 app을 사용하는 것까지 동작한다. 2026-12-15부터 Trusty tree와 HAL 셋(KeyMint V5, Gatekeeper, `storageproxyd`)이 모두 Android 17 release이고, CTS Keystore module은 통과 1,350, 실패 15다. CPU는 8개, GIC는 v3, 서명은 ECDSA P-384가 기본이다. 저장 장치 안의 RPMB 모델은 보류다(Trusty의 storage는 host의 RPMB mock을 쓴다). 예전 기록에 나오는 tag(`s1-done` 등)는 저장소에 없다.

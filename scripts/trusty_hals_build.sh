@@ -20,7 +20,8 @@
 #
 # vm   KeyMint and Gatekeeper in the security VM: Trusty as a protected VM under pKVM, which
 #      reaches the TEE for secure storage and hwcrypto (reports/pkvm_security_vm.md)
-#   odm       the stock odm plus storageproxyd (the TEE's storage still needs it),
+#   odm       the stock odm plus storageproxyd (the TEE's storage still needs it), the TEE's
+#             hwcrypto HAL (scripts/hwcrypto_hal_build.sh: the shared secret of the auth tokens),
 #             /odm/etc/init/init.msoc_security_vm.rc, /odm/etc/ueventd.rc,
 #             /odm/etc/selinux/odm_file_contexts            (android/odm-security-vm),
 #             the interface declarations of the VM's services (accessor entries) and the
@@ -65,6 +66,7 @@ SPD=$ROOT/build/gatekeeper-storage/storageproxyd
 SVM=$ROOT/build/security-vm-android
 LAUNCHER=$SVM/trusty_security_vm_launcher
 VMKMHAL=$SVM/android.hardware.security.keymint-service.trusty_system_vm
+HWCRYPTO=$ROOT/build/hwcrypto-hal/android.hardware.trusty.hwcryptohal-service
 PAYLOAD=$ROOT/build/trusty-vm/out/security
 PVMFW=$ROOT/build/pvmfw/pvmfw_msoc.img
 VIRT=$TT/packages/modules/Virtualization/guest/trusty
@@ -86,7 +88,7 @@ inputs() {   # <configuration>
     sha256sum $KMHAL $GKHAL
   else
     ( cd $ROOT && sha256sum android/odm-security-vm/* )
-    sha256sum $LAUNCHER $VMKMHAL $PAYLOAD/trusty_security_vm.elf $PAYLOAD/security_vm_instance_id \
+    sha256sum $LAUNCHER $VMKMHAL $HWCRYPTO $PAYLOAD/trusty_security_vm.elf $PAYLOAD/security_vm_instance_id \
       $PVMFW $CF/vbmeta_system.img
   fi
 }
@@ -116,7 +118,7 @@ if [ $CFG = tee ]; then
   need="$need $KMHAL $GKHAL $SRC/init.msoc_trusty.rc"
 else
   SRC=$ROOT/android/odm-security-vm
-  need="$need $LAUNCHER $VMKMHAL $PAYLOAD/trusty_security_vm.elf $PAYLOAD/security_vm_instance_id \
+  need="$need $LAUNCHER $VMKMHAL $HWCRYPTO $PAYLOAD/trusty_security_vm.elf $PAYLOAD/security_vm_instance_id \
     $PVMFW $CF/vbmeta_system.img $SRC/init.msoc_security_vm.rc"
 fi
 for f in $need; do
@@ -256,6 +258,10 @@ else
   # KeyMint feature of a release build (hardware/interfaces/security/keymint/aidl/default)
   cat >> $W/table <<'EOF'
 odm/etc/init/init.msoc_security_vm.rc                                       vendor_configs_file          0 0    644
+odm/bin/hw                                                                  vendor_file                  0 2000 751
+odm/bin/hw/android.hardware.trusty.hwcryptohal-service                      hal_hwcrypto_default_exec    0 2000 755
+odm/etc/vintf/manifest/android.hardware.security.see.hwcrypto-service.trusty.xml vendor_configs_file  0 0    644
+odm/etc/vintf/manifest/android.hardware.security.see.hwcrypto.sharedsecret-service.trusty.xml vendor_configs_file 0 0 644
 odm/etc/vintf                                                               vendor_configs_file          0 0    755
 odm/etc/vintf/manifest                                                      vendor_configs_file          0 0    755
 odm/etc/vintf/manifest/android.hardware.security.keymint-service.security_vm.xml vendor_configs_file   0 0    644
@@ -267,6 +273,11 @@ odm/etc/pvmfw/pvmfw_msoc.img                                                vend
 EOF
   mkdir -p $W/root/odm/etc/vintf/manifest $W/root/odm/etc/permissions $W/root/odm/etc/pvmfw
   cp $SRC/init.msoc_security_vm.rc $W/root/odm/etc/init/
+  mkdir -p $W/root/odm/bin/hw
+  install -m 755 $HWCRYPTO $W/root/odm/bin/hw/android.hardware.trusty.hwcryptohal-service
+  cp $TT/hardware/interfaces/security/see/hwcrypto/default/android.hardware.security.see.hwcrypto-service.trusty.xml \
+     $TT/hardware/interfaces/security/see/hwcrypto/default/android.hardware.security.see.hwcrypto.sharedsecret-service.trusty.xml \
+     $W/root/odm/etc/vintf/manifest/
   cp $TT/system/core/trusty/keymint/android.hardware.security.keymint-service.security_vm.xml \
      $TT/system/core/trusty/gatekeeper/android.hardware.gatekeeper-service.security_vm.xml \
      $W/root/odm/etc/vintf/manifest/

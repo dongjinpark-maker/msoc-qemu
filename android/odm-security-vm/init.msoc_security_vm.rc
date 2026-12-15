@@ -36,3 +36,17 @@ on post-fs-data
     mkdir /data/vendor/ss 0770 root system
     mkdir /data/vendor/ss/persist 0770 root system
     restart storageproxyd
+
+# The TEE's hwcrypto HAL (hardware/interfaces/security/see/hwcrypto/default, built by
+# scripts/hwcrypto_hal_build.sh): IHwCryptoKey/default and ISharedSecret/hwcrypto. Keystore
+# negotiates the shared secret through the latter; the security VM's KeyMint and Gatekeeper get
+# the auth token key from the TEE's hwcrypto, which keeps that secret (Android 17's package
+# com.android.hardware.security.see.hwcrypto.trusty_tee.shared_secret sets the property).
+on init
+    setprop ro.vendor.trusty.hwcryptohal.register_shared_secret 1
+
+service trusty-hwcryptohal /odm/bin/hw/android.hardware.trusty.hwcryptohal-service \
+        -d /dev/trusty-ipc-dev0
+    class hal
+    user system
+    group system

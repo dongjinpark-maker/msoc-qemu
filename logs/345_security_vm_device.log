@@ -1,0 +1,59 @@
+# 2026-12-15 P3d: device with KeyMint and Gatekeeper in the security VM (scripts/trusty_hals_build.sh vm)
+# launch: MSOC_TRUSTY_HALS_OUT=build/android-secvm scripts/s1_launch.sh; first boot of a new device
+
+## boot (kernel log)
+board: bootconfig androidboot.vendor.apex.com.android.hardware.gatekeeper replaced by none
+board: bootconfig androidboot.vendor.apex.com.android.hardware.keymint replaced by none
+[    4.611060][    T1] init: Compiling SELinux policy
+[   11.094279][    T1] init: Loading SELinux policy
+[   20.470459][    T1] init: starting service 'trusty_security_vm_launcher'...
+[   21.633677][    T1] init: [libfs_mgr] __mount(source=/dev/block/by-name/userdata,target=/data,type=f2fs)=0: Success
+[   21.660245][  T492] [INFO] trusty_security_vm_launcher:security_vm: started VM
+[   21.702078][  T492] [INFO] trusty_security_vm_launcher:security_vm: Registered service 'android.os.IAccessor/ICommService/security_vm_keymint' on port 11
+[   21.715510][  T492] [INFO] trusty_security_vm_launcher:security_vm: Registered service 'android.os.IAccessor/IGatekeeper/security_vm_gatekeeper' on port 13
+[   21.735493][  T492] [INFO] trusty_security_vm_launcher:security_vm: Registered service 'android.os.IAccessor/IProvisioning/security_vm_keymint' on port 16
+[   21.745064][  T492] [INFO] trusty_security_vm_launcher:security_vm: Registered service 'android.os.IAccessor/ISecureClock/security_vm_keymint' on port 20
+[   21.753671][  T492] [INFO] trusty_security_vm_launcher:security_vm: Registered service 'android.os.IAccessor/IRemotelyProvisionedComponent/security_vm_keymint' on port 21
+[   21.765896][  T492] [INFO] trusty_security_vm_launcher:security_vm: Registered service 'android.os.IAccessor/IKeyMintDevice/security_vm_keymint' on port 22
+[   27.850967][  T499] [INFO] trusty_security_vm_launcher:security_vm: vm: :41DEBUG: authmgr-fe: trusty/user/base/lib/service_manager/client/src/lib.rs Hello from Keymint in VM!
+[   28.661654][  T499] [INFO] trusty_security_vm_launcher:security_vm: vm: INFO: authmgr-fe: trusty/user/app/authmgr/authmgr-fe/src/authorization.rs:246 authmgr protocol phase 1 succeeded. pVM is auth
+[  243.217942][    T1] init: processing action (sys.boot_completed=1) from (/system/etc/init/hw/init.rc:1212)
+[  243.299161][    T1] init: Command 'exec - system system -- /bin/rm -rf /data/per_boot' action=sys.boot_completed=1 (/system/etc/init/hw/init.rc:1215) took 79ms and succeeded
+[  243.569831][    T1] init: processing action (sys.boot_completed=1) from (/system/etc/init/aconfigd.rc:40)
+[  243.574487][    T1] init: Command 'rm /metadata/aconfig/flags/boot_count.pb' action=sys.boot_completed=1 (/system/etc/init/aconfigd.rc:41) took 3ms and failed: unlink() failed: No such file or dire
+[  243.581264][    T1] init: processing action (sys.boot_completed=1) from (/system/etc/init/atrace.rc:330)
+
+## scripts/trusty_hals_test.sh
+== what Android runs
+configuration: vm
+PASS  no KeyMint or Gatekeeper package selected (the security VM serves them)
+PASS  trusty_security_vm_launcher: /system_ext/bin/trusty_security_vm_launcher, trusty_security_vm_launcher, pid 492, holds 
+PASS  the security VM runs (crosvm_security_vm, cid 200, protected)
+PASS  the launcher registered the six IAccessor services
+PASS  the system_ext KeyMint HAL was started (running; it sends the platform values and exits)
+PASS  the KeyMint HAL sent the platform values to the VM's KeyMint (boot info, patch levels)
+PASS  the RPMB port "rpmb0" is /dev/vport14p1
+PASS  storageproxyd: /odm/bin/storageproxyd, tee, pid 703, holds /dev/trusty-ipc-dev0 /dev/vport14p1 
+PASS  no other KeyMint or Gatekeeper HAL process
+PASS  SELinux: no denial for the HAL programs (and the launcher and its VM manager) except the known ones of storageproxyd (3 kinds: GSI marker, fs_ready property, vold lookup)
+== KeyMint
+PASS  generated key: enforced by the secure side (ALGORITHM, KEY_SIZE, ORIGIN, ...)
+PASS  sign and verify with the key
+== Gatekeeper and secure storage
+PASS  PIN set
+PASS  the PIN is accepted
+PASS  a wrong PIN is refused
+PASS  the PIN is accepted after the wrong one
+PASS  the RPMB device on the host was written (18944 bytes)
+== used at the same time
+FAIL  loops at once: 
+FAIL  PIN not removed: 
+RESULT FAIL
+
+
+## after the concurrent loops
+keystore_cli_v2 generate: no answer within 90 s (keystore waits for the VM)
+VM console: last line at 394 s; crosvm_security_vm threads: vcpu0 running (R, 57387 ticks = 574 s of CPU), vcpu1-7 sleeping
+storageproxyd: idle in tipc_read; TEE log: no error
+VM at boot: arm_ffa_setup: FFA_NOTIFICATION_BIND/UNBIND/SET/GET not implemented, "Notification pending interrupt is not set"
+=> the VM to TEE path (virtio-msg over FF-A) runs without notifications, by polling; under concurrent use one vCPU stays busy and requests stop

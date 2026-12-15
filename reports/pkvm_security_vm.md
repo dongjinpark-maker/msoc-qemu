@@ -138,7 +138,8 @@ AVF APEX의 `etc/u-boot.bin`을 bootloader로, 메모리 64 MiB로 띄웠다.
 - **확인한 것**:
   - Cuttlefish build의 정책에 이미 launcher 도메인, `system_ext` KeyMint HAL, accessor 서비스, TEE hwcrypto HAL(`hal_hwcrypto_default`, `ISharedSecret/hwcrypto`)이 다 있다. 새로 쓸 정책은 없고, 파일을 그 경로에 두면 된다.
   - AOSP 참조 구성의 VINTF는 `<accessor>`로 선언한다(KeyMint·SecureClock·RPC는 `com.android.hardware.keymint.trusty_system_vm`, Gatekeeper는 `com.android.hardware.gatekeeper.trusty_security_vm` APEX).
-- **남은 것**:
+- **P3d (같은 날)**: VM 구성이 부팅하고 KeyMint·Gatekeeper가 VM에서 동작한다(`logs/345_security_vm_device.log`, plan.md 4절 "security VM P3"). 고친 것: LK의 bootconfig 덮어쓰기 처리, `system_ext` 정책 규칙(참조 기기의 것), launcher를 `/data` 전에 시작, VM KeyMint의 `deleteAllKeys`, TEE hwcrypto HAL. 동시 사용에서 VM의 vCPU 하나가 계속 돌며 멈춘다(FF-A notification 없이 poll).
+- **남은 것(처음 목록)**:
   1. TEE hwcrypto HAL(`android.hardware.trusty.hwcryptohal-service`, C++): keystore가 shared secret을 맞추는 `ISharedSecret/hwcrypto`를 낸다. C++ libbinder와 `libbinder_trusty`(binder over TIPC, 기기에 없음)가 필요하다.
   2. 이미지: `system_ext`(launcher, HAL, payload, `early_vms.xml`, init 파일, `hypervisor.pvmfw.path`)와 `vbmeta_system`, odm(TEE KeyMint·Gatekeeper HAL 제거, VINTF accessor 선언, hwcrypto HAL, pvmfw 이미지, VM 사용 속성), LK(`cf_remote` APEX 선택을 `none`으로).
   3. 시험: `trusty_hals_test.sh`를 VM 구성에 맞추기, CTS Keystore 비교, 부팅 시간.
