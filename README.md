@@ -12,7 +12,8 @@ iROM → BL1 → EPBL → BL2 → EL3_Monitor → Hafnium (S-EL2) → Trusty (S-
 - 단계 사이의 서명 검증(ECDSA P-384)과 고정 slot의 boot storage
 - secure world: Hafnium 아래의 Trusty. Android와는 FF-A, Trusty driver, TIPC로 통신
 - Android의 KeyMint, Gatekeeper, secure storage가 Trusty에서 동작 (RPMB는 host의 mock)
-- vCPU 8개. reboot부터 `sys.boot_completed`까지 약 106초, launcher 화면까지 약 184초
+- Trusty tree와 Android 쪽 HAL 셋(KeyMint V5, Gatekeeper, `storageproxyd`)은 Android 17 release. HAL은 AOSP 빌드 없이 소스에서 빌드. CTS Keystore module 통과 1,350, 실패 15(attestation key 없음 14, 잠금 해제 시험 1)
+- vCPU 8개. reboot부터 `sys.boot_completed`까지 100~106초, launcher 화면까지 147~184초
 
 ## 문서
 
@@ -22,7 +23,8 @@ iROM → BL1 → EPBL → BL2 → EL3_Monitor → Hafnium (S-EL2) → Trusty (S-
 | `plan.md` | 목표와 제약(1~3절), 단계별 진행 기록(4절), 현재 상태와 다음 할 일(5절), script 설명과 작업 규칙(6절) |
 | `architecture.md` | 층 구조, 단계별 구성, 머신과 firmware의 구조, 동작 시간 |
 | `HISTORY.md` | 2026-12-13에 history를 하나로 합치기 전의 변경을 줄여 적은 것 |
-| `overview/index.html` | 부팅 순서를 재생해 보는 page (browser에서 직접 연다) |
+| `overview/brief/index.html` | 한 장 요약: 구성, 주요 성과, 해결한 이슈, 현재 한계, 다음 단계 (browser에서 직접 연다) |
+| `overview/index.html` | 부팅 순서를 재생해 보는 page |
 | `overview/briefing/index.html` | 발표 자료. 조작법과 근거는 `overview/briefing/README.md` |
 
 이어서 작업할 때는 `plan.md` 5절과 6절의 "작업 규칙"을 먼저 읽는다.

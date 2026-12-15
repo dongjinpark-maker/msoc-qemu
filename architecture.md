@@ -5,7 +5,7 @@
 
 ## 1. 층 구조
 
-2026-12-12 검증 구성은 `MSOC_SECURE_OS=hafnium MSOC_SP=trusty`다. 첫 번째 init 단계에서 FF-A와 Trusty 모듈 6개를 불러온다. [Boot Explorer](overview/index.html)에서 이 구성의 부팅 순서와 TIPC 통신을 재생하고 검증 로그를 볼 수 있다.
+2026-12-12 검증 구성은 `MSOC_SECURE_OS=hafnium MSOC_SP=trusty`다. 첫 번째 init 단계에서 FF-A와 Trusty 모듈 6개를 불러온다. [Boot Explorer](overview/index.html)에서 이 구성의 부팅 순서와 TIPC 통신을 재생하고 검증 로그를 볼 수 있다. 한 장 요약은 [overview/brief](overview/brief/index.html)(2026-12-15).
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
