@@ -15,9 +15,16 @@
  * When the boot stages derive DICE from the RoT model, this program goes away.
  *
  * The layer: code = SHA-512 of pvmfw.bin (what the loader hands over to), configuration =
- * an Android config descriptor naming the loader, authority = zero (no key list yet), mode =
- * debug or normal as asked (normal only when verified boot is enforced, i.e. a locked device),
- * hidden = zero.
+ * an Android config descriptor naming the loader, with component and security version 1 (the
+ * profile open-dice writes, android.18, requires the security version: without it the RKP
+ * VTS's checker, hwtrust, drops the whole descriptor of the first certificate) and the RKP VM
+ * marker, authority = zero (no key list yet), mode = debug or normal as asked (normal only when verified boot is enforced,
+ * i.e. a locked device), hidden = zero.
+ *
+ * The RKP VM marker: AVF requires it in every certificate of the vendor's stages up to the one
+ * handed to pvmfw (packages/modules/Virtualization/docs/vm_remote_attestation.md, "RKP VM
+ * marker"); pvmfw adds its own when it starts the RKP VM or the Trusty security VM. The RKP
+ * HAL VTS wants at least two continuous to the leaf in the chain of the AVF instance.
  *
  * Usage: dice_handover <pvmfw.bin> <out> debug|normal
  */
@@ -96,9 +103,11 @@ int main(int argc, char **argv) {
 
     /* one layer: the pvmfw loader */
     const DiceAndroidConfigValues cfg = {
-        .configs = DICE_ANDROID_CONFIG_COMPONENT_NAME | DICE_ANDROID_CONFIG_COMPONENT_VERSION,
+        .configs = DICE_ANDROID_CONFIG_COMPONENT_NAME | DICE_ANDROID_CONFIG_COMPONENT_VERSION |
+                   DICE_ANDROID_CONFIG_SECURITY_VERSION | DICE_ANDROID_CONFIG_RKP_VM_MARKER,
         .component_name = "msoc_pvmfw_loader",
         .component_version = 1,
+        .security_version = 1,
     };
     if (DiceAndroidFormatConfigDescriptor(&cfg, sizeof(config), config, &config_size) !=
         kDiceResultOk) {

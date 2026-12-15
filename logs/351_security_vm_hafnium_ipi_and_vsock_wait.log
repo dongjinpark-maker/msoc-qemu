@@ -1,0 +1,68 @@
+# 2026-12-16 P4: security VM under concurrent use, two more stops - a Hafnium panic (IPI list
+# race, fixed) and the VM's vsock to the TEE waiting for a buffer the TEE does not use
+# device: scripts/s1_launch.sh with the set of scripts/trusty_hals_build.sh vm; load: 5 KeyMint
+# loops (generate, sign-verify, delete, 10 each) + 2 PIN loops (10 verifies each) per round
+
+## 1. Hafnium panic
+scripts/trusty_hals_test.sh --reboot, step "used at the same time": FAIL with no output, the
+restart step hung. Kernel log (Hafnium shares the console):
+  [ 427.7] gk-in-vm ... verify: user_id=0
+  Panic: hf_ipi_handle_list_element: If present the RUNNING vCPU should be the first to be handled.
+cause (src/hf_ipi.c): ffa_interrupts_find_target_vcpu() takes the head vCPU off the CPU's
+pending_ipis and drops the CPU lock; hf_ipi_handle() handles it, then drains the list. Another
+CPU's hf_ipi_send_interrupt() (Trusty's arch_mp_send_ipi, a reschedule) can put the same vCPU
+back meanwhile; the drain then meets the RUNNING vCPU again with an action other than INIT and
+panics. With one partition (Trusty, one vCPU per CPU) the list holds at most that vCPU, so this
+is the only way to get there. Upstream Hafnium (2026-11-26) has the same code.
+fix: patches/trusty-external-hafnium/0003: the drain skips the vCPU it was called for. Its IPI
+is injected already and it cannot have run in between (this CPU is in the handler), so nothing
+is lost; the SGI the other CPU sent finds the list empty. Other states behave as before (a
+second pass over a WAITING/BLOCKED/PREEMPTED vCPU did nothing). Firmware rebuilt
+(trusty_build.sh msoc-trusty-hafnium, tfa_build.sh msoc).
+after: trusty_hals_test.sh --reboot RESULT PASS; stress rounds 1-4 every loop 10/10 (202-209 s),
+no panic in the kernel log.
+
+## 2. round 5: the VM waits for the TEE
+round 5 timed out (900 s); keystore2's watchdog: IKeyMintDevice::begin/finish/deleteKey pending
+from 18:19:50 UTC. No panic. crosvm_security_vm vcpu0 at 100 % (the VM has one CPU), vcpu1-7 0.
+where (QEMU monitor "info registers -a", then the gdb stub started at run time with HMP
+"gdbserver"; the code bytes matched in the VM ELF give the load offset 0x80d3535fe000):
+  VirtQueue<vsock::msg::driver::hal::MsgHal, 8>::add_notify_wait_pop+0xe8 (spin_loop)
+  <- VirtIOSocket::send_packet_to_tx_queue <- VsockManager::send <- vsock_tx_loop
+  i.e. the vsock to the TEE (virtio-msg over FF-A), not the one to Android of logs/346.
+  The notify before the loop was made (x30 = the return address of the call to
+  FFAMsgTransport::notify, x1 = 0xc400008e FFA_MSG_SEND_DIRECT_RESP2): the TEE answered the
+  EVENT_AVAIL request.
+VM threads (scripts/lk_threads.py): virtio_vsock_tx (msg) RUNNING prio 24, virtio_vsock_rx (msg)
+  prio 24 alternating READY/BLOCKED (it runs: the tx thread's quantum goes 5..1 and back, the
+  VM's timer works), the TAs (prio 16) never run while the tx thread spins.
+TX queue (queue 1) in VM memory: avail_idx 0x8bcd, last_used_idx 0x8bcc: one buffer given.
+TEE device (external/trusty/lk/dev/virtio/vsock-rust/src/msg/device/handle_req.rs): EVENT_AVAIL
+  for the TX queue signals the rx loop's event (EVENT_FLAG_AUTOUNSIGNAL) and raises the
+  doorbell (Hafnium self-IPI); the rx loop polls the queue when it wakes.
+Android: ARM-FFA-SRI counts did not move for 10 s; trusty-nop threads idle; all CPUs but the
+  VM's spinning one idle.
+one TIPC connect from Android to the TEE (a 20-line program, 19:43:16 UTC): SRIs on CPU 0, 1, 5,
+  the VM still spinning. 3000 connects in a loop (19:44:12): the VM went on 0.5 s later
+  (19:44:12.9): the KeyMint call "took 5056418ms", the VM's RPC sessions to the TEE had timed
+  out (TIMED_OUT, then DEAD_OBJECT for storage and hwcrypto), KeyMint in the VM did not answer
+  afterwards (device removed). The TEE thread list read during the loop (CPU 3 in the TEE)
+  was after the VM went on: rx loop BLOCKED in its event wait, tx loop in handle_set_wait.
+=> the TEE did not use the buffer after the notification, and nothing but the device ends the
+  driver's wait; what the TEE needed is open (its rx loop not woken or not scheduled, or a
+  TEE vCPU left preempted).
+
+## 3. the driver notifies again
+patches/trusty-external-rust-android-crates-io/0003: add_notify_wait_pop() notifies the device
+again when it has not used the buffers after 500 ms (generic timer count; virtio lets a device
+get the same notification twice) and logs once per power of two the indices both sides see.
+The TEE firmware is not rebuilt for it: the TEE uses the device side of the crate only.
+after (new device): scripts/trusty_hals_test.sh RESULT PASS; 15 rounds of the load: every loop
+10/10 in every round (166 to 213 s a round), no "has not used buffer" warning, no panic. The wait
+of round 5 above did not come back in these 15 rounds; the warning will show when it does.
+
+## tools used (not in the repository)
+QEMU's gdb stub started at run time over QMP (human-monitor-command "gdbserver tcp:..." and
+"gdbserver none"; QEMU_GDB of scripts/qemu-wrap/config.sh is read only at start): a machine left
+stopped by a closed debugger connection needs "cont". Secure memory (Hafnium, the TEE) is read
+only through a CPU that is in the TEE at that moment.

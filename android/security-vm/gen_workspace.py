@@ -72,7 +72,8 @@ DEP = {
 
 AIDL_DEPS = ["async-trait", "binder", "zerocopy"]
 
-# local crates: name -> (kind, source root, features, dependencies (local or DEP keys), build.rs)
+# local crates: name -> (kind, source root, features, dependencies (local or DEP keys, or a
+# (crate, dependency line) pair for this crate only), build.rs)
 LOCAL = {
     # binder for Rust, system variant
     "binder_ndk_sys": ("lib", BINDER / "sys/lib.rs", ["std"], ["libc"], KMHAL_DIR / "build_rs/binder_ndk_sys.rs"),
@@ -145,9 +146,34 @@ LOCAL = {
     "vts_secureclock": ("bin", TT / "hardware/interfaces/security/secureclock/aidl/vts/functional/secureclock_aidl_test.rs",
                         [], ["android_hardware_security_secureclock", "binder", "linkme", "rdroidtest"],
                         HERE / "build_rs/rdroidtest.rs"),
+    # hwtrust (tools/security/remote_provisioning/hwtrust), the DICE chain and CSR checks of the
+    # KeyMint and RKP VTS (C++ through libhwtrust_cxx): the Rust part as a static library, with
+    # cxx (external/rust/cxx) and the openssl crate on BoringSSL (bssl-sys) as Android builds them
+    "bssl_macros": ("lib", TT / "external/boringssl/src/rust/bssl-macros/src/lib.rs", [], [], None),
+    "bssl_sys": ("lib", TT / "external/boringssl/src/rust/bssl-sys/src/lib.rs", [], ["bssl_macros"],
+                 HERE / "build_rs/bssl_sys.rs"),
+    "openssl": ("lib", TT / "external/rust/crates/openssl/src/lib.rs", ["unstable_boringssl"],
+                ["bitflags", "bssl_sys", "cfg-if", "foreign-types", "libc", "once_cell", "openssl-macros"],
+                HERE / "build_rs/openssl.rs"),
+    "hwtrust": ("lib", A17 / "tools/security/remote_provisioning/hwtrust/src/lib.rs", [],
+                ["anyhow", "base64", "bssl_sys", "chrono", "ciborium", "clap", "coset", "foreign-types", "hex",
+                 "itertools", "openssl", "serde_json", "thiserror"], None),
+    "cxxbridge_macro": ("proc-macro", A17 / "external/rust/cxx/macro/src/lib.rs", [],
+                        ["indexmap", "proc-macro2", "quote", "syn"], None),
+    "cxx": ("lib", A17 / "external/rust/cxx/src/lib.rs", ["alloc", "std"], ["cxxbridge_macro", "foldhash"], None),
+    "hwtrust_cxx_bridge": ("staticlib", A17 / "tools/security/remote_provisioning/hwtrust/cxxbridge/lib.rs", [],
+                           ["coset", "cxx", "hwtrust"], None),
+    # the code generator of cxx (a host program; Android: cxxbridge-cmd)
+    "cxxbridge": ("bin", A17 / "external/rust/cxx/gen/cmd/src/main.rs", [],
+                  ["clap", "codespan-reporting", "indexmap",
+                   ("proc-macro2", '{ version = "*", features = ["span-locations"] }'), "quote", "syn"], None),
 }
 # crates of the VTS harness (the Android.bp of each enables no extra feature)
 DEP.update({"env_filter": '"*"', "libtest-mimic": '"*"', "linkme": '"*"', "paste": '"*"'})
+# hwtrust, openssl and cxx (as their Android.bp: chrono with "now" only, foldhash without std)
+DEP.update({"base64": '"*"', "bitflags": '"*"', "chrono": '{ version = "*", default-features = false, features = ["now"] }',
+            "codespan-reporting": '"*"', "foldhash": '{ version = "*", default-features = false }',
+            "indexmap": '"*"', "itertools": '"*"', "once_cell": '"*"', "openssl-macros": '"*"'})
 # proc-macro helpers (no Android.bp features)
 DEP.update({"proc-macro2": '"*"', "quote": '"*"', "syn": '{ version = "*", features = ["derive", "parsing", "full", "extra-traits"] }'})
 
@@ -195,7 +221,7 @@ def relax(path):
 
 # Crates that only Windows targets use and Android does not ship: cargo resolves the
 # dependencies of every target, so an empty package stands in (never built for Android).
-WINDOWS_STUBS = ["anstyle-wincon"]
+WINDOWS_STUBS = ["anstyle-wincon", "winapi-util"]
 
 
 def windows_stubs():
@@ -208,8 +234,13 @@ def windows_stubs():
         (d / ".cargo-checksum.json").write_text(json.dumps({"files": {}}))
 
 
+# the edition of a crate whose Android.bp names another one than Soong's default (2021)
+EDITION = {"openssl": "2018"}
+
+
 def manifest(name, kind, src, features, deps, build_rs):
-    lines = ["[package]", f'name = "{name}"', 'version = "0.1.0"', 'edition = "2021"']
+    edition = EDITION.get(name, "2021")
+    lines = ["[package]", f'name = "{name}"', 'version = "0.1.0"', f'edition = "{edition}"']
     if build_rs:
         lines.append('build = "build.rs"')
     lines.append("")
@@ -219,10 +250,14 @@ def manifest(name, kind, src, features, deps, build_rs):
         lines += ["[lib]", f'name = "{name}"', f'path = "{src}"']
         if kind == "proc-macro":
             lines.append("proc-macro = true")
+        if kind == "staticlib":
+            lines.append('crate-type = ["staticlib"]')
         lines.append("")
     lines.append("[dependencies]")
     for d in deps:
-        if d in LOCAL:
+        if isinstance(d, tuple):   # (crate, dependency line) for this crate only
+            lines.append(f"{d[0]} = {d[1]}")
+        elif d in LOCAL:
             lines.append(f'{d} = {{ path = "../{d}" }}')
         else:
             lines.append(f"{d} = {DEP[d]}")

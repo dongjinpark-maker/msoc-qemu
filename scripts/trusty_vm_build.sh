@@ -79,7 +79,10 @@ GEN=$OUT/gen
 rm -rf "$OUT"
 mkdir -p "$GEN"
 
-# 1. Trusty
+# 1. Trusty. The device build is a release (ro.board.api_frozen=true): its interfaces that are
+# not frozen yet behave as their last frozen version, as Soong builds them
+# (patches/trusty-hardware-interfaces: KeyMint V6 reports V5, as the HALs and the feature file)
+RELEASE_AIDL_USE_UNFROZEN=false \
 TRUSTY_OUT=$ROOT/build/trusty-vm "$ROOT/scripts/trusty_build.sh" $PROJECT > $GEN/trusty_build.log 2>&1 ||
   { tail -20 $GEN/trusty_build.log >&2; exit 1; }
 cp $ROOT/build/trusty-vm/build-$PROJECT/lk.bin $GEN/$FILE.bin

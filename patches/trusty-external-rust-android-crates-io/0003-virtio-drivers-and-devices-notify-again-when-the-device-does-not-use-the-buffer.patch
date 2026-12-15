@@ -1,0 +1,131 @@
+virtio-drivers-and-devices, queue.rs: add_notify_wait_pop() notifies the device again when it
+has not used the buffers after 500 ms, and logs the indices both sides see.
+
+The driver spins in add_notify_wait_pop() until the device uses the buffers; nothing else ends
+the wait. Under concurrent KeyMint and Gatekeeper use the security VM's vsock to the TEE
+(virtio-msg over FF-A) once stopped there for 85 minutes: the EVENT_AVAIL request was answered,
+the TEE did not use the TX buffer, and the VM's spinning thread (priority 24) kept its TAs from
+running (logs/351). A device may be notified more than once for the same buffers, so the wait
+now notifies again every 500 ms (time from the generic timer's virtual count; a fixed number of
+waits where there is none) and says so once per power of two, with avail.idx, used.idx,
+last_used_idx and used.flags. The same function serves the vsock to Android (PCI), where a
+second notification is a second write to the notify address.
+
+diff --git a/crates/virtio-drivers-and-devices/src/queue.rs b/crates/virtio-drivers-and-devices/src/queue.rs
+index c1de170..8322034 100644
+--- a/crates/virtio-drivers-and-devices/src/queue.rs
++++ b/crates/virtio-drivers-and-devices/src/queue.rs
+@@ -25,6 +25,35 @@ use zerocopy::{FromBytes, FromZeros, Immutable, IntoBytes, KnownLayout};
+ 
+ use rust_support::thread::sleep;
+ 
++/// How long `add_notify_wait_pop` waits for the device to use the buffers before it notifies the
++/// device again.
++const RENOTIFY_AFTER_MS: u64 = 500;
++/// The same as a number of waits, where there is no counter to read the time from.
++const RENOTIFY_AFTER_SPINS: u32 = 1 << 22;
++
++/// Milliseconds from the generic timer's virtual count, where there is one.
++fn now_ms() -> Option<u64> {
++    #[cfg(target_arch = "aarch64")]
++    {
++        let (count, freq): (u64, u64);
++        // SAFETY: reading the generic timer's virtual count and frequency has no side effects.
++        unsafe {
++            core::arch::asm!(
++                "isb",
++                "mrs {0}, cntvct_el0",
++                "mrs {1}, cntfrq_el0",
++                out(reg) count,
++                out(reg) freq,
++                options(nomem, nostack, preserves_flags)
++            );
++        }
++        if freq >= 1000 {
++            return Some(count / (freq / 1000));
++        }
++    }
++    None
++}
++
+ /// The mechanism for bulk data transport on virtio devices.
+ ///
+ /// Each device can have zero or more virtqueues.
+@@ -327,7 +356,14 @@ impl<H: Hal, const SIZE: usize> VirtQueue<H, SIZE> {
+             transport.notify(self.queue_idx);
+         }
+ 
+-        // Wait until there is at least one element in the used ring.
++        // Wait until there is at least one element in the used ring. Nothing but the device ends
++        // this wait: when it has not used the buffers after RENOTIFY_AFTER_MS, notify it again
++        // (a device may get the same notification twice, virtio 1.2 section 2.7.13.3) and say so,
++        // since a notification the device did not act on would otherwise leave this thread
++        // spinning for good.
++        let mut since = now_ms();
++        let mut spins: u32 = 0;
++        let mut renotified: u32 = 0;
+         while !self.can_pop() {
+             // SAFETY: Trusty kernel booted and we're on a valid trusty thread.
+             #[cfg(feature = "trusty_sleep")]
+@@ -335,12 +371,61 @@ impl<H: Hal, const SIZE: usize> VirtQueue<H, SIZE> {
+ 
+             #[cfg(not(feature = "trusty_sleep"))]
+             spin_loop();
++
++            spins = spins.wrapping_add(1);
++            let now = now_ms();
++            let due = match (since, now) {
++                (Some(t0), Some(t)) => t.wrapping_sub(t0) >= RENOTIFY_AFTER_MS,
++                _ => spins >= RENOTIFY_AFTER_SPINS,
++            };
++            if due {
++                renotified += 1;
++                if renotified.is_power_of_two() {
++                    self.warn_not_used(token, renotified);
++                }
++                transport.notify(self.queue_idx);
++                since = now;
++                spins = 0;
++            }
++        }
++        if renotified > 0 {
++            log::warn!(
++                "virtqueue {}: the device used buffer {} after {} more notifications",
++                self.queue_idx,
++                token,
++                renotified
++            );
+         }
+ 
+         // SAFETY: These are the same buffers as we passed to `add` above and they are still valid.
+         unsafe { self.pop_used(token, inputs, outputs) }
+     }
+ 
++    /// Reports a buffer that the device has not used for a while, with the indices both sides see.
++    fn warn_not_used(&self, token: u16, renotified: u32) {
++        // SAFETY: `self.avail` and `self.used` point to valid, aligned, initialised,
++        // dereferenceable, readable instances of `AvailRing` and `UsedRing`.
++        let (avail_idx, used_idx, used_flags) = unsafe {
++            (
++                (*self.avail.as_ptr()).idx.load(Ordering::Acquire),
++                (*self.used.as_ptr()).idx.load(Ordering::Acquire),
++                (*self.used.as_ptr()).flags.load(Ordering::Acquire),
++            )
++        };
++        log::warn!(
++            "virtqueue {}: the device has not used buffer {} ({} ms): avail.idx {} (ours {}), \
++             used.idx {}, last_used_idx {}, used.flags {:#x}; notifying it again",
++            self.queue_idx,
++            token,
++            u64::from(renotified) * RENOTIFY_AFTER_MS,
++            avail_idx,
++            self.avail_idx,
++            used_idx,
++            self.last_used_idx,
++            used_flags
++        );
++    }
++
+     /// Advise the device whether used buffer notifications are needed.
+     ///
+     /// See Virtio v1.1 2.6.7 Used Buffer Notification Suppression

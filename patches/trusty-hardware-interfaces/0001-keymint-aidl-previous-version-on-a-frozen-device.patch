@@ -1,0 +1,36 @@
+security/keymint/aidl/rules.mk: with RELEASE_AIDL_USE_UNFROZEN=false the Rust library of the
+unfrozen KeyMint V6 is built as Soong builds it for a frozen device (--previous_api_dir,
+--previous_hash of V5) and reports V5. scripts/trusty_vm_build.sh security sets it: the device
+build is a release (ro.board.api_frozen=true) whose HALs and feature file are V5.
+The interface's own source root is passed with -N for the same reason (patches/trusty-trusty-user-base).
+
+diff --git a/security/keymint/aidl/rules.mk b/security/keymint/aidl/rules.mk
+index 1d9b4532..0152e27d 100644
+--- a/security/keymint/aidl/rules.mk
++++ b/security/keymint/aidl/rules.mk
+@@ -32,12 +32,24 @@ MODULE_AIDL_LANGUAGE := rust
+ MODULE_AIDL_PACKAGE := android/hardware/security/keymint
+ 
+ MODULE_AIDL_INCLUDES := \
+-	-I $(AIDL_DIR) \
++	-N $(AIDL_DIR) \
+ 	-I $(SECURECLOCK_AIDL_DIR) \
+ 
+ MODULE_AIDL_FLAGS := \
+ 	--stability=vintf \
+ 
++# Version 6 is not frozen yet. On a frozen (release) device Soong builds such an interface with
++# the last frozen version as the previous one (aidl_gen_rule.go: --previous_api_dir,
++# --previous_hash), and the library reports that version (5). Same here when the build says
++# that unfrozen interfaces are not used.
++ifeq (false,$(RELEASE_AIDL_USE_UNFROZEN))
++KEYMINT_AIDL_PREVIOUS := $(LOCAL_DIR)/aidl_api/android.hardware.security.keymint/5
++MODULE_AIDL_FLAGS += \
++	--previous_api_dir=$(KEYMINT_AIDL_PREVIOUS) \
++	--previous_hash=$(shell tail -1 $(KEYMINT_AIDL_PREVIOUS)/.hash) \
++
++endif
++
+ MODULE_AIDLS := \
+     $(AIDL_DIR)/$(MODULE_AIDL_PACKAGE)/Algorithm.aidl     \
+     $(AIDL_DIR)/$(MODULE_AIDL_PACKAGE)/AttestationKey.aidl     \

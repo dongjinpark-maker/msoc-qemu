@@ -1,14 +1,51 @@
 # 2026-12-16 P4: VTS of the security HALs, built from the Android 17 release sources
 # (scripts/vts_build.sh, scripts/security_vm_android_build.sh vts) and run as root from
-# /data/local/tmp/vts (scripts/vts_run.sh); device: security VM configuration
-== VtsAidlSecureClockTargetTest
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.48s
-== VtsAidlSharedSecretTargetTest
-~/qemu/src/trusty/hardware/interfaces/security/sharedsecret/aidl/vts/functional/SharedSecretAidlTest.cpp:475: Skipped
-ServicePresenceRequirements test applies only to 27Q2 VSR and newer.
-[  SKIPPED ] SharedSecretAidlTestBase.ServicePresenceRequirements (3 ms)
-[  PASSED  ] 7 tests.
-[  SKIPPED ] 1 test, listed below:
-[  SKIPPED ] SharedSecretAidlTestBase.ServicePresenceRequirements
-== VtsHalGatekeeperTargetTest
-[  PASSED  ] 14 tests.
+# /data/local/tmp/vts (scripts/vts_run.sh, results in build/vts/results); device: security VM
+# configuration (scripts/trusty_hals_build.sh vm). Results of the final images at the end.
+
+## first runs (images of commit 6bbe01b)
+SecureClock 2/2; SharedSecret 7/7 (+1 skip: ServicePresenceRequirements applies to VSR 27Q2 on);
+Gatekeeper 14/14 (EnrollSuccess 7.4 s, VerifySuccess 12.6 s, FailedAttemptDelay 86.7 s)
+RKP (VtsHalRemotelyProvisionedComponentTargetTest): 15 failed
+KeyMint (first 24 of 355 in 20 min, stopped): InstanceTest.AidlVersionInFeature and
+  FeatureVersionInAidl (TA 600, feature android.hardware.hardware_keystore 500),
+  AuthTest.TimeoutAuthentication and TimeoutAuthenticationMultiSid failed
+
+## RKP: the DICE chains (CSRs of both instances decoded on the host)
+default (KeyMint in the VM): [loader, trusty_security_vm, keymint], each with the RKP VM marker
+avf (the RKP VM instance):   [loader, rkp_vm]
+AVF docs (vm_remote_attestation.md): the vendor certificates up to the one handed to pvmfw carry
+  the marker (-70006); the AVF instance needs at least 2 trailing markers, KeyMint in a VM 3 on a
+  phone. Our loader certificate (android/pvmfw/dice_handover.c) had none, and hwtrust drops a
+  config descriptor without a security version for profiles android.16/18, so a marker alone did
+  not count. The loader certificate now has name, version, security version 1 and the marker.
+after: 31 passed, 24 skipped, 8 failed. All 8 are the default instance's profile:
+  Invalid payload at index 0: profile version "android.18" is less than "android.14" or greater
+  than "android.16"
+  ro.vendor.api_level 202604 maps to Vsr16 in hwtrust (profiles android.14-16); open-dice of the
+  release writes "android.18" for every certificate. A mismatch within the release, not ours.
+  (KeyMintInVmHasTrailingRkpVmMarkers counts the markers and then fails on the same profile.)
+
+## KeyMint version
+The release builds the frozen-device variant (RELEASE_AIDL_USE_UNFROZEN=false): the HAL reports
+V5 (VERSION "if true {5} else {6}", previous_api_dir V5), the feature is 500, the VM's TA was built
+with V6. The Trusty build now gets the same flag (scripts/trusty_vm_build.sh) and generates the
+KeyMint AIDL the same way (patches/trusty-hardware-interfaces/0001, own package roots with -N as
+Soong does: patches/trusty-trusty-user-base/0001); the VM's TA accepts V4 and V5
+(patches/trusty-trusty-user-app-keymint/0002). Logcat: "Change aidl_version from V6 to allowed V5".
+
+## SecureClock
+20 runs on an idle device: 4 failed (both "leading" and "lagging", once "Excessive latency
+131ms"); another run 0/2 ("Excessive latency detected: 166ms (max allowed: 100ms)", 170 ms). The
+test allows 100 ms for a round trip; a call to the VM takes 50 to 130 ms here and varies. Not a
+clock rate error.
+
+## AuthTest timeouts
+TimeoutAuthentication and TimeoutAuthenticationMultiSid fail also on an idle device. Gatekeeper's
+verify (system/gatekeeper/rust/ta) takes "now" for the token at its start, then reads and writes
+the failure record in secure storage; each write goes VM -> TEE -> storageproxyd -> RPMB and takes
+seconds, a verify about 5 s, more than the test's 3 s auth timeout window.
+
+## final images (crate patch 0003, Hafnium patch 0003, version and DICE changes above)
+SecureClock 2/2; SharedSecret 7/7 (+1 skip); Gatekeeper 14/14; RKP 31 passed, 24 skipped,
+8 failed (the profile above)

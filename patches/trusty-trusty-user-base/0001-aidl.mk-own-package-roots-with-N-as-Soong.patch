@@ -1,0 +1,21 @@
+make/aidl.mk: the module's own package roots are passed with -N, as Soong passes them, instead
+of -I. Both are searched for the version being built; only -I is searched when aidl loads the
+previous frozen version (--previous_api_dir, patches/trusty-hardware-interfaces), where the
+current copy of each type would be a duplicate ("Duplicate files found").
+
+diff --git a/make/aidl.mk b/make/aidl.mk
+index 1cb8ee9..c99e362 100644
+--- a/make/aidl.mk
++++ b/make/aidl.mk
+@@ -76,7 +76,10 @@ endif
+ MODULE_AIDL_INCLUDES ?=
+ AIDL_SRCS := $(call TOBUILDDIR,$(patsubst %.aidl,%.$(AIDL_EXT),$(MODULE_AIDLS)))
+ AIDL_RUST_GLUE_TOOL ?= system/tools/aidl/build/aidl_rust_glue.py
+-MODULE_AIDL_INCLUDES += $(foreach dir,$(sort $(foreach src,$(MODULE_AIDLS),$(call GET_AIDL_PACKAGE_ROOT,$(src)))), -I $(patsubst %/,%,$(dir)))
++# The module's own package roots go in with -N, as Soong passes them (aidl_gen_rule.go,
++# nextImports): the same as -I for the version being built, but not searched when aidl loads
++# the previous version (--previous_api_dir), whose own copy of the types would be a duplicate.
++MODULE_AIDL_INCLUDES += $(foreach dir,$(sort $(foreach src,$(MODULE_AIDLS),$(call GET_AIDL_PACKAGE_ROOT,$(src)))), -N $(patsubst %/,%,$(dir)))
+ 
+ ifeq ($(call TOBOOL,$(MODULE_AIDL_STABLE)),true)
+ MODULE_AIDL_VERSION ?= 1

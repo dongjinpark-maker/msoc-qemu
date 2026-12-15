@@ -16,7 +16,9 @@
 #                       vold and suspend interfaces for storageproxyd
 #   src/a17/external/selinux: libsepol and secilc, the policy compiler (scripts/secilc_build.sh)
 #   src/a17/system/libvintf, system/tools/hidl: the VINTF test helper of the VTS tests
-#                       (scripts/vts_build.sh) and the headers it needs
+#                       (scripts/vts_build.sh) and the headers it needs; external/jsoncpp,
+#                       external/avb, platform_testing, tools/security, external/rust/cxx: the
+#                       other parts of the KeyMint, RKP and Rust VTS tests
 #   src/a17/crates.io   crates that Android does not ship because Soong does not need them
 #                       (build-script helpers), from crates.io, checked by SHA-256
 #   src/a17/device-libs libbinder_ndk.so, liblog.so and libbinder_rpc_unstable.so of the device
@@ -75,7 +77,7 @@ sparse_repo external/rust/android-crates-io platform/external/rust/android-crate
   $(for c in $CRATES; do echo crates/$c; done)
 # for scripts/gatekeeper_storage_build.sh, what the Trusty tree does not have: libfstab, the GSI
 # header, the wakelock library and the vold and suspend interfaces
-sparse_repo system/fs/fs_mgr platform/system/fs/fs_mgr libfstab
+sparse_repo system/fs/fs_mgr platform/system/fs/fs_mgr libfstab include
 sparse_repo system/gsid platform/system/gsid include
 sparse_repo hardware/libhardware_legacy platform/hardware/libhardware_legacy include
 sparse_repo system/hardware/interfaces platform/system/hardware/interfaces suspend/aidl vold
@@ -85,6 +87,18 @@ sparse_repo external/selinux platform/external/selinux libsepol secilc
 # for scripts/vts_build.sh: the VINTF test helper of the VTS tests and the headers it needs
 sparse_repo system/libvintf platform/system/libvintf include libaidlvintf_test_helper
 sparse_repo system/tools/hidl platform/system/tools/hidl utils/include metadata/include
+# for the KeyMint VTS (scripts/vts_build.sh): jsoncpp headers (the device's libjsoncpp.so is linked)
+# and libavb with its user-space part
+sparse_repo external/jsoncpp platform/external/jsoncpp include
+sparse_repo external/avb platform/external/avb libavb libavb_user libavb_ab
+# libcppbor of the release (system/libcppbor; the Trusty tree has the older external/libcppbor,
+# without Item::asBool)
+sparse_repo system/libcppbor platform/system/libcppbor
+# the rdroidtest harness of the Rust VTS tests; hwtrust (the DICE chain and CSR checks of the
+# KeyMint and RKP VTS) with cxx, its C++ bridge (scripts/security_vm_android_build.sh vts)
+sparse_repo platform_testing platform/platform_testing libraries/rdroidtest
+sparse_repo tools/security platform/tools/security remote_provisioning/hwtrust
+sparse_repo external/rust/cxx platform/external/rust/cxx
 
 mkdir -p $A17/crates.io
 echo "$CRATES_IO" | while read -r name ver sum; do
@@ -108,6 +122,8 @@ mkdir -p $A17/device-libs
 [ -f $A17/device-libs/SYSTEM/lib64/libvintf.so ] || \
   $ZR get $DEVICE_TF $A17/device-libs \
     'SYSTEM/lib64/(libbinder|libutils|libc\+\+|libbase|libcutils|libvintf|libvendorsupport|libcrypto)\.so'
+[ -f $A17/device-libs/SYSTEM/lib64/libjsoncpp.so ] || \
+  $ZR get $DEVICE_TF $A17/device-libs 'SYSTEM/lib64/libjsoncpp\.so'
 mkdir -p $ROOT/src/ndk
 [ -f $ROOT/src/ndk/android-ndk-r29/source.properties ] || \
   $ZR get $NDK_ZIP $ROOT/src/ndk 'android-ndk-r29/(toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/(include/.+|lib/aarch64-linux-android/(35/[^/]+|libc\+\+_static\.a|libc\+\+abi\.a))|source\.properties|NOTICE)'

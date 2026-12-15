@@ -25,8 +25,12 @@
 #   -> build/security-vm-android/{trusty_security_vm_launcher,
 #      android.hardware.security.keymint-service.trusty_system_vm}
 #        scripts/security_vm_android_build.sh vts
-#   -> the VTS tests in Rust of the same workspace (scripts/vts_build.sh calls it):
+#   -> the VTS parts in Rust of the same workspace (scripts/vts_build.sh calls it):
 #      build/security-vm-android/vts/VtsAidlSecureClockTargetTest
+#      build/security-vm-android/vts/hwtrust/   the Rust part of libhwtrust_cxx (the DICE chain
+#          and CSR checks of the KeyMint and RKP VTS): libhwtrust_cxx_bridge.a, the C++ code that
+#          cxxbridge generates for it (lib.rs.cpp, include/hwtrust/lib.rs.h, include/rust/cxx.h)
+#          and the wrappers of BoringSSL's inline functions for bssl-sys (bssl_sys_staticfns.c)
 # Inputs: scripts/trusty_fetch.sh, scripts/keymint_hal_fetch.sh (device libraries, NDK sysroot,
 #         build-script crates), scripts/aidl_build.sh.
 set -euo pipefail
@@ -127,6 +131,17 @@ $BINDGEN $BINDER/rust/rpcbinder/BinderBindings.hpp -o $GEN/binder_rpc_unstable_b
   -- -x c++ -std=c++17 -I $BINDER/include_rpc_unstable $CFLAGS
 sed -i '1i #![allow(non_camel_case_types, non_snake_case, non_upper_case_globals, dead_code)]' \
   $GEN/binder_rpc_unstable_bindgen.rs
+if [ "${1:-}" = vts ]; then
+  # boringssl/Android.bp: libbssl_sys_raw (bindgen with handle_static_inline)
+  BSSL=$TT/external/boringssl/src
+  $BINDGEN $BSSL/rust/bssl-sys/wrapper.h -o $GEN/bssl_sys_bindgen.rs --no-derive-default \
+    --enable-function-attribute-detection --use-core --default-macro-constant-type=signed \
+    --rustified-enum=point_conversion_form_t \
+    --allowlist-file='.*[[:punct:]]include[[:punct:]]openssl[[:punct:]].*\.h' \
+    --allowlist-file='.*[[:punct:]]rust_wrapper\.h' \
+    --experimental --wrap-static-fns --wrap-static-fns-path $GEN/bssl_sys_staticfns \
+    -- --target=$TARGET$API --sysroot=$SYSROOT -I $BSSL/include -I $BSSL/rust/bssl-sys
+fi
 $CLANG_DIR/bin/clang++ $CFLAGS -std=c++20 -O2 -fPIC -c $BINDER/rust/src/cpp/binder_rust.cpp \
   -o $GEN/binder_rust.o
 $CLANG_DIR/bin/llvm-ar rcs $GEN/libbinder_rs_compat.a $GEN/binder_rust.o
@@ -162,10 +177,21 @@ export CARGO_HOME=$OUT/cargo-home
 export RUSTC_BOOTSTRAP=1   # -Z flags on the release toolchain, as Soong does
 cd $OUT/ws
 if [ "${1:-}" = vts ]; then
-  cargo build --offline --release --bin vts_secureclock
+  cargo build --offline --release -p vts_secureclock -p hwtrust_cxx_bridge
   mkdir -p $OUT/vts
   $CLANG_DIR/bin/llvm-strip -o $OUT/vts/VtsAidlSecureClockTargetTest $OUT/target/$TARGET/release/vts_secureclock
   echo "VtsAidlSecureClockTargetTest: $(stat -c %s $OUT/vts/VtsAidlSecureClockTargetTest) bytes"
+  # libhwtrust_cxx (hwtrust/cxxbridge/Android.bp): the generator runs on the host
+  HW=$OUT/vts/hwtrust BRIDGE=$A17/tools/security/remote_provisioning/hwtrust/cxxbridge/lib.rs
+  rm -rf $HW
+  mkdir -p $HW/include/hwtrust $HW/include/rust
+  cargo build --offline --release --target x86_64-unknown-linux-gnu --bin cxxbridge
+  CXXBRIDGE=$OUT/target/x86_64-unknown-linux-gnu/release/cxxbridge
+  $CXXBRIDGE $BRIDGE --header > $HW/include/hwtrust/lib.rs.h
+  $CXXBRIDGE $BRIDGE > $HW/lib.rs.cpp
+  cp $A17/external/rust/cxx/include/cxx.h $HW/include/rust/cxx.h
+  cp $OUT/target/$TARGET/release/libhwtrust_cxx_bridge.a $GEN/bssl_sys_staticfns.c $HW/
+  echo "hwtrust: $(stat -c %s $HW/libhwtrust_cxx_bridge.a) bytes"
   exit 0
 fi
 cargo build --offline --release --bin trusty_security_vm_launcher --bin keymint_hal_system_vm

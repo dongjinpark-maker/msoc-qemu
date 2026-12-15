@@ -1,0 +1,24 @@
+security_vm/ipc_manager.rs: the VM TA accepts KeyMint V4 and V5 from its HAL as the TEE TA
+(ipc_manager_tee.rs) does. The system_ext HAL of a frozen (release) device serves V5 and says so
+(set_hal_version); the TA ignored it and kept V6. With the interface reporting V5
+(patches/trusty-hardware-interfaces) the KeyMint VTS wants attestation version 500, not 600.
+
+diff --git a/security_vm/ipc_manager.rs b/security_vm/ipc_manager.rs
+index e4a3e4b..3fb0b52 100644
+--- a/security_vm/ipc_manager.rs
++++ b/security_vm/ipc_manager.rs
+@@ -190,7 +190,13 @@ fn keymint_ta(rpc: Arc<VmTrustyRpc>) -> KmResult<KeyMintTa> {
+         kmr_crypto_boring::implementation(Box::new(TrustyRng), Box::new(TrustyMonotonicClock));
+     let hw_crypto_key = trusted_hal::new_hw_crypto_key()?;
+     let dev = device_impl(rpc, hw_crypto_key.clone());
+-    let mut ta = KeyMintTa::new(hw_info, RpcInfo::V3(rpc_info_v3), imp, dev);
++    // As the TEE TA (ipc_manager_tee.rs): the system_ext HAL tells the TA the KeyMint version it
++    // serves (set_hal_version), V5 on a frozen (release) device; the TA then behaves as that
++    // version (attestation version, tags) instead of ignoring the request.
++    let mut config = kmr_ta::Config::default();
++    config.allowed_aidl_versions =
++        vec![kmr_ta::KeyMintHalVersion::V4, kmr_ta::KeyMintHalVersion::V5];
++    let mut ta = KeyMintTa::new_with_config(hw_info, RpcInfo::V3(rpc_info_v3), imp, dev, config);
+     ta.set_device_hmac(Box::new(VmDeviceHmac::new(hw_crypto_key)?));
+ 
+     // TODO(b/496466715): Make Root of Trust parsing optional until KeyMint RoT forwarding
