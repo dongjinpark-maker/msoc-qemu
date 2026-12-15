@@ -1,0 +1,60 @@
+# 2026-12-16 P4: KeyMint VTS stopped at RsaWithRkpAttestation - the VM KeyMint TA at its 5
+# connections, and the VM kernel heap used up by connection requests nobody withdrew
+# device: scripts/s1_launch.sh with the set of scripts/trusty_hals_build.sh vm (logs/351 images)
+
+## 1. what happened
+VTS_TIMEOUT=28800 scripts/vts_run.sh VtsAidlKeyMintTargetTest, started 06:01 (device 21:01 GMT),
+right after the RKP VTS (20:59-21:01). 45 tests OK, then no output after 21:04:44:
+  21:04:44.342 servicemanager: Caller(pid=13376 VTS) Found ...IRemotelyProvisionedComponent/default
+  21:04:46.261 E libbinder.RpcSession: Could not POLLOUT after connect() on non-blocking socket: DEAD_OBJECT
+  21:04:46.264 W libbinder.Binder: ... android.os.IAccessor, function: addConnection ... took 2022ms
+  21:04:46.269 W BackendUnifiedServiceManager: Accessor failed with transient error, returning null to retry
+  (the same every 3 s; IKeyMintDevice of the same TA answered until 21:04:43)
+VM log: nothing from 3822 s (21:04:30) to 5625 s (21:34:32), then
+  ssize_t heap_grow(size_t):514: failed to grow kernel heap by 0x2000 bytes
+  Rust in Trusty kernel panicked at '.../virtio-drivers-and-devices/src/device/socket/
+  connectionmanager.rs:828': called `Result::unwrap()` on an `Err` value: AllocError
+  Backtrace for thread: virtio_vsock_rx ... HALT: spinning forever
+No "has not used buffer" warning (logs/351 re-notify): another stop.
+
+## 2. cause
+- The VM KeyMint TA (security_vm/ipc_manager.rs) serves 5 ports (commservice, KeyMint,
+  provisioning, RKP, SecureClock) with MAX_CONNECTION_COUNT 5 for all of them. The tipc Manager
+  masks every port at the limit (handle_set.rs add_connection), so a new connection stays pending
+  in the port until one closes.
+- In the VM configuration every client process has its own binder RPC session per service
+  (servicemanager -> IAccessor in trusty_security_vm_launcher -> vsock to the VM). keystore2
+  holds KeyMint and SecureClock, the commservice peer one, others one each; the VTS test held
+  KeyMint and then asked for RKP: one more than the TA took. In the TEE configuration one HAL
+  process carries all clients, so 5 is enough there.
+- Linux ends the connect() after 2 s (vsock_connect_timeout, no RST is sent) and the accessor
+  retries with a new source port. In the VM each request got a VsockConnection, a TIPC channel
+  waiting on the TA's port and a 4 KiB receive buffer (deferred_accept of the vsock tx thread),
+  and nothing removed them: about 600 requests in 30 minutes used up the VM kernel heap.
+
+## 3. changes
+- patches/trusty-trusty-user-app-keymint/0003: MAX_CONNECTION_COUNT 16 (TA heap 400 KB).
+- patches/trusty-external-trusty-lk/0001 (vsock-rust, vsock.rs): a deferred request carries the
+  time it was queued; while any wait the tx thread wakes at least once a second and drops those
+  older than 10 s with a warning, closing the connecting TIPC channel (withdrawn from the port)
+  and freeing the request. The TEE uses the same code for the VM's connections to it.
+- built: trusty_build.sh msoc-trusty-hafnium, tfa_build.sh msoc, trusty_vm_build.sh security,
+  trusty_hals_build.sh vm.
+The VM Gatekeeper TA takes 3 connections (gatekeeperd and test processes use it); unchanged.
+
+## 4. checks
+- both images have the new code (strings in build/trusty-hafnium/.../lk.elf and the VM lk.elf).
+- raw vsock connections from the host (root, a test program: 20 connect() to CID 200 port 22,
+  the first kept 40 s): the first connected, the other 19 ended after 2.0 s (ETIMEDOUT), and the
+  VM dropped each 10 s later:
+    [305.1] WARN - dropping vsock connection request from VsockAddr { cid: 2, port: ... } to
+            port 22: not accepted by its TIPC service in 10s     (19 times, 305-342 s)
+  Only one connected because the TA's RpcServer reads the client's ID in on_connect: a
+  connection that sends nothing holds the TA's single event loop until it closes
+  ([373.2] RpcServer: Failed to read ID for client connecting to RPC server: DEAD_OBJECT).
+  libbinder clients send it at once; unchanged, noted.
+- VTS_ARGS='--gtest_filter=*RkpAttestation*' scripts/vts_run.sh VtsAidlKeyMintTargetTest:
+  PASSED 2 (Rsa/EcdsaWithRkpAttestation, 47 s). Then, as on the stopped run, the RKP VTS first
+  (31 passed / 24 skipped / 8 failed, the profile failures of logs/350) and the two again: PASSED 2.
+  No "dropping" warning besides the 19 of the raw test, no panic.
+- full KeyMint VTS: see logs/350.

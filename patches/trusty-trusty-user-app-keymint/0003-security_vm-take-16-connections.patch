@@ -1,0 +1,25 @@
+security_vm/ipc_manager.rs: the VM KeyMint TA takes 16 connections instead of 5.
+
+In the VM configuration each client process has its own binder RPC session (one vsock
+connection) to each service of the TA: keystore2 (KeyMint, SecureClock), rkpd, the commservice
+peer, and test processes. The tipc Manager stops accepting on all five ports at the limit; with
+keystore2 and the other holders connected, the KeyMint VTS RkpAttestation tests, which hold
+KeyMint and then connect to the remotely provisioned component, waited for good (logs/352). The
+TEE TA (ipc_manager_tee.rs) keeps 5: there one HAL process carries all clients.
+
+diff --git a/security_vm/ipc_manager.rs b/security_vm/ipc_manager.rs
+--- a/security_vm/ipc_manager.rs
++++ b/security_vm/ipc_manager.rs
+@@ -48,7 +48,11 @@
+ use vmm_obj::get_vmm_obj;
+ use zerocopy::FromBytes;
+ 
+-const MAX_CONNECTION_COUNT: usize = 5;
++// Each client process holds its own binder RPC session (one vsock connection) per service: keystore2
++// (KeyMint, SecureClock), rkpd, the commservice peer, and test processes that use KeyMint and the
++// remotely provisioned component at once. The Manager stops accepting on every port when this
++// count is reached, so a sixth session used to wait until another closed.
++const MAX_CONNECTION_COUNT: usize = 16;
+ const PORT_COUNT: usize = 5;
+ const COMMSERVICE_PORT: &str = "com.android.trusty.keymint.commservice";
+ const KEYMINT_DEVICE_PORT: &str = "android.hardware.security.keymint.IKeyMintDevice/default";

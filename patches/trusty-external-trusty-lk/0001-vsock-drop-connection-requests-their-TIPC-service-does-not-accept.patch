@@ -1,0 +1,127 @@
+vsock-rust, vsock.rs: the tx thread drops a vsock connection request whose TIPC service has not
+accepted it after 10 s, closing the connecting TIPC channel and freeing the request.
+
+A vsock connection request to a TIPC port is accepted toward the peer only when the TIPC service
+accepts the channel. A service at its connection limit (tipc Manager masks its ports) leaves the
+channel pending. Linux ends connect() after its timeout (2 s by default) without telling the
+other side (vsock_connect_timeout sends no RST), and libbinder's accessor retries every 3 s with
+a new source port, so each attempt left a TIPC channel, a VsockConnection and a 4 KiB receive
+buffer in the security VM. During the KeyMint VTS the VM KeyMint TA was at its 5 connections; 30
+minutes of retries used up the VM kernel heap and the vsock rx thread panicked (AllocError,
+connectionmanager.rs) (logs/352). The deferred requests now carry the time they were queued;
+while any wait, the tx thread wakes at least once a second and drops the ones older than 10 s
+with a warning.
+
+diff --git a/dev/virtio/vsock-rust/src/vsock.rs b/dev/virtio/vsock-rust/src/vsock.rs
+index cc411bd..f894a77 100644
+--- a/dev/virtio/vsock-rust/src/vsock.rs
++++ b/dev/virtio/vsock-rust/src/vsock.rs
+@@ -126,6 +126,25 @@ pub(crate) struct VmRef;
+ 
+ const ACTIVE_TIMEOUT: Duration = Duration::from_secs(5);
+ 
++/// How long a vsock connection request may wait for its TIPC service to accept it.
++///
++/// A TIPC service that is at its connection limit leaves new connections pending. A Linux peer
++/// gives up on connect() after its timeout (2 s by default) without telling us (no RST is sent),
++/// and a client that retries makes a new request each time, so a request still waiting after
++/// this long is dropped, with its TIPC channel, instead of being kept for good.
++const DEFERRED_ACCEPT_TIMEOUT: Duration = Duration::from_secs(10);
++/// How often the tx thread wakes to drop such requests while some are waiting.
++const DEFERRED_ACCEPT_CHECK: Duration = Duration::from_secs(1);
++
++extern "C" {
++    fn current_time_ns() -> u64;
++}
++
++fn now_ns() -> u64 {
++    // SAFETY: current_time_ns only reads the platform timer.
++    unsafe { current_time_ns() }
++}
++
+ const fn check_port_name(name: &'static CStr) -> &'static CStr {
+     if name.to_bytes().len() >= IPC_PORT_PATH_MAX as usize {
+         panic!("Port name exceeds the IPC_PORT_PATH_MAX limit");
+@@ -1345,14 +1364,42 @@ where
+     let _tx_action_queue_evt_href = attach_event_client(&device.tx_action_queue.client);
+ 
+     loop {
++        // Drop connection requests that their TIPC service has not accepted in time (see
++        // DEFERRED_ACCEPT_TIMEOUT). Closing the connecting TIPC channel withdraws it from the
++        // service's port; dropping the vsock Connection frees its receive buffer.
++        if !deferred_accept.is_empty() {
++            let now = now_ns();
++            deferred_accept.retain(
++                |(_c, metadata, queued_ns): &(_, VsockConnectionMetadata, u64)| {
++                    if now.saturating_sub(*queued_ns) < DEFERRED_ACCEPT_TIMEOUT.as_nanos() as u64 {
++                        return true;
++                    }
++                    warn!(
++                        "dropping vsock connection request from {:?} to port {}: not accepted by \
++                         its TIPC service in {:?}",
++                        metadata.peer, metadata.local_port, DEFERRED_ACCEPT_TIMEOUT
++                    );
++                    let _ = vsock_connection_lookup_peer(
++                        &device.connections,
++                        metadata.peer,
++                        metadata.local_port,
++                        |_| ConnectionStateAction::Remove,
++                    );
++                    false
++                },
++            );
++        }
++        let wait =
++            if deferred_accept.is_empty() { timeout } else { timeout.min(DEFERRED_ACCEPT_CHECK) };
++
+         let mut href = HandleRef::default();
+-        let mut ret = device.handle_set.handle_set_wait(&mut href, timeout);
++        let mut ret = device.handle_set.handle_set_wait(&mut href, wait);
+         if ret == Err(LkError::ERR_NOT_FOUND) {
+             // handle_set_wait returns ERR_NOT_FOUND if the handle_set is empty
+             // but we can wait for it to become non-empty using handle_wait.
+             // Once that that returns we have to call handle_set_wait again to
+             // get the event we care about.
+-            ret = device.handle_set.handle_wait(&mut href.emask(), timeout);
++            ret = device.handle_set.handle_wait(&mut href.emask(), wait);
+             if ret != Err(LkError::ERR_TIMED_OUT) {
+                 info!("handle_wait on handle set returned: {ret:?}");
+                 continue;
+@@ -1360,6 +1407,10 @@ where
+             // fall through to ret == ERR_TIMED_OUT case, then continue
+         }
+         if ret == Err(LkError::ERR_TIMED_OUT) {
++            if wait < timeout {
++                // Woke only to check the deferred connection requests.
++                continue;
++            }
+             info!("tx inactive for {timeout:?} ms");
+             timeout = Duration::MAX;
+             device.print_stats();
+@@ -1407,7 +1458,7 @@ where
+                                         warn!("failed to accept connection {e:?}");
+                                     }
+                                 }
+-                                None => deferred_accept.push((c, action.metadata)),
++                                None => deferred_accept.push((c, action.metadata, now_ns())),
+                             }
+                         }
+                     }
+@@ -1520,7 +1571,7 @@ where
+                     // not be in the deferred_accept list if the tx thread has not had a chance to
+                     // handle the accept action enqueued by the rx thread. In that case the
+                     // connection is added to the pending_accept buffer.
+-                    let idx = deferred_accept.iter().position(|(_req, metadata)| {
++                    let idx = deferred_accept.iter().position(|(_req, metadata, _queued_ns)| {
+                         metadata.peer == c.metadata.peer
+                             && metadata.local_port == c.metadata.local_port
+                     });
+@@ -1530,7 +1581,7 @@ where
+                             // order of the remaining elements, but they're all for distinct connections and
+                             // it doesn't matter if those don't get processed in the order they were
+                             // received.
+-                            let (c, _metadata) = deferred_accept.swap_remove(found_idx);
++                            let (c, _metadata, _queued_ns) = deferred_accept.swap_remove(found_idx);
+                             // TODO: report errors properly
+                             device.connection_manager.accept(c).unwrap();
+                         }
