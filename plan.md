@@ -341,7 +341,20 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
   3. release의 Hafnium은 SPMD가 보내는 `FFA_INTERRUPT`도 normal world의 FF-A 호출로 보고 버전을 고정한다. LK가 AVB를 하는 동안 Trusty timer가 오면 pKVM의 `FFA_VERSION 1.2`가 거절되고 pKVM이 뜨지 못한다. `patches/trusty-external-hafnium/0002`.
   4. tree의 prebuilt `aidl`은 release보다 새것이라 Trusty의 AIDL C++ 출력이 컴파일되지 않는다.
   5. 재부팅 직후에는 Trusty 왕복이 96 ms까지 늘었다. guest load가 2 아래로 내려간 뒤 잰다.
-- **남은 것**: attestation(14개)은 시험용 attestation key를 넣는 일로 이어진다. Gatekeeper HAL과 `storageproxyd`는 여전히 Android 16 prebuilt다. S4 구성(Trusty dispatcher)은 Android 17 tree로 빌드하지 않았다. `src/trusty`에 이전 toolchain의 git object와 `prebuilts/rust` 1.82(쓰지 않음)가 남아 있다. Android 16 tree의 빌드 결과는 `build/trusty-hafnium-a16`에 두었다.
+- **남은 것**: attestation(14개)은 시험용 attestation key를 넣는 일로 이어진다. S4 구성(Trusty dispatcher)은 Android 17 tree로 빌드하지 않았다. (같은 날 해결, 아래 절) Gatekeeper HAL과 `storageproxyd`가 Android 16 prebuilt인 것, `src/trusty`의 이전 git object와 `prebuilts/rust` 1.82, `build/trusty-hafnium-a16`.
+
+### 2026-12-15 — Gatekeeper HAL과 `storageproxyd`도 Android 17로, 잠금 해제 시험
+
+사용자 지시: Android 16 prebuilt로 남은 둘과 CTS의 잠금 해제 실패를 먼저 한다. 쓰지 않는 빌드 결과와 이전 git object를 지워 6 GB를 확보한다. 구성은 `architecture.md` 3절 "Trusty를 Android 17 release로" 끝 문단.
+
+- **결과**: Gatekeeper HAL과 `storageproxyd`를 Android 17 소스에서 AOSP 빌드 없이 만든다(`scripts/gatekeeper_storage_build.sh`, 5초). 기기에서 쓰는 library가 `libbinder_ndk`, `liblog`, `libdl`, `libc`뿐이라 odm에 넣던 Android 16 library 여섯을 뺐다. 새로 만든 기기에서 `trusty_hals_test.sh --reboot` 19항목 통과, CTS Keystore module은 전과 같은 통과 1,350, 실패 15다(`logs/339_a17_gatekeeper_storage_and_unlock_test.log`).
+- **잠금 해제 시험**: Trusty 쪽 문제가 아니다. 시험은 PIN과 Enter를 보낸 뒤 5초 안에 잠금이 풀리기를 기다린다. 그런데 SystemUI는 frame 하나에 평균 2~4초, 입력 하나에 3~8초가 걸린다. 그래서 잠금이 늦게 풀리거나 PIN 숫자가 빠진 채 Enter가 처리된다. PIN 확인(Gatekeeper 포함)은 0.85~1.33초다. animation을 끄거나 해상도를 반으로 줄여도 실패했다. guest의 화면을 host에서 그리지 않는 한(2026-12-13 결정으로 하지 않음) 이 기기에서는 통과하지 않는다.
+- **정리**: `build/trusty-hafnium-a16`(2.0 GB)과 `src/trusty/prebuilts/rust`(1.82, 2.4 GB)를 지웠다. `src/trusty`에서는 대부분이 쓰이지 않는 object인 pack만 다시 만들었다(1.4 GB 확보, 다시 쓴 양 약 0.1 GB). 모두 약 5.8 GB다. 쓰이지 않는 object가 0.5 GB 더 있지만, 그 pack 넷(`prebuilts/misc` 등)은 2.9 GB를 다시 써야 해서 두었다.
+- **알아 둘 것**:
+  1. `trusty_hals_test.sh`의 SELinux 검사는 `dmesg`만 봤다. logd의 auditd가 뜬 뒤의 거부는 logcat에만 있어서 놓쳤다. 이제 둘 다 본다. `storageproxyd`의 거부 셋은 알려진 것으로 둔다: GSI 표시 검사, `fs_ready` property(Android 16판도 같았다), Android 17판의 vold 조회(거부되면 이전처럼 `/proc/mounts`를 본다). stock 정책은 바꾸지 않는다.
+  2. Android 17에서 `fs_mgr`는 `system/core` 밖(`platform/system/fs/fs_mgr`)으로 옮겨졌다.
+  3. Soong의 전역 flag(C `gnu23`, C++ `gnu++23`, 경고 예외)를 주지 않으면 `libbase`가 컴파일되지 않는다.
+- **남은 것**: attestation(14개). S4 구성은 Android 17 tree로 빌드하지 않았다.
 
 ## 5. 현재 상태와 다음 할 일
 
@@ -356,7 +369,7 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
   | (없음) | EL3_Monitor만 | S3f까지의 구성 |
 
   값을 바꾸면 기기를 내린 뒤 다시 빌드하고 다시 띄운다. `MACHINE_SELECT=virt`로 바꾸면 S3d 구성이다.
-- **기기 상태** (2026-12-15 01:50): 기기가 떠 있다(00:24 `scripts/s1_launch.sh`로 새로 만듦, Android 17 Trusty, KeyMint HAL V5, vCPU 8개). 내릴 때 상태를 남기려면 `cvd stop`, 올릴 때는 만들 때와 같은 flag를 준 `cvd start`(4절 "부팅 시간 확인과 `cvd start`"). 그 전의 기기는 12-14 밤에 목록에서 없어졌다(누가 지웠는지 모른다).
+- **기기 상태** (2026-12-15 09:10): 기기가 떠 있다(09:01 `scripts/s1_launch.sh`로 새로 만듦, Android 17 Trusty, Android 17 소스의 HAL 셋, vCPU 8개). 내릴 때 상태를 남기려면 `cvd stop`, 올릴 때는 만들 때와 같은 flag를 준 `cvd start`(4절 "부팅 시간 확인과 `cvd start`"). 그 전의 기기는 12-14 밤에 목록에서 없어졌다(누가 지웠는지 모른다).
 - **동작 시간** (2026-12-13): reset → 홈 화면이 약 414초에서 234 ~ 266초가 됐다. 더 줄일 후보와 예상은 다음과 같다. 1 ~ 4는 guest가 보는 구성이 바뀌므로 사용자가 정한다. **사용자 결정(2026-12-13): 3은 나빠지는 것이 없으면 진행, 1·2·4는 기존 동작이 달라지므로 하지 않는다.** 그 뒤의 값은 `sys.boot_completed`까지 104 ~ 116초, 홈 화면까지 177 ~ 187초다(처음 268.6초, 413.6초).
   1. guest 그래픽을 host에서 그리기(`--gpu_mode=gfxstream_guest_angle_host_swiftshader` 계열). 지금은 guest 안의 SwiftShader가 TCG 위에서 화면을 그린다. `sys.boot_completed` 뒤 launcher가 뜰 때까지의 110초가 대부분 SystemUI와 launcher의 시작이고, composer와 SurfaceFlinger도 부팅 동안 CPU 100초를 쓴다. 우리 QEMU 빌드에 rutabaga(gfxstream) 지원을 넣어야 하고(Cuttlefish 호스트 패키지에 library는 있다) 동작 여부는 해 봐야 안다. 가장 큰 폭이 기대되는 항목이다.
   2. boot animation 끄기(`--enable_bootanimation=false`). 부팅 동안 animation을 그리는 CPU가 빠진다.
@@ -373,7 +386,7 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
   4. 부팅 관련 HW 블록 모델(원래 목표의 다음 단계). BL1(`tfa/plat/msoc/stage_stub.S`, jump만 한다)과 BL2(`tfa/plat/msoc/bl2_dummy.S`, 할 일 없이 돌아간다)에 실제 일(BL1의 EPBL load와 검증, clock·PMIC·DRAM 초기화)을 넣는 것도 여기에 묶는다.
 - **사용자에게 확인할 것**:
   - cslv의 P-384 옵션이 쓰는 실제 `sign_type`/`key_type` 값, hash, `r`/`s` 배치, 서명 범위, padding 방식. 지금은 공개 헤더의 필드 배치만 따르고 나머지는 프로젝트에서 정했다(`tfa/plat/msoc/include/msoc_secure_boot.h`).
-  - Trusty 소스 tree가 `src/trusty`에 30 GB를 차지한다(2026-12-15에 Android 17 release로 올린 뒤. 이전 toolchain의 git object가 남아 있다).
+  - Trusty 소스 tree가 `src/trusty`에 26 GB를 차지한다(2026-12-15에 Android 17 release로 올리고 정리한 뒤).
   - QEMU에 upstream 수정 하나를 backport했다(`patches/qemu/0002`). v11.2.0이 나오면 QEMU를 올리고 이 패치를 뺄지 정한다. 이전 실행 파일(`…v11.1.0-before-wfe-fix`)은 2026-12-11 사용자 지시로 지웠다. 비교가 필요하면 `patches/qemu/0002` 없이 다시 빌드한다.
 - **알려진 미해결 관찰**: Trusty driver는 내릴 수 없다(4절 "kernel의 Trusty driver와 TIPC"). LK가 fastboot에 들어가기 전에 slot의 tries를 줄인다. metadata가 새것인 단독 실행에서 fastboot → reboot을 하면 다음 부팅이 한 번 slot b를 고른다. sensors gate(`scripts/sensors_gate.py`)는 재부팅 hang을 막는 우회이고 여러 번의 smoke test에서 통과했지만 원인을 없앤 것은 아니다.
 - **작업 방식** (2026-12-11 사용자 결정): 기본 effort는 `high`. 어려운 일(firmware bring-up, 출력 없는 hang의 원인 찾기, Trusty의 Hafnium interrupt driver 같은 것)은 `xhigh` session을 따로 만들어 진행한다.
@@ -422,6 +435,7 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
    scripts/ko_test.sh trusty             # Trusty driver + TIPC. 같은 구성에서. driver는 시험 뒤에도 올라가 있다(KEEP=1)
    scripts/vendor_boot_build.sh          # AUTOLOAD=1인 module을 부팅 때 올리는 vendor_boot, vbmeta -> build/android
    scripts/vendor_boot_test.sh           # 기기 없이: 위 script의 검사와 launch의 이미지 선택 시험 (15초)
+   scripts/keymint_hal_build.sh; scripts/gatekeeper_storage_build.sh   # HAL 셋(Android 17 소스) -> build/keymint-hal, build/gatekeeper-storage
    scripts/trusty_hals_build.sh          # KeyMint, Gatekeeper를 Trusty로: odm, super, vbmeta -> build/android-trusty (4a의 Hafnium 구성 빌드 뒤)
    scripts/trusty_hals_test.sh --reboot  # 위 구성으로 띄운 기기에서: HAL process, key, PIN, 재부팅 뒤 PIN으로 열기
    scripts/cts_fetch.sh && scripts/cts_run.sh   # CTS의 Keystore module만 받아 실행 (약 1시간, 4절 "CTS의 Keystore module")
@@ -431,11 +445,11 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
    - `scripts/vendor_boot_build.sh`를 돌려 두면 `scripts/s1_launch.sh`가 firmware 구성이 맞을 때(`MSOC_SECURE_OS=hafnium MSOC_SP=trusty`) 그 이미지로 기기를 만들고, Trusty driver가 부팅 때 올라온다. `scripts/ko_build.sh`를 다시 돌렸거나 `module.conf`, `cf/`의 이미지, build script가 바뀐 뒤에는 이 script도 다시 돌린다(낡았거나 섞인 결과는 launch가 거부한다. 판단은 `scripts/vendor_boot_build.sh --check`). stock 이미지로 띄우려면 `MSOC_AUTOLOAD=0 scripts/s1_launch.sh`.
    - `msoc_trusty_test`와 `trusty`는 같은 FF-A device에 bind한다. 한 부팅에서는 하나만 쓴다. `trusty`를 올린 뒤 `msoc_trusty_test`를 돌리려면 재부팅한다(자동 로드 이미지의 기기라면 `MSOC_AUTOLOAD=0`으로 다시 만든다).
 
-4a. secure world (S4, S5). `src/trusty`에 30 GB(2026-12-15부터 Android 17 release), 빌드는 구성 하나에 5분쯤 든다. Trusty 빌드 전에 `scripts/keymint_hal_fetch.sh`와 `scripts/aidl_build.sh`를 돌린다(4절 2026-12-15). `src/trusty`는 빌드 뒤에도 둔다(`scripts/trusty_hals_build.sh`와 launch의 검사가 그 안의 prebuilt zip을 본다). 지금 구성에 필요한 것은 아래에서 `msoc-trusty-hafnium` 빌드와 `MSOC_SECURE_OS=hafnium MSOC_SP=trusty`의 firmware 둘이다. S4 구성(`generic-arm64`, `MSOC_SECURE_OS=trusty`)은 그 구성을 볼 때만 빌드한다.
+4a. secure world (S4, S5). `src/trusty`에 26 GB(2026-12-15부터 Android 17 release), 빌드는 구성 하나에 5분쯤 든다. Trusty 빌드 전에 `scripts/keymint_hal_fetch.sh`와 `scripts/aidl_build.sh`를 돌린다(4절 2026-12-15). `src/trusty`는 다시 빌드할 때 쓴다(기기를 띄우는 데는 필요 없다). 지금 구성에 필요한 것은 아래에서 `msoc-trusty-hafnium` 빌드와 `MSOC_SECURE_OS=hafnium MSOC_SP=trusty`의 firmware 둘이다. S4 구성(`generic-arm64`, `MSOC_SECURE_OS=trusty`)은 그 구성을 볼 때만 빌드한다.
 
    ```bash
    scripts/trusty_fetch.sh                                   # Trusty tree (scripts/trusty.lock의 commit), Hafnium 패치와 msoc project 연결
-   scripts/keymint_hal_fetch.sh                              # KeyMint HAL과 aidl 빌드에 쓸 Android 17 소스 -> src/a17, src/ndk
+   scripts/keymint_hal_fetch.sh                              # HAL 셋과 aidl 빌드에 쓸 Android 17 소스 -> src/a17, src/ndk
    scripts/aidl_build.sh                                     # release의 aidl -> build/aidl/aidl (Trusty 빌드와 HAL 빌드가 쓴다)
    scripts/trusty_build.sh                                   # S4용 Trusty -> build/trusty/build-generic-arm64/lk.bin
    MSOC_SECURE_OS=trusty scripts/tfa_build.sh msoc           # S4 구성의 firmware -> build/msoc
@@ -504,7 +518,7 @@ cvd fleet                       # 기기 상태
 - `apps/<name>/`: test program 소스. 같은 이름의 module이 있으면 그 디렉터리의 header를 같이 쓴다
 - `patches/`: `src/` 아래 upstream 트리에 적용하는 패치(`patches/<name>/*.patch`). `patches/trusty-external-hafnium/`은 `src/trusty/external/hafnium`에 적용한다(`scripts/trusty_fetch.sh`). `patches/kernel-trusty-modules/`는 `src/kernel/trusty-modules`에(`scripts/kernel_fetch.sh`), `patches/qemu/`는 `src/qemu`에(`scripts/src_fetch.sh`) 적용한다
 - `logs/`: 단계별 명령 출력과 화면 캡처(`logs/shots/`)
-- `src/`: 받아 온 소스(`qemu` v11.1.0 + `patches/qemu`, `lk` upstream, `lk-exynos`, `avb`, `tfa` v2.14.0, `mbedtls` 3.6.5, `trusty`, `kernel`(kernel source, clang, build artifact, `trusty-modules`(Trusty driver); `scripts/kernel_fetch.sh`), `a17`과 `ndk`(KeyMint HAL과 aidl을 빌드할 Android 17 소스와 NDK 일부; `scripts/keymint_hal_fetch.sh`)). git 제외. revision은 `scripts/src_fetch.sh`와 `scripts/trusty.lock`에 있다
+- `src/`: 받아 온 소스(`qemu` v11.1.0 + `patches/qemu`, `lk` upstream, `lk-exynos`, `avb`, `tfa` v2.14.0, `mbedtls` 3.6.5, `trusty`, `kernel`(kernel source, clang, build artifact, `trusty-modules`(Trusty driver); `scripts/kernel_fetch.sh`), `a17`과 `ndk`(HAL 셋과 aidl을 빌드할 Android 17 소스와 NDK 일부; `scripts/keymint_hal_fetch.sh`)). git 제외. revision은 `scripts/src_fetch.sh`와 `scripts/trusty.lock`에 있다
 - `build/`: 빌드 산출물. `build/android`(module 자동 로드용 `vendor_boot.img`, `vbmeta.img`, cvd에 주는 `product/`, `autoload.conf`, `inputs.txt`), `build/android-trusty`(KeyMint·Gatekeeper를 Trusty로 돌리는 `odm.img`, `super.img`, `vbmeta.img`, `product/`, `inputs.txt`), `build/qemu`, `build/lk`(QEMU가 직접 올리는 LK), `build/lk-bl33`(TF-A용 LK), `build/lk-msoc`(`msoc`용 LK), `build/tfa`(`flash.bin`은 `virt`용), `build/msoc`(`msoc`용 `rom.bin`, `boot0.img`, `machine.conf`, 서명 키 `keys/<알고리즘>/`), `build/trusty`(S4용 Trusty), `build/trusty-hafnium`(Hafnium과 Hafnium용 Trusty), `build/kernel`(module 빌드용으로 준비한 kernel 빌드 디렉터리), `build/modules`, `build/apps`, `build/dev`(단독 실행용 디스크 사본). `build/tfa-next`, `build/lk-next`, `build/msoc-next`, `build/msoc-hafnium`은 기기가 떠 있는 동안 다음 구성을 시험하던 자리다. `build/trusty-sp`, `build/trusty-sp-s4`, `build/tfa-trustysp`, `build/lk-trustysp`, `build/msoc-trustysp*`는 2026-12-11 Trusty partition 작업의 시험 빌드다(지워도 된다). git 제외
 - `reports/`, `research_notes/`: 배경 조사
 - `overview/`: 현재 구성을 설명하는 페이지(부트로더·EL3·TEE 개발자용). `index.html`(Boot Explorer)을 브라우저에서 직접 연다. `content.js`에 설명과 측정값, `scene.js`에 3D 장면, `player.js`에 재생·퀴즈 로직이 있다. `vendor/`에는 Three.js와 Pretendard 및 라이선스가 있다. `shots/01.webp`부터 `06.webp`는 챕터 카드와 WebGL 미지원 환경에서 쓴다. `lab/`은 SoC 실습 페이지다(`index.html`, `lab.js`, 테스트 ROM `probe.S`, 실행 스크립트 `probe.py`, 기록 `observed.txt`와 `firmware.txt`). 구성이나 측정값이 바뀌면 이 페이지도 고치고, 고친 뒤에는 headless 렌더링으로 확인한다. claude.ai artifact(slug `d290fd12-eb50-4ce6-8c94-bf5a22b5af4f`)에는 `scripts/overview_artifact.py`가 만든 게시본(`build/overview-artifact`)을 올린다. 페이지를 고치면 script를 다시 돌려 `files.txt`의 파일 전부를 replace로 게시한다. `vendor/`의 three.js r160과 Pretendard 1.3.9는 공개 배포본과 같은 파일이다(4절, 2026-12-12 대조). `briefing/`은 발표 자료다("실리콘보다 먼저 SW를 검증하다": 핵심 4장, 상세 12장과 부록 3장, 예제 실험 `experiment/`). `briefing/README.md`에 조작법과 근거가 있고, `python3 overview/briefing/pack.py`가 파일 하나짜리 `build/briefing/Mobile-SoC.html`을 만들며, `node overview/briefing/check.cjs`가 browser 시험이다(Playwright 필요).

@@ -1,6 +1,7 @@
 #!/bin/bash
 # Fetch what scripts/keymint_hal_build.sh needs to build the Android 17 KeyMint HAL for Trusty
-# without an Android build. Everything goes to src/ (not in git).
+# without an Android build, and what scripts/gatekeeper_storage_build.sh needs besides the
+# Trusty tree (the Gatekeeper HAL and storageproxyd). Everything goes to src/ (not in git).
 #
 #   src/a17/<path>      Android 17 release sources (tag android-17.0.0_r2), shallow and sparse:
 #                       the HAL (system/core/trusty/keymint), the Trusty IPC crate
@@ -10,6 +11,9 @@
 #                       crates Android ships (external/rust/android-crates-io, only those used)
 #   src/a17/system/logging, system/core/libcutils/include: liblog for the host build of the
 #                       aidl compiler (scripts/aidl_build.sh)
+#   src/a17/system/fs/fs_mgr, system/gsid, hardware/libhardware_legacy,
+#   src/a17/system/hardware/interfaces: libfstab, the GSI header, the wakelock library and the
+#                       vold and suspend interfaces for storageproxyd
 #   src/a17/crates.io   crates that Android does not ship because Soong does not need them
 #                       (build-script helpers), from crates.io, checked by SHA-256
 #   src/a17/device-libs libbinder_ndk.so and liblog.so of the device build (17174557), to link
@@ -64,6 +68,12 @@ sparse_repo hardware/interfaces platform/hardware/interfaces security/keymint/ai
 sparse_repo frameworks/native platform/frameworks/native libs/binder/rust libs/binder/ndk
 sparse_repo external/rust/android-crates-io platform/external/rust/android-crates-io \
   $(for c in $CRATES; do echo crates/$c; done)
+# for scripts/gatekeeper_storage_build.sh, what the Trusty tree does not have: libfstab, the GSI
+# header, the wakelock library and the vold and suspend interfaces
+sparse_repo system/fs/fs_mgr platform/system/fs/fs_mgr libfstab
+sparse_repo system/gsid platform/system/gsid include
+sparse_repo hardware/libhardware_legacy platform/hardware/libhardware_legacy include
+sparse_repo system/hardware/interfaces platform/system/hardware/interfaces suspend/aidl vold
 
 mkdir -p $A17/crates.io
 echo "$CRATES_IO" | while read -r name ver sum; do

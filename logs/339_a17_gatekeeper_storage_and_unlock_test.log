@@ -1,0 +1,47 @@
+2026-12-15: Gatekeeper HAL and storageproxyd of the Android 17 release, built by
+scripts/gatekeeper_storage_build.sh (before: the Android 16 programs of the Trusty prebuilt and six
+libraries in /odm/lib64), and the CTS unlock test that fails on this device.
+
+== scripts/gatekeeper_storage_build.sh (5 s; a second build gives the same files)
+android.hardware.gatekeeper-service.trusty: 419184 bytes, needs: libbinder_ndk.so liblog.so libdl.so libc.so
+storageproxyd: 529448 bytes, needs: libbinder_ndk.so liblog.so libdl.so libc.so
+
+== device created with scripts/s1_launch.sh 09:01:45, running 09:05:57
+
+== scripts/trusty_hals_test.sh --reboot (09:06 - 09:10): RESULT PASS, 19 checks
+PASS  vendor.gatekeeper_default: /odm/bin/hw/android.hardware.gatekeeper-service.trusty, hal_gatekeeper_default, pid 684, holds /dev/trusty-ipc-dev0
+PASS  storageproxyd: /odm/bin/storageproxyd, tee, pid 658, holds /dev/trusty-ipc-dev0 /dev/vport14p1
+PASS  PIN set / accepted / wrong PIN refused / accepted after the wrong one
+PASS  the RPMB device on the host was written (10240 bytes)
+PASS  Trusty's file in /data/vendor/ss: 4096 -> 28672 bytes
+PASS  two key loops and one PIN loop at once: 10/10 each
+PASS  after the restart the user is locked (RUNNING_LOCKED); the PIN unlocks the user's storage (RUNNING_UNLOCKED)
+
+SELinux denials of the three programs, read from logcat. The test looked at dmesg only, where
+denials stop once logd's auditd runs, and missed them; it now reads both (run again 10:20):
+PASS  SELinux: no denial for the three programs except the known ones of storageproxyd (3 kinds: GSI marker, fs_ready property, vold lookup)
+    storageproxyd search gsi_metadata_file dir       also with the Android 16 program (morning logcat)
+    storageproxyd write property_socket sock_file    also with the Android 16 program: ro.vendor.trusty.storage.fs_ready
+    storageproxyd call servicemanager binder         new in Android 17: vold lookup for /data checkpoints,
+                                                     refused -> /proc/mounts as before
+
+== CTS CtsKeystoreTestCases (09:12 - 10:15): pass 1350, fail 15, not applicable 603, ignored 1
+the same failures as logs/337: attestation 14, CipherTest#testEmptyPlaintextEncryptsAndDecryptsWhenUnlockedRequired
+
+== CipherTest#testEmptyPlaintextEncryptsAndDecryptsWhenUnlockedRequired alone, 08:49 - 08:59
+(device of the morning, Android 16 Gatekeeper HAL). The test sends the PIN and Enter through the
+bouncer and then waits 5 s (25 x 200 ms, DeviceLockSession.performDeviceUnlock) for
+KeyguardManager.isDeviceLocked() to become false.
+
+run  setting                          result                    SystemUI frames over 700 ms
+1    as is                            3rd unlock not in time     54, mean 3.7 s, max 10.1 s
+2    animations off (3 scales 0)      2nd unlock: PIN cut short  33, mean 2.8 s, max 4.8 s
+3    display 360x674 at 140 dpi       2nd unlock: PIN cut short  25, mean 2.1 s, max 7.3 s
+(settings restored after each run: animation scales 1.0, wm size / density reset)
+
+run 1: PIN verification (LockSettingsService, Gatekeeper in Trusty) 1.27, 1.27, 1.21 s; input
+       events took 3.3, 3.1, 8.4 s in NotificationShade. The first two unlocks became visible to
+       keystore2 0.9 and 1.0 s after keyguardDone; the third not within the 4 s that were left.
+runs 2, 3: "SoftwareRateLimiter: Credential is too short; size=2" (run 3: size=1): the bouncer
+       had taken one or two digits when Enter arrived, so the credential was refused at once.
+Where the PIN arrived whole, its verification took 0.85 - 1.33 s.

@@ -46,8 +46,18 @@ port=$(sh0 'for p in /sys/class/virtio-ports/*; do [ "$(cat $p/name 2>/dev/null)
 check_proc storageproxyd             /odm/bin/storageproxyd tee                    "/dev/trusty-ipc-dev0 /dev/$port"
 other=$(sh0 'ps -A -o ARGS' | grep -E 'keymint|gatekeeper' | grep -v -E "$KM|$GK|^gatekeeperd" | tr '\n' ' ')
 [ -z "$other" ] && ok "no other KeyMint or Gatekeeper HAL process" || bad "other HAL processes: $other"
-den=$(sh0 'dmesg' | grep 'avc:  denied' | grep -c -E 'scontext=u:r:(tee|hal_keymint_default|hal_gatekeeper_default):')
-[ "$den" = "0" ] && ok "no SELinux denial for the three programs" || bad "$den SELinux denials for the three programs"
+# Denials reach the kernel log only until logd's auditd takes over; after that only logcat has
+# them. Known and left as they are (the stock policy is not changed): storageproxyd looks for
+# the GSI marker in /metadata/gsi (not readable: taken as no GSI), sets
+# ro.vendor.trusty.storage.fs_ready (nothing on this device waits for it) and, from Android 17
+# on, asks servicemanager for vold to follow /data checkpoints (refused: it falls back to
+# reading /proc/mounts, as the Android 16 program does).
+den=$(sh0 'dmesg; logcat -b all -d' | grep 'avc:  denied' \
+  | grep -E 'scontext=u:r:(tee|hal_keymint_default|hal_gatekeeper_default):' \
+  | sed -E 's/.*denied  \{ ([a-z_ ]+) \} for .*comm="([^"]+)".*tcontext=u:[a-z_]+:([a-z_]+):s0 tclass=([a-z_]+).*/\2 \1 \3 \4/' | sort -u)
+unknown=$(echo "$den" | grep -v -E '^storageproxyd (search gsi_metadata_file dir|write property_socket sock_file|call servicemanager binder)$' | grep . | tr '\n' ';')
+[ -z "$unknown" ] && ok "SELinux: no denial for the three programs except the known ones of storageproxyd ($(echo "$den" | grep -c .) kinds: GSI marker, fs_ready property, vold lookup)" \
+  || bad "SELinux denials for the three programs: $unknown"
 
 echo "== KeyMint"
 sh0 'keystore_cli_v2 delete --name=msoc_test' > /dev/null

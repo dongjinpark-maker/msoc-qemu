@@ -32,7 +32,7 @@ iROM → BL1 → EPBL → BL2 → EL3_Monitor → Hafnium (S-EL2) → Trusty (S-
 - **host**: Ubuntu 24.04 on WSL2, x86_64에서 확인했다. KVM은 쓰지 않는다(TCG). `sudo`로 패키지를 설치할 수 있어야 한다.
 - **WSL 설정**: `/etc/wsl.conf`에 `[boot]` `systemd=true`. Cuttlefish의 host service 둘(`cuttlefish-host-resources`, `cuttlefish-operator`)이 systemd로 뜬다.
 - **RAM**: 16 GB에서 확인했다. 기기 하나가 4 GB를 쓴다. 기기는 한 번에 하나만 띄운다.
-- **disk**: 70 GB 이상의 여유. 받는 것 약 40 GB(`cf/` 3 GB, `src/trusty` 30 GB, `src/kernel` 6.3 GB, 나머지 1.4 GB), 빌드 산출물 약 8 GB, 기기 17 GB(`/var/tmp/cvd` 아래).
+- **disk**: 70 GB 이상의 여유. 받는 것 약 37 GB(`cf/` 3 GB, `src/trusty` 26 GB, `src/kernel` 6.3 GB, 나머지 1.4 GB), 빌드 산출물 약 8 GB, 기기 17 GB(`/var/tmp/cvd` 아래).
 - **network**: `android.googlesource.com`, `ci.android.com`, GitHub, GitLab, `git.trustedfirmware.org`, Ubuntu의 패키지 저장소(`sudo` 없이 library 몇 개를 풀어 쓴다).
 - **경로**: 공백이 없는 경로면 어디에 받아도 된다. script는 자기 위치에서 저장소를 찾는다. 아래 명령은 저장소의 맨 위 디렉터리에서 친다.
 
@@ -68,14 +68,14 @@ sudo apt install -y build-essential ninja-build pkg-config python3-venv \
 ```bash
 scripts/s0_fetch.sh        # Android 이미지와 host 도구 -> cf/            3 GB
 scripts/src_fetch.sh       # QEMU, LK 둘, TF-A, Mbed TLS, libavb + patches/ 1.2 GB, 1분 30초
-scripts/trusty_fetch.sh    # Trusty tree, Hafnium (Android 17 release)     30 GB
+scripts/trusty_fetch.sh    # Trusty tree, Hafnium (Android 17 release)     26 GB
 scripts/kernel_fetch.sh    # kernel source, clang, Trusty driver           6.3 GB
-scripts/keymint_hal_fetch.sh  # KeyMint HAL을 빌드할 Android 17 소스, NDK 일부  0.2 GB
+scripts/keymint_hal_fetch.sh  # HAL 셋을 빌드할 Android 17 소스, NDK 일부     0.2 GB
 ```
 
 - 받는 revision은 고정되어 있다: Android build `17174557`(`aosp_cf_arm64_only_phone-userdebug`), `scripts/src_fetch.sh`, `scripts/trusty.lock`(Android 17 release, tag `android-17.0.0_r2`), `scripts/kernel_fetch.sh`, `scripts/keymint_hal_fetch.sh`(같은 tag).
 - `s0_fetch.sh`는 `cvd fetch`를 쓰므로 0번 뒤에 돌린다.
-- `src/trusty`는 빌드 뒤에도 지우지 않는다. `trusty_hals_build.sh`와 launch 때마다의 검사가 그 안의 prebuilt zip을 본다.
+- `src/trusty`는 Trusty와 HAL을 다시 빌드할 때 쓴다(컴파일러, 소스). 기기를 띄우는 데는 필요 없다.
 - `src_fetch.sh`가 마지막에 받는 Wycheproof 시험 vector(`fw_crypto_test.py`용)만 branch에서 받고 SHA-256으로 확인한다. 여기서 실패해도 아래 순서에는 영향이 없다.
 - Android CI의 build 산출물은 오래되면 내려갈 수 있다. 한 번 받은 `cf/`는 따로 복사해 두는 편이 안전하다. 서버에서 이 build를 다시 받는 것은 2026-12-13 이후로 확인하지 못했다(그때는 cvd의 cache에서 나왔다).
 
@@ -91,6 +91,7 @@ scripts/ko_build.sh                                                             
 scripts/app_build.sh                                                               # test program
 scripts/vendor_boot_build.sh                                                       # module을 부팅 때 올리는 vendor_boot, vbmeta
 scripts/keymint_hal_build.sh                                                       # KeyMint HAL (V5, AOSP 빌드 없이) 2분
+scripts/gatekeeper_storage_build.sh                                                # Gatekeeper HAL, storageproxyd (같은 방식) 5초
 scripts/trusty_hals_build.sh                                                       # KeyMint, Gatekeeper를 Trusty로: odm, super, vbmeta
 ```
 
