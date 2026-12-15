@@ -1,0 +1,15 @@
+# 2026-12-15 P3a: security VM payload (vm-arm64-security-userdebug) by hand: vm run --tee-services guest_ffa_tee_service, 60 s
+# scripts/trusty_vm_build.sh security; pvmfw via hypervisor.pvmfw.path (scripts/pvmfw_build.sh)
+
+[INFO] pvmfw config version: 1.0
+[INFO] Deferring rollback protection
+[INFO] Starting payload...
+initializing trusty (Project: vm-arm64-security-userdebug, Build: local, Built: 13:18:51 Dec 15 2026)
+:36 Hello from authmgr-fe!
+ Starting GateKeeper with Trusted HAL TA!
+41 Hello from Keymint in VM!
+INFO: authmgr-fe: trusty/user/app/authmgr/authmgr-fe/src/authorization.rs:246 authmgr protocol phase 1 succeeded. pVM is authenticated.
+INFO: authmgr-fe: trusty/user/app/authmgr/authmgr-fe/src/lib.rs:208 Starting authmgr-fe event loop
+INFO: authmgr-fe: trusty/user/app/authmgr/authmgr-fe/src/accessor.rs:143 Successfully authorized connection to android.hardware.security.see.hwcrypto.IHwCryptoKey/default for [f4, 9c, 03, d9, 4c, a5, 5d, 40, a3, 16, 4a, 
+INFO: authmgr-fe: trusty/user/app/authmgr/authmgr-fe/src/accessor.rs:143 Successfully authorized connection to android.hardware.security.see.hwcrypto.IHwCryptoKey/default for [ce, 2a, 90, 5f, 5c, 5e, d8, 4c, ae, 54, 87, 
+INFO: authmgr-fe: trusty/user/app/authmgr/authmgr-fe/src/accessor.rs:143 Successfully authorized connection to android.hardware.security.see.storage.ISecureStorage/default for [f4, 9c, 03, d9, 4c, a5, 5d, 40, a3, 16, 4a,

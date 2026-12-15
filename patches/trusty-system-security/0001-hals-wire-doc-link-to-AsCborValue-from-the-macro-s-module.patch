@@ -1,0 +1,17 @@
+hals/wire: the doc comment of the exported macro links AsCborValue by its bare name, which
+rustdoc resolves in the module of operations.rs and fails on (the Trusty build runs rustdoc
+with warnings as errors). Link it by its path in the crate.
+
+diff --git a/hals/wire/src/operations.rs b/hals/wire/src/operations.rs
+index 079c130..c72fbef 100644
+--- a/hals/wire/src/operations.rs
++++ b/hals/wire/src/operations.rs
+@@ -52,7 +52,7 @@
+ ///   }
+ //   ```
+ ///
+-/// Each of these enum types will also get an implementation of [`AsCborValue`]
++/// Each of these enum types will also get an implementation of [`AsCborValue`](crate::AsCborValue)
+ #[macro_export]
+ macro_rules! declare_req_rsp_enums {
+     {

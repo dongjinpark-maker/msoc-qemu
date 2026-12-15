@@ -120,7 +120,16 @@ AVF APEX의 `etc/u-boot.bin`을 bootloader로, 메모리 64 MiB로 띄웠다.
   - raw vsock echo(AOSP `VirtioVsockOverVirtioMsgFFATargetTest`와 같은 내용).
   - test_vm 안의 trusted HAL VTS TA(AuthMgr, storage AIDL, hwcrypto) 통과.
 
-### P3. security VM, placeholder trusted HAL (큼) — porting guide 1단계
+### P3. security VM (큼) — porting guide 1·2단계
+
+**설계 (2026-12-15, P2 뒤)**
+
+- **구성**: porting guide 1단계(placeholder)를 건너뛰고 2단계(TEE trusted HAL)로 간다. 1단계는 VM↔TEE가 준비되기 전의 중간 단계인데 P2에서 그 경로가 확인됐다. payload는 `vm-arm64-security-userdebug`(메모리 20 MiB, `--allow-ffa`)다.
+- **Android 17의 구조**: KeyMint(`IKeyMintDevice`, `ISecureClock`, `IRemotelyProvisionedComponent`)와 Gatekeeper(`IGatekeeper`)는 VM이 launcher의 `IAccessor`로 직접 제공한다. `system_ext`의 KeyMint HAL(`trusty_system_vm`)은 네 HAL을 모두 `--skip-hal`로 두고 부팅 때 한 번 설정(provisioning, RoT 값)만 하고 끝난다(`oneshot`).
+- **`system_ext`**: launcher(AOSP Rust), 그 init 파일(AOSP template에 `--allow-ffa`, 20 MiB), RPC service 설정, instance ID, `early_vms.xml`, payload, KeyMint HAL과 init 파일, `hypervisor.pvmfw.path`와 VM 사용 속성, 정책(launcher 도메인, accessor 서비스 type). 이미지는 odm처럼 다시 만들고 `vbmeta_system`을 같은 test key로 다시 서명한다(main vbmeta의 chain descriptor는 key만 담아 그대로 쓴다).
+- **선택 방식**: AOSP 참조 제품은 KeyMint·Gatekeeper·hwcrypto를 vendor APEX로 두고 `ro.boot.vendor.apex.*`로 TEE / VM 구현을 고른다. 여기서는 KeyMint를 VM으로 옮기기로 해서(7절 1) 바꿀 일이 없으므로 VINTF 조각(accessor 선언)을 odm에 두고, LK가 Cuttlefish의 `cf_remote` APEX 선택을 `none`으로 바꾼다. APEX 포장 도구(`apexer`)가 이 host에 없는 것도 이유다. 둘 다 필요해지면 APEX로 옮긴다.
+- **odm**: TEE KeyMint·Gatekeeper HAL을 뺀다. `storageproxyd`는 남긴다(TEE의 storage가 계속 쓴다). pvmfw 이미지를 넣는다.
+- **확인할 것**: 기기의 AVF APEX(build 17174557)와 이 tree(android-17.0.0_r2)의 `IVirtualizationService`(unstable AIDL)가 같아야 launcher가 동작한다. VM KeyMint TA의 interface version(TEE HAL은 V5).
 
 - **payload**: `vm-arm64-security-placeholder-trusted-hal-userdebug`. VM 이름 `security_vm`, 메모리 12 MiB.
 - **launcher**

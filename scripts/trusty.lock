@@ -70,3 +70,4 @@ external/dtc platform/external/dtc 53b968604500207ae6bc45c65251ebdeb53e6f8e
 external/trusty/arm-trusted-firmware trusty/external/trusted-firmware-a 3ee22d5ea29b66be6153f4ca48dec2af3351a76b
 prebuilts/rust-toolchain/linux-x86 platform/prebuilts/rust-toolchain/linux-x86 b574c3c3c7bb564419db78186157af76cf9de5b5
 test/vts-testcase/hal platform/test/vts-testcase/hal d1a12d6f63dfcd2412ac93ad7c8b61a9849f9f28
+system/security platform/system/security 6823d078a9fcd51c373209b48dd45247451a5172
