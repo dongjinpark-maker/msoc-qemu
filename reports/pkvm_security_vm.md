@@ -1,0 +1,178 @@
+# pKVM pVM으로 security VM 띄우기: 조사와 지원 계획
+
+2026-12-15. 대상은 Android 17 release(`android-17.0.0_r2`)의 AVF와 Trusty. 근거는 `src/trusty`(같은 release의 Trusty manifest, `packages/modules/Virtualization` 포함), `src/kernel/common`(GKI 6.18), `device/generic/trusty`(gitiles, 같은 tag), 기기 `cvd_1`에서 돌린 시험이다.
+
+## 1. 요약
+
+- **security VM**: Trusty를 pKVM의 protected VM(pVM)으로 띄워 KeyMint, Gatekeeper, AuthMgr-FE TA를 Android와 TrustZone TEE 밖의 별도 VM에서 돌리는 AOSP 구성. Android HAL과는 vsock 위 Binder RPC, TEE와는 virtio-vsock over virtio-msg over FF-A로 통신.
+- **우리 stack에 이미 있는 것**: pKVM(hVHE), `/dev/kvm`, AVF APEX(crosvm, `virtmgr`, `early_virtmgr`, `vm`), `pvmfw_a/b` 파티션, kernel의 pvmfw carve-out 처리와 guest FF-A proxy, TEE Trusty의 AuthMgr-BE와 trusted HAL 서버, virtio-msg device.
+- **없는 것**: `ro.boot.hypervisor.*` 속성, pvmfw 적재와 DICE handover, security VM payload·launcher·VM용 HAL, VM↔TEE 경로 검증.
+- **시험**: 속성만 runtime에 넣고 AVF APEX의 u-boot를 일반 VM, pVM(pvmfw 없이), pVM + guest FF-A로 띄웠다. 셋 다 3초 안에 u-boot 출력까지 나오고 정상 종료.
+- **계획**: AOSP porting guide의 4단계(placeholder trusted HAL → TEE trusted HAL → RoT → provisioning) 앞에 이 플랫폼 고유의 3단계(부팅 속성, pvmfw, VM↔TEE 통로)를 둔다. 위험이 큰 곳은 pKVM guest FF-A와 Hafnium SPMC의 조합(P2)이다.
+
+## 2. AOSP 구성 (Android 17)
+
+```
+ Android (NS EL1)                 security VM (pVM, NS EL1)            TEE (S-EL1, Hafnium SP)
+ keystore2 ─ KeyMint HAL ──vsock──▶ KeyMint TA
+ gatekeeperd ─ IAccessor ──vsock──▶ Gatekeeper TA
+ trusty_security_vm_launcher       AuthMgr-FE ──virtio-msg / FF-A──▶ AuthMgr-BE, storage,
+   └ early_virtmgr ─ crosvm          (DICE: pvmfw handover)             hwcrypto, devicestate
+ ─────────────────────────────────── pKVM (EL2) ───────────────────────────────────────────
+   pvmfw를 VM 진입점으로 적재, stage-2로 VM 메모리 보호, guest FF-A를 SPMC로 전달
+```
+
+| 구성 요소 | 내용 | 위치 |
+|---|---|---|
+| payload | Trusty 커널과 TA를 한 이미지로(동적 TA 적재 없음). AVB hash footer(test key, `com.android.virt.name`, `com.android.virt.cap=trusty_security_vm`)를 붙여 ELF로 감쌈 | `trusty/device/arm/generic-arm64/project/vm-arm64-security*.mk`, `guest/trusty/security_vm/vm` |
+| launcher | Rust. `early_virtmgr`로 VM 생성(고정 CID, `early_vms.xml`), VM 안 RPC 서비스를 `IAccessor`로 등록. FF-A를 쓰면 `CAP_IPC_OWNER` 필요(root) | `guest/trusty/security_vm/launcher` |
+| HAL | KeyMint: `android.hardware.security.keymint-service.trusty_system_vm`(Rust, `/system_ext`). Gatekeeper: VM이 직접 제공 | `system/core/trusty/keymint` |
+| 선택 | KeyMint·Gatekeeper·hwcrypto를 vendor APEX로 두고 `ro.boot.vendor.apex.*`로 TEE / VM 구현 선택 | `device/generic/trusty/apex` |
+| pvmfw | pVM의 첫 코드. payload AVB 검증, DICE 한 층 파생, 실패 시 부팅 중단. 설정 데이터(DICE handover, debug policy, reference DT 등)는 적재 주체가 뒤에 붙임 | `guest/pvmfw/README.md`, `docs/abl.md` |
+| VM↔TEE | VM 쪽 `vsock-rust` msg driver, TEE 쪽 msg device. FF-A direct message(REQ2)와 memory share, 선택적으로 notification | `external/trusty/lk/dev/virtio/vsock-rust` |
+
+AOSP의 단계(`guest/trusty/docs/security_vm/porting_guide.md`):
+
+1. **placeholder trusted HAL**: storage, hwcrypto를 VM 안의 가짜 구현으로. VM 부팅, 잠금/해제, KeyMint·SharedSecret VTS. 재부팅 뒤 PIN 유지 안 됨, attestation·Strongbox 없음
+2. **TEE trusted HAL**: AuthMgr로 TEE의 storage, hwcrypto 사용. Gatekeeper·SharedSecret·SecureClock·KeyMint VTS
+3. **RoT**: bootloader가 RoT 값을 pvmfw reference DT로 넘김(GBL 방식). RKP 시험
+4. **provisioning**: attestation key와 ID
+
+참조 제품은 QEMU에서 Android와 Trusty를 돌리는 `device/generic/trusty`(qemu_trusty)다. 이 제품은 bootloader가 pvmfw를 적재하지 않는다. `pvmfw-tool`로 `pvmfw.bin`에 test DICE chain과 reference DT를 붙여 vendor에 두고 `hypervisor.pvmfw.path`로 가리킨다.
+
+## 3. 현재 상태
+
+| 항목 | 상태 | 근거 |
+|---|---|---|
+| pKVM | 동작. hVHE | `kvm-arm.mode=protected`, kernel log "Protected hVHE mode initialized successfully" |
+| `/dev/kvm`, `/dev/vhost-vsock` | 있음 | 기기 |
+| AVF | `com.android.virt` APEX와 `android.software.virtualization_framework` 기능 있음. Microdroid, `service_vm.bin`(RKP VM) 포함 | 기기 |
+| `ro.boot.hypervisor.*` | 없음. AVF가 VM을 거부하고 `init.cutf_cvm.rc`의 `setprop hypervisor.memory_reclaim.supported`가 실패 | kernel log. cvd의 `qemu_cli` 경로는 이 bootconfig를 넣지 않는다 |
+| pvmfw | 파티션과 이미지(`cf/arm64/pvmfw.img`, boot header, `pvmfw.bin` 726,496 B)는 있음. reserved-memory 노드가 없어 pKVM은 pvmfw를 모른다 | 기기 DT, `arch/arm64/kvm/pkvm.c`의 `linux,pkvm-guest-firmware-memory` |
+| guest FF-A (pKVM) | 있음: VERSION, FEATURES, RXTX_MAP, MEM_SHARE/LEND/RECLAIM, DIRECT_REQ/REQ2, NOTIFICATION_*, VM 생성·소멸 통지 | `arch/arm64/kvm/hyp/nvhe/ffa.c` `kvm_guest_ffa_handler` |
+| guest TRNG | pKVM이 EL3로 전달. 우리 EL3 TRNG(2026-12-15)가 받는다 | `pkvm.c` `pkvm_forward_trng` |
+| Hafnium SPMC | NWd VM 표와 VM 생성·소멸 메시지 처리 코드 있음. VM 16개(`MAX_VMS=16`). guest에서 온 FF-A는 시험 안 함 | `src/ffa/spmc/vm.c`, `rules.mk` |
+| Trusty SP manifest | DIRECT_REQ/REQ2 수신, `vm-availability-messages = <3>`. notification 선언 없음(virtio-msg는 poll 경로가 있음) | `trusty/project/msoc-hafnium/trusty.dts` |
+| TEE Trusty | AuthMgr-BE, hwcryptohal·devicestatehal 서버, storage, virtio-msg device 포함(A17 release의 `generic-arm-tz-inc.mk`). Secretkeeper TA 없음. raw vsock 시험 서비스(port 0) 없음 | `build/trusty-hafnium/.../user_tasks`, `lk.elf` 문자열 |
+| security VM 산출물 | 기기에 없음. Cuttlefish 제품에는 들어가지 않는다 | `/system_ext/etc/vm/trusty_vm`, `/system_ext/etc/avf` 없음 |
+| Rust HAL 빌드 | 있음. KeyMint HAL을 AOSP 없이 빌드하는 경로(cargo, AIDL Rust, binder bindgen) | `scripts/keymint_hal_build.sh` |
+| FBE | `aes-256-xts:aes-256-cts`, wrapped key 아님. pVM KeyMint가 `convertStorageKeyToEphemeral`을 못 해도 영향 없음 | `/vendor/etc/fstab.*` |
+
+## 4. 시험 (2026-12-15, `cvd_1`)
+
+runtime에 `ro.boot.hypervisor.vm.supported=1`, `ro.boot.hypervisor.protected_vm.supported=1`, `ro.boot.hypervisor.version`을 넣었다(값이 없던 `ro.` 속성이라 한 번 설정 가능, 재부팅하면 없어짐). `vm info`: "Both protected and non-protected VMs are supported."
+
+AVF APEX의 `etc/u-boot.bin`을 bootloader로, 메모리 64 MiB로 띄웠다.
+
+| 경우 | crosvm 인자 | 결과 |
+|---|---|---|
+| 일반 VM | (기본) | console에 U-Boot 2025.01 출력, `VM ended: Reboot`(정상 종료) |
+| pVM, `hypervisor.pvmfw.path=none` | `--protected-vm-without-firmware` | 같은 출력, 시작부터 종료까지 약 3초 |
+| pVM + `--tee-services guest_ffa_tee_service` | `--protected-vm-without-firmware --ffa=auto` | 같은 출력, 정상 종료. secure 쪽 log에 VM 생성 통지의 흔적은 없어 전달 여부는 미확인 |
+
+- 확인한 것: crosvm, KVM, pKVM stage-2, vGIC가 QEMU TCG 위의 우리 머신에서 pVM을 돌린다.
+- 확인하지 못한 것: pvmfw, DICE, guest의 FF-A 사용, 성능.
+- SELinux: `su` → `guest_ffa_tee_service`의 `tee_service use` denial(permissive). launcher를 넣을 때 정책이 필요하다.
+
+## 5. 지원 계획
+
+### P0. 부팅 속성 (작음)
+
+- LK(`bootloader/app/exynos_main/boot/cmd_boot.c`)가 bootconfig에 `androidboot.hypervisor.vm.supported=1`, `androidboot.hypervisor.protected_vm.supported=1`, `androidboot.hypervisor.version`을 넣는다.
+- 완료 기준: 재부팅 후 `vm info`, `init.cutf_cvm.rc`의 속성 오류 없음, 부팅 시간 변화 없음.
+
+### P1. pvmfw (중간)
+
+- **P1a 개발 경로** (AOSP qemu_trusty 방식)
+  - `pvmfw.img`에서 `pvmfw.bin`을 꺼내 설정 데이터를 붙이는 host script. 형식은 `guest/pvmfw/README.md`에 있다(magic `0x666d7670`, version, entry 표, 8-byte 정렬 blob).
+  - DICE handover는 `external/open-dice`(Trusty tree)로 고정 UDS에서 만든 시험 chain을 쓴다. reference DT는 비워 둔다.
+  - 결과를 odm에 두고 `hypervisor.pvmfw.path`로 가리킨다(지금 HAL을 넣는 odm overlay 경로를 그대로 쓴다).
+- **P1b 실제 경로**
+  - LK가 `pvmfw_a`를 AVB로 검증해 적재하고, 설정 데이터를 붙여 `reserved-memory`의 `linux,pkvm-guest-firmware-memory` 노드로 pKVM에 넘긴다.
+  - DICE는 앞 단계(iROM, BL1, EPBL)의 DICE를 이어받는다. RoT 블록 모델(UDS)과 같은 작업 축이다.
+  - FF-A는 쓰지 않는다("bootloader는 FF-A를 부르지 않는다"는 결정과 맞다).
+- 완료 기준
+  - pvmfw를 거친 pVM 부팅(`vm run-microdroid --protected` 또는 서명한 시험 payload).
+  - 서명이 틀린 payload는 pvmfw가 거부.
+  - pvmfw log에 TRNG 사용과 DICE 파생이 남음.
+
+### P2. VM ↔ TEE 통로 (중간~큼, 위험이 가장 큼)
+
+- **payload**
+  - Trusty `vm-arm64-test_os` 또는 `vm-arm64-test` 프로젝트를 우리 Trusty 빌드로 만든다.
+  - `avbtool add_hash_footer`(test key)로 서명하고, AOSP 규칙(`gen_signed_vm_assembly_file`, `trusty_vm_sections.ld`)을 따라 ELF로 감싼다.
+- **실행**: launcher 없이 `vm run --tee-services guest_ffa_tee_service <config.json>`으로 띄운다. AOSP `guest/trusty/test_vm/trusty-vm-launcher.sh`와 같은 방식이다.
+- **TEE 쪽**: raw vsock 시험 서비스(`trusty/user/base/lib/tipc/test/main`, port 0)를 시험 빌드에 넣는다.
+- **확인할 경로**(pKVM → EL3 → Hafnium → Trusty SP)
+  - VM 생성·소멸 통지.
+  - VM ID의 notification bitmap 생성.
+  - VM ID가 보낸 DIRECT_REQ2.
+  - VM 메모리의 MEM_SHARE: pKVM이 IPA를 PA로 바꿔 SPMC로 보낸다.
+  - Hafnium의 NWd VM 수 제한.
+  - 2026-12-15의 `FFA_INTERRUPT` patch와의 관계.
+- **완료 기준**
+  - raw vsock echo(AOSP `VirtioVsockOverVirtioMsgFFATargetTest`와 같은 내용).
+  - test_vm 안의 trusted HAL VTS TA(AuthMgr, storage AIDL, hwcrypto) 통과.
+
+### P3. security VM, placeholder trusted HAL (큼) — porting guide 1단계
+
+- **payload**: `vm-arm64-security-placeholder-trusted-hal-userdebug`. VM 이름 `security_vm`, 메모리 12 MiB.
+- **launcher**
+  - (가) AOSP Rust launcher를 `keymint_hal_build.sh`와 같은 방식으로 빌드한다. 필요한 crate: `libvmclient`, `rpcbinder`, `android.system.virtualizationservice` AIDL.
+  - (나) AVF C API(`libavf`, LLNDK: `AVirtualMachineRawConfig_setProtectedVm`, `addTeeService`, `setInstanceId`)와 NDK `binder_rpc.h`의 accessor API로 작은 C++ launcher를 쓴다.
+  - 둘 다 `early_vms.xml`(고정 CID)과 init `.rc`가 필요하다.
+- **HAL**
+  - `keymint-service.trusty_system_vm`(Rust, 기존 빌드 경로에 feature만 다름). Gatekeeper는 VM이 `IAccessor`로 직접 제공한다.
+  - TEE KeyMint와 VM KeyMint를 속성 하나로 바꿀 수 있게 한다. 지금은 odm에 하나만 넣는다. AOSP 방식은 vendor APEX 선택이다.
+- **이미지**
+  - launcher, `early_vms.xml`, 정책은 AOSP에서 `system_ext`에 들어간다. 지금은 odm만 다시 만든다(`scripts/trusty_hals_build.sh`).
+  - virtmgr는 launcher 실행 파일이 있는 파티션의 `/{partition}/etc/avf/early_vms*.xml`을 읽는다(vendor·odm은 CID 300~399, `virtualmachine/config.rs`). 그래서 code상으로는 odm에 둘 수 있다.
+  - AOSP 문서는 security VM을 `system_ext`의 system VM으로 둔다. VM의 파티션은 instance ID 설정(`vm_partition`)에도 들어간다. odm으로 두는 것이 이후 단계(Secretkeeper, AuthMgr 정책)에 걸리는지 P3 시작 때 확인하고, 걸리면 `system_ext`까지 `super.img`에서 다시 만든다.
+- **sepolicy**: launcher 도메인, accessor 서비스 type, keystore·gatekeeperd·KeyMint HAL 허용. 참조는 `device/generic/trusty/sepolicy/system_ext/private`.
+- **완료 기준**
+  - early boot에서 VM 시작.
+  - KeyMint·SharedSecret VTS, 잠금/해제 동작.
+  - 부팅 시간 측정(번갈아 비교).
+
+### P4. TEE trusted HAL (중간) — porting guide 2단계
+
+- placeholder를 끈다. AuthMgr-FE가 TEE의 AuthMgr-BE에 DICE로 인증한 뒤 storage(RPMB, 지금의 `storageproxyd` 경로), hwcrypto(shared secret), devicestate를 쓴다.
+- Secretkeeper TA와 HAL(지연 시작)을 넣는다. virtmgr가 early boot에 찾는다.
+- 완료 기준
+  - Gatekeeper·SharedSecret·SecureClock·KeyMint VTS.
+  - 재부팅 뒤 PIN 유지.
+  - CTS Keystore를 TEE KeyMint 결과(통과 1,350, 실패 15)와 비교.
+
+### P5. RoT와 provisioning (중간, RoT 블록 모델에 종속) — porting guide 3·4단계
+
+- bootloader가 verified boot 상태, 부팅 key, patch level을 pvmfw reference DT와 host DT의 `/avf/reference`에 같은 값으로 넣는다. 그 뒤 `keymint_rot_nonsecure`를 끈다.
+- attestation key·ID provisioning(`trusty/keymint/provisioning`), RKP 시험.
+
+## 6. 순서와 규모
+
+- 순서 제안: P0 → P1a → P2 → P3 → P4 → P1b·P5(RoT 블록 모델과 함께).
+- 플랫폼 고유의 일은 P0~P2와 P1b(bootloader, pKVM–Hafnium FF-A)다. P3 이후는 AOSP 구성 요소를 AOSP 없이 빌드하고 넣는 일로, 지금까지 HAL 셋을 넣은 방식의 연장이다.
+- 규모는 추정이다.
+  - P0: 작음.
+  - P1a: 중간. 설정 데이터 script, DICE chain 생성.
+  - P2: 문제가 없으면 중간. Hafnium이나 pKVM을 고쳐야 하면 큼.
+  - P3: 큼. Rust crate 추가, sepolicy, 이미지 구성.
+  - P4: 중간.
+  - P5: RoT 모델 작업량에 따름.
+- 부팅 시간: P3부터 early VM이 부팅 경로에 들어간다. Trusty VM은 12 MiB라 작지만 pvmfw의 AVB 검증과 DICE가 TCG에서 돈다. 단계마다 측정한다.
+
+## 7. 정해야 할 것
+
+1. **KeyMint를 어디에 둘지**: TEE와 security VM을 둘 다 두고 속성으로 바꿀지, VM으로 옮길지. AOSP 방향은 KeyMint·Gatekeeper는 VM에, TEE에는 trusted HAL(storage, hwcrypto, AuthMgr-BE)을 둔다.
+2. **pvmfw 적재 주체**: P1a(`hypervisor.pvmfw.path`)로 시작하고 P1b(LK 적재)로 옮기는 순서.
+3. **이미지 범위**: launcher와 정책이 `system_ext`에 있어야 하면 지금의 odm overlay를 넘어 `system_ext`도 다시 만든다.
+4. **launcher 구현**: AOSP Rust launcher를 그대로 빌드(가)할지, AVF C API로 작게 쓸지(나). (가)는 AOSP와 같고 crate가 늘어난다. (나)는 코드가 작지만 AOSP와 달라진다.
+
+## 8. 참고
+
+- `packages/modules/Virtualization/guest/trusty/docs/trusty_vm.md`, `docs/security_vm/*.md`(특히 `porting_guide.md`, `device_config.md`)
+- `packages/modules/Virtualization/guest/pvmfw/README.md`, `docs/abl.md`, `docs/early_vm.md`, `docs/pvm_dice_chain.md`
+- `trusty/device/arm/generic-arm64/project/vm-arm64-security-inc.mk`, `vm-arm64-security-placeholder-trusted-hal-inc.mk`, `generic-arm-tz-inc.mk`
+- `external/trusty/lk/dev/virtio/vsock-rust/src/msg/{driver,device}`
+- `src/kernel/common/arch/arm64/kvm/hyp/nvhe/ffa.c`, `arch/arm64/kvm/pkvm.c`
+- `device/generic/trusty`(android-17.0.0_r2): `qemu_trusty_base.mk`, `pvmfw/Android.bp`

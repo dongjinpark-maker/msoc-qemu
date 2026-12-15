@@ -384,6 +384,7 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
   2. RoT placeholder: RPMB 모델로 lock state와 rollback index 저장. Trusty의 secure storage는 지금 host의 RPMB mock 위에 서 있다(저장 장치 모델 안의 RPMB가 아니다).
   3. test partition과 Trusty를 함께 올리는 구성(partition 2개). 지금은 firmware를 다시 빌드해 둘 중 하나를 고른다.
   4. 부팅 관련 HW 블록 모델(원래 목표의 다음 단계). BL1(`tfa/plat/msoc/stage_stub.S`, jump만 한다)과 BL2(`tfa/plat/msoc/bl2_dummy.S`, 할 일 없이 돌아간다)에 실제 일(BL1의 EPBL load와 검증, clock·PMIC·DRAM 초기화)을 넣는 것도 여기에 묶는다.
+  5. pKVM pVM으로 security VM(Trusty in pVM: KeyMint·Gatekeeper·AuthMgr-FE) 띄우기. 조사와 단계별 계획은 [reports/pkvm_security_vm.md](reports/pkvm_security_vm.md)(2026-12-15, 사용자 지시 "pKVM이 pVM으로 security VM을 띄우는 것을 조사하고, 지원 계획 세우자"). 그날 `cvd_1`에서 속성만 runtime에 넣고 u-boot를 일반 VM, pVM(pvmfw 없이), pVM + guest FF-A로 띄워 셋 다 정상 종료를 확인했다(기록은 그 문서 4절). 계획 순서: P0 부팅 속성 → P1a pvmfw(개발 경로) → P2 VM↔TEE(virtio-msg over FF-A, Hafnium) → P3 security VM(placeholder trusted HAL) → P4 TEE trusted HAL → P1b·P5 bootloader pvmfw 적재와 RoT(4번과 같은 축). 그 문서 7절의 결정 4개가 남아 있다.
 - **사용자에게 확인할 것**:
   - cslv의 P-384 옵션이 쓰는 실제 `sign_type`/`key_type` 값, hash, `r`/`s` 배치, 서명 범위, padding 방식. 지금은 공개 헤더의 필드 배치만 따르고 나머지는 프로젝트에서 정했다(`tfa/plat/msoc/include/msoc_secure_boot.h`).
   - Trusty 소스 tree가 `src/trusty`에 26 GB를 차지한다(2026-12-15에 Android 17 release로 올리고 정리한 뒤).
