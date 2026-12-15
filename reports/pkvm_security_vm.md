@@ -142,8 +142,8 @@ AVF APEX의 `etc/u-boot.bin`을 bootloader로, 메모리 64 MiB로 띄웠다.
 - **P3d (같은 날)**: VM 구성이 부팅하고 KeyMint·Gatekeeper가 VM에서 동작한다(`logs/345_security_vm_device.log`, plan.md 4절 "security VM P3"). 고친 것: LK의 bootconfig 덮어쓰기 처리, `system_ext` 정책 규칙(참조 기기의 것), launcher를 `/data` 전에 시작, VM KeyMint의 `deleteAllKeys`, TEE hwcrypto HAL.
 - **동시 사용 멈춤 (같은 날)**: KeyMint·PIN을 여러 줄 함께 돌리면 VM의 vCPU가 계속 돌고 요청이 멈췄다. 처음에는 VM↔TEE의 FF-A notification 부재(poll)를 의심했으나 아니었다. QEMU gdb stub으로 VM의 thread와 virtqueue, host의 vhost-vsock 상태를 읽어 보니 **VM↔Android의 vsock(virtio PCI)에서 TX 알림(kick)이 사라졌다**: Trusty의 virtio crate(`virtio-drivers-and-devices`)가 `notify`를 공유 참조(`&self`)로 받아 RX·TX thread가 함께 부르는데, 매번 공유 register(`queue_select`)로 queue를 고르고 `queue_notify_off`를 읽는다. 그 사이에 다른 thread가 끼면 TX 알림이 RX queue 주소로 간다. Linux처럼 queue를 설정할 때 offset을 한 번 읽어 두게 고쳤다(`patches/trusty-external-rust-android-crates-io`, `logs/346_security_vm_concurrent_hang.log`). 재현 부하(KeyMint 다섯 줄 + PIN 두 줄)가 고치기 전에는 첫 회에 멈췄고, 고친 뒤에는 10회 모두 통과했다.
 - **P3 시험 (같은 날 저녁)**: `trusty_hals_test.sh`(VM 구성: launcher, VM, accessor 여섯, KeyMint, Gatekeeper, 동시 사용)와 `--reboot`(재시작 뒤 PIN으로 사용자 저장소 해제) 통과. 처음 목록의 hwcrypto HAL과 이미지 작업은 P3d에서 끝났다.
-- **CTS Keystore (VM 구성)**: 진행 중.
-- **부팅 시간 (TEE ↔ VM 번갈아)**: 진행 중.
+- **CTS Keystore (VM 구성)**: 끝까지 돌리지 않았다. 처음 46분은 분당 15개쯤 지나갔고 logcat에 남은 마지막 약 400개(AES cipher test)에 실패가 없었다. 그 뒤 `AESCipherNistCavpKatTest`가 test 하나에 3~7분 걸려, 모듈 전체가 몇 시간 걸릴 것으로 보고 81분에서 멈췄다. VM KeyMint 연산 하나가 0.25초쯤이다. userdebug payload는 연산마다 DEBUG 줄을 VM console(UART, 글자마다 trap)로 내고 UBSAN도 켜져 있다. 연산 지연을 줄인 뒤 다시 돈다(6절).
+- **부팅 시간 (TEE ↔ VM 번갈아, `logs/348_security_vm_boot_time.log`)**: 재부팅 → `sys.boot_completed`가 TEE 109.3·109.0초, VM 138.3·152.7초(+29 ~ 44초). 차이의 대부분은 zygote 전(+25초)이다: 부팅 때 SELinux 정책 compile(+6초, `system_ext` CIL이 바뀌어 precompiled 정책의 hash가 안 맞는다)과, launcher가 VM을 띄우고 `/data`(vold)가 VM KeyMint를 기다리는 시간(+17초). KeyMint 5회(생성, 서명·검증, 삭제)는 TEE 5.7초, VM 9.3 ~ 11.0초. 쉬는 VM의 vCPU는 host core의 2.6 %(virtio-msg 10 ms poll).
 
 - **payload**: `vm-arm64-security-placeholder-trusted-hal-userdebug`. VM 이름 `security_vm`, 메모리 12 MiB.
 - **launcher**
@@ -185,6 +185,8 @@ AVF APEX의 `etc/u-boot.bin`을 bootloader로, 메모리 64 MiB로 띄웠다.
      - Trusty virtio crate의 virtqueue 순서: `used_event`·`avail_event`를 Release/Acquire로만 다루고 `avail_event` 비교가 16-bit wrap을 고려하지 않는다. Linux처럼 full barrier(`virtio_mb`)와 `vring_need_event`를 쓰게 patch한다. 실제 Arm에서는 `STLR`→`LDAR` 순서가 지켜져 드러나지 않았고, QEMU도 `0011`로 같아졌지만 언어 모델로는 틀린 code다.
      - VM의 busy-wait: 같은 crate의 `trusty_sleep` feature(기다릴 때 10 ms 잠)가 꺼져 있어 VM vCPU가 쓰는 동안 host core를 계속 쓴다(부하 중 약 50 %). AOSP 빌드가 이 feature를 켜는지 보고, 지연과 CPU를 재서 정한다.
      - VM↔TEE의 FF-A notification: GKI 6.18 pKVM이 guest의 `FFA_FEATURES`에 notification을 알리지 않아 virtio-msg가 10 ms 간격 poll로 돈다. VM↔TEE 왕복 지연을 재고, 필요하면 pKVM 쪽(upstream 상황)을 본다.
+     - 부팅 시간 +29 ~ 44초 줄이기: (가) odm을 만들 때 precompiled SELinux 정책과 hash를 새 `system_ext`에 맞춰 같이 만든다(Android build가 하는 일, 약 6초). (나) zygote 전 17초를 나눠 잰다: pvmfw의 payload 검증과 DICE, VM 부팅, VM KeyMint의 첫 응답, vold의 대기.
+     - VM KeyMint 연산 지연(약 0.25초): userdebug payload의 DEBUG log(UART)와 UBSAN, busy-wait, VM↔TEE poll 중 무엇이 큰지 나눠 잰다(log level을 낮춘 빌드, `vm-arm64-security-user`). 줄인 뒤 CTS Keystore를 끝까지 돌려 TEE 구성과 비교한다.
      - `build/security-vm-android`의 crate 복사본(687 MB) 줄이기.
   2. **P4**: Secretkeeper, VTS.
   3. **P1b**: LK가 pvmfw를 적재해 reserved-memory로 pKVM에 넘긴다(Android 표준). 개발용 `hypervisor.pvmfw.path`를 뺀다.

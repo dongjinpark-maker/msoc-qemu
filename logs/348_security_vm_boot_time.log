@@ -1,0 +1,31 @@
+# 2026-12-15 boot time and KeyMint latency: TEE configuration vs security VM configuration
+# alternating, each run on a new device (scripts/s1_launch.sh, MSOC_TRUSTY_HALS_OUT=
+# build/android-trusty | build/android-secvm), first boot, 180 s of rest, then one reboot timed by
+# scripts/boot_timeline.py --wait-quiet 120; QEMU with patches/qemu/0011; 8 vCPUs
+# KeyMint: 5 x (keystore_cli_v2 generate, sign-verify, delete), 60 s after the reboot
+
+## seconds from the reboot command
+run  config  init 2nd stage  zygote  bootanim  sys.boot_completed   KeyMint 5 cycles
+1    tee             15.70         35.38         46.38        109.26       5.7 s
+2    vm              23.55         60.45         71.14        138.33      11.0 s
+3    tee             14.91         34.54         45.39        109.01       5.7 s
+4    vm              22.84         59.64         72.56        152.66       9.3 s
+
+## from the boot_timeline reports
+run 1: QEMU CPU time at sys.boot_completed: vCPU threads 404.6 s (user 351.7, system 52.9), other threads 17.1 s
+       other work on the host until sys.boot_completed: 0.1 CPUs on average, 0.4 in the busiest 10 s
+run 2: QEMU CPU time at sys.boot_completed: vCPU threads 457.3 s (user 397.5, system 59.8), other threads 19.9 s
+       other work on the host until sys.boot_completed: 0.1 CPUs on average, 0.4 in the busiest 10 s
+run 3: QEMU CPU time at sys.boot_completed: vCPU threads 405.4 s (user 348.9, system 56.5), other threads 17.6 s
+       other work on the host until sys.boot_completed: 0.1 CPUs on average, 0.4 in the busiest 10 s
+run 4: QEMU CPU time at sys.boot_completed: vCPU threads 544.2 s (user 520.9, system 23.3), other threads 22.3 s
+       other work on the host until sys.boot_completed: 0.4 CPUs on average, 0.8 in the busiest 10 s
+
+## where the VM configuration spends the time (runs 2 and 4 against 1 and 3)
+init first stage -> second stage  +6.0 to +6.5 s  SELinux policy compiled at boot (secilc): the
+                                  precompiled policy's hash no longer matches system_ext's CIL
+second stage -> zygote            +17 s           the launcher starts the VM at post-fs; pvmfw
+                                                  verifies the 10 MB payload, the VM boots; /data
+                                                  (vold, metadata encryption) waits for its KeyMint
+bootanim -> boot completed        +4 to +17 s     varies; the VM's vCPU busy-waits while serving
+idle VM (no requests): vcpu0 2.6 % of a host core (virtio-msg poll every 10 ms)

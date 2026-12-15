@@ -384,7 +384,9 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
   5. Gatekeeper의 auth token 키는 TEE hwcrypto의 shared secret이다. keystore가 `ISharedSecret/hwcrypto`로 맞추므로 TEE hwcrypto HAL이 필요했다.
 - **동시 사용 멈춤**(`logs/346_security_vm_concurrent_hang.log`): KeyMint·PIN을 여러 줄 함께 돌리면 VM의 vCPU 하나가 계속 돌고 요청이 멈췄다. FF-A notification(VM↔TEE poll)과는 관계가 없었다. QEMU gdb stub(`QEMU_GDB`, `scripts/cpu_pcs.py`, `scripts/lk_threads.py`)으로 VM thread와 virtqueue, host vhost-vsock 값을 읽어 보니, VM↔Android vsock(virtio PCI)의 TX 알림이 RX queue 주소로 가서 사라졌다. Trusty virtio crate의 `notify(&self)`가 RX·TX thread에서 함께 불리며 공유 register `queue_select`를 쓰기 때문이다. queue별 offset을 설정 때 읽어 두게 고쳤다(`patches/trusty-external-rust-android-crates-io`, Linux와 같은 방식). 재현 부하(KeyMint 다섯 줄 + PIN 두 줄)가 고치기 전에는 첫 회에 멈췄고 고친 뒤에는 10회 통과.
 - **`--reboot` 시험** 통과: 재시작 뒤 잠긴 사용자를 PIN이 연다(VM의 KeyMint·Gatekeeper 상태가 RPMB로 남는다).
-- **남은 것**: CTS Keystore, 부팅 시간 비교.
+- **부팅 시간**(`logs/348_security_vm_boot_time.log`, 번갈아 재부팅): TEE 109.3·109.0초, VM 138.3·152.7초. 차이는 부팅 때 정책 compile(+6초)과 VM 시작·`/data` 대기(+17초)가 대부분. KeyMint 5회 TEE 5.7초, VM 9.3 ~ 11.0초.
+- **CTS Keystore**: VM 구성에서 KeyMint 연산 하나가 0.25초쯤이라 모듈 전체가 몇 시간 걸려 81분에서 멈췄다(남은 log의 약 400개 실패 없음). 연산 지연을 줄인 뒤 다시.
+- **다음**: `reports/pkvm_security_vm.md` 6절 "다음 단계": P3 정리(virtqueue 순서, busy-wait, 정책 precompile, 연산 지연과 CTS) → P4(Secretkeeper, VTS) → P1b → P5.
 
 ### 2026-12-15 — QEMU: store-release 뒤의 load-acquire 순서 (`patches/qemu/0011`)
 
@@ -403,7 +405,7 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
   | (없음) | EL3_Monitor만 | S3f까지의 구성 |
 
   값을 바꾸면 기기를 내린 뒤 다시 빌드하고 다시 띄운다. `MACHINE_SELECT=virt`로 바꾸면 S3d 구성이다.
-- **기기 상태** (2026-12-15 09:10): 기기가 떠 있다(09:01 `scripts/s1_launch.sh`로 새로 만듦, Android 17 Trusty, Android 17 소스의 HAL 셋, vCPU 8개). 내릴 때 상태를 남기려면 `cvd stop`, 올릴 때는 만들 때와 같은 flag를 준 `cvd start`(4절 "부팅 시간 확인과 `cvd start`"). 그 전의 기기는 12-14 밤에 목록에서 없어졌다(누가 지웠는지 모른다).
+- **기기 상태** (2026-12-15 22:15): 기기가 떠 있다(21:58 새로 만듦, security VM 구성: `MSOC_TRUSTY_HALS_OUT=build/android-secvm scripts/s1_launch.sh`, QEMU `0011`까지, vCPU 8개). 기본 구성(TEE의 KeyMint·Gatekeeper)은 `scripts/s1_launch.sh`. 내릴 때 상태를 남기려면 `cvd stop`, 올릴 때는 만들 때와 같은 flag를 준 `cvd start`(4절 "부팅 시간 확인과 `cvd start`").
 - **동작 시간** (2026-12-13): reset → 홈 화면이 약 414초에서 234 ~ 266초가 됐다. 더 줄일 후보와 예상은 다음과 같다. 1 ~ 4는 guest가 보는 구성이 바뀌므로 사용자가 정한다. **사용자 결정(2026-12-13): 3은 나빠지는 것이 없으면 진행, 1·2·4는 기존 동작이 달라지므로 하지 않는다.** 그 뒤의 값은 `sys.boot_completed`까지 104 ~ 116초, 홈 화면까지 177 ~ 187초다(처음 268.6초, 413.6초).
   1. guest 그래픽을 host에서 그리기(`--gpu_mode=gfxstream_guest_angle_host_swiftshader` 계열). 지금은 guest 안의 SwiftShader가 TCG 위에서 화면을 그린다. `sys.boot_completed` 뒤 launcher가 뜰 때까지의 110초가 대부분 SystemUI와 launcher의 시작이고, composer와 SurfaceFlinger도 부팅 동안 CPU 100초를 쓴다. 우리 QEMU 빌드에 rutabaga(gfxstream) 지원을 넣어야 하고(Cuttlefish 호스트 패키지에 library는 있다) 동작 여부는 해 봐야 안다. 가장 큰 폭이 기대되는 항목이다.
   2. boot animation 끄기(`--enable_bootanimation=false`). 부팅 동안 animation을 그리는 CPU가 빠진다.
