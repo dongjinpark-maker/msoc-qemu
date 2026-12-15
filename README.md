@@ -95,6 +95,11 @@ scripts/gatekeeper_storage_build.sh                                             
 scripts/pvmfw_build.sh                                                             # pVM firmware 개발용 이미지 (pvmfw + 시험 DICE) 수 초
 scripts/trusty_vm_build.sh test                                                    # Trusty test VM (pVM payload, 서명, ELF) 5분
 scripts/trusty_hals_build.sh                                                       # KeyMint, Gatekeeper를 Trusty로: odm, super, vbmeta
+scripts/trusty_vm_build.sh security                                                # security VM payload (KeyMint, Gatekeeper를 pVM으로) 5분
+scripts/security_vm_android_build.sh                                               # launcher, system_ext KeyMint HAL (Rust)
+scripts/hwcrypto_hal_build.sh                                                      # TEE hwcrypto HAL (C++)
+scripts/secilc_build.sh                                                            # SELinux 정책 compiler (host) 수 초
+MSOC_TRUSTY_HALS_OUT=$PWD/build/android-secvm scripts/trusty_hals_build.sh vm      # security VM 구성: odm, system_ext, super, vbmeta
 ```
 
 - 순서가 있다. `tfa_build.sh`는 Trusty 빌드의 결과를, 변조 시험은 firmware와 빌드한 QEMU를(QEMU가 없으면 이유 없이 전부 FAIL이다), `vendor_boot_build.sh`는 module과 `cf/`를, `trusty_hals_build.sh`는 `vendor_boot_build.sh`의 결과(`build/android`)와 `cf/`, `src/trusty`의 prebuilt zip을 쓴다.

@@ -24,6 +24,9 @@
 # Usage: scripts/security_vm_android_build.sh
 #   -> build/security-vm-android/{trusty_security_vm_launcher,
 #      android.hardware.security.keymint-service.trusty_system_vm}
+#        scripts/security_vm_android_build.sh vts
+#   -> the VTS tests in Rust of the same workspace (scripts/vts_build.sh calls it):
+#      build/security-vm-android/vts/VtsAidlSecureClockTargetTest
 # Inputs: scripts/trusty_fetch.sh, scripts/keymint_hal_fetch.sh (device libraries, NDK sysroot,
 #         build-script crates), scripts/aidl_build.sh.
 set -euo pipefail
@@ -158,6 +161,13 @@ export KMHAL_GEN=$GEN KMHAL_DEVICE_LIBS=$GEN/devlibs KMHAL_NDK_LIB=$NDKLIB
 export CARGO_HOME=$OUT/cargo-home
 export RUSTC_BOOTSTRAP=1   # -Z flags on the release toolchain, as Soong does
 cd $OUT/ws
+if [ "${1:-}" = vts ]; then
+  cargo build --offline --release --bin vts_secureclock
+  mkdir -p $OUT/vts
+  $CLANG_DIR/bin/llvm-strip -o $OUT/vts/VtsAidlSecureClockTargetTest $OUT/target/$TARGET/release/vts_secureclock
+  echo "VtsAidlSecureClockTargetTest: $(stat -c %s $OUT/vts/VtsAidlSecureClockTargetTest) bytes"
+  exit 0
+fi
 cargo build --offline --release --bin trusty_security_vm_launcher --bin keymint_hal_system_vm
 $CLANG_DIR/bin/llvm-strip -o $OUT/trusty_security_vm_launcher $OUT/target/$TARGET/release/trusty_security_vm_launcher
 $CLANG_DIR/bin/llvm-strip -o $OUT/$KMNAME $OUT/target/$TARGET/release/keymint_hal_system_vm

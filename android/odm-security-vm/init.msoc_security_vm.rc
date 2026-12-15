@@ -23,8 +23,21 @@ on init
 # to start a service in that time, so the VM has to be up before: start the launcher here.
 # The security VM is an early VM (early_vms.xml), made to run before /data, and its KeyMint
 # keeps its files in the TEE's storage, which reaches RPMB before /data as well.
+#
+# The VM's KeyMint refuses keys until the system_ext KeyMint HAL has sent it the boot values
+# (HardwareNotYetAvailable), and vold gives up on /data when the key it reads fails. Android
+# 17 has no signal for that yet (the HAL's init file: TODO(b/357821690), start the KeyMint HALs
+# when the VM is ready); on real hardware the VM is up within a second, here it takes 10 to 15
+# seconds and the race was lost now and then (logs/349_*: boot into recovery, init_user0_failed).
+# The HAL of this device sets trusty.security_vm.keymint.ready once the VM has the values
+# (patches/trusty-system-core); init waits for it before late-fs, where /data is mounted.
+# init still starts services and answers property changes while it waits. The VM's KeyMint
+# gets ready only with the TEE's storage, whose proxy (class early_hal) would start at late-fs:
+# start it here (RPMB; the files under /data follow at post-fs-data, where it is restarted).
 on post-fs
+    start storageproxyd
     start trusty_security_vm_launcher
+    wait_for_prop trusty.security_vm.keymint.ready 1
 
 service storageproxyd /odm/bin/storageproxyd -d /dev/trusty-ipc-dev0 \
         -r /dev/vport14p1 -p /data/vendor/ss -t virt

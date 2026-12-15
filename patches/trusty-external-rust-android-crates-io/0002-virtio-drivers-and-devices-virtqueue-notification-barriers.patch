@@ -1,0 +1,71 @@
+virtio-drivers-and-devices, queue.rs: full barriers around the event index notifications, and the
+virtio spec's vring_need_event() for the notification check.
+
+With VIRTIO_F_EVENT_IDX the driver publishes an index (avail.idx, used_event) and then reads what
+the device asked for (avail_event, used.idx) while the device does the same the other way round.
+Each side needs a full barrier between its store and its load, or both read the old values and a
+notification or an interrupt is lost: Linux has virtio_mb() in virtqueue_kick_prepare_split() and
+virtio_store_mb() for used_event in virtqueue_get_buf_ctx_split(). The crate used Release stores and
+Acquire loads only, which order nothing between a store and a later load in the Rust model (on
+Arm the hardware orders STLR before LDAR; QEMU did not, see patches/qemu/0011).
+
+should_notify() compared avail_idx >= avail_event + 1, which fails when the 16-bit index wraps.
+It now keeps the index it saw at the previous check and computes vring_need_event(avail_event,
+new, old) in 16-bit arithmetic. The crate's tests (add_notify, add_notify_event_idx) give the same
+results.
+
+diff --git a/crates/virtio-drivers-and-devices/src/queue.rs b/crates/virtio-drivers-and-devices/src/queue.rs
+index cab670be..c1de1708 100644
+--- a/crates/virtio-drivers-and-devices/src/queue.rs
++++ b/crates/virtio-drivers-and-devices/src/queue.rs
+@@ -60,6 +60,10 @@ pub struct VirtQueue<H: Hal, const SIZE: usize> {
+     desc_shadow: [Descriptor; SIZE],
+     /// Our trusted copy of `avail.idx`.
+     avail_idx: u16,
++    /// `avail_idx` at the previous `should_notify`: with `event_idx`, the device is notified when
++    /// the index has moved past the `avail_event` it asked for since then (`vring_need_event`).
++    /// Atomic only so that `should_notify` can keep taking `&self`.
++    notify_checked_idx: AtomicU16,
+     last_used_idx: u16,
+     /// Whether the `VIRTIO_F_EVENT_IDX` feature has been negotiated.
+     event_idx: bool,
+@@ -138,6 +142,7 @@ impl<H: Hal, const SIZE: usize> VirtQueue<H, SIZE> {
+             free_head: 0,
+             desc_shadow,
+             avail_idx: 0,
++            notify_checked_idx: AtomicU16::new(0),
+             last_used_idx: 0,
+             event_idx,
+             #[cfg(feature = "alloc")]
+@@ -357,11 +362,19 @@ impl<H: Hal, const SIZE: usize> VirtQueue<H, SIZE> {
+     ///
+     /// This will be false if the device has supressed notifications.
+     pub fn should_notify(&self) -> bool {
++        // The new `avail.idx` has to be visible to the device before we read what it asked for,
++        // and the device writes its request before it reads `avail.idx` again: without a full
++        // barrier between our store and our load both sides can miss each other and the
++        // notification is lost (Linux: virtio_mb() in virtqueue_kick_prepare_split()).
++        fence(Ordering::SeqCst);
+         if self.event_idx {
+             // SAFETY: `self.used` points to a valid, aligned, initialised, dereferenceable, readable
+             // instance of `UsedRing`.
+             let avail_event = unsafe { (*self.used.as_ptr()).avail_event.load(Ordering::Acquire) };
+-            self.avail_idx >= avail_event.wrapping_add(1)
++            let old = self.notify_checked_idx.swap(self.avail_idx, Ordering::Relaxed);
++            // vring_need_event(avail_event, new, old) of the virtio spec (2.7.10): in 16-bit
++            // arithmetic, so that it holds when the index wraps
++            self.avail_idx.wrapping_sub(avail_event).wrapping_sub(1) < self.avail_idx.wrapping_sub(old)
+         } else {
+             // SAFETY: `self.used` points to a valid, aligned, initialised, dereferenceable, readable
+             // instance of `UsedRing`.
+@@ -556,6 +569,10 @@ impl<H: Hal, const SIZE: usize> VirtQueue<H, SIZE> {
+                     .used_event
+                     .store(self.last_used_idx, Ordering::Release);
+             }
++            // The device has to see the new `used_event` before we look for more used buffers,
++            // or both sides can miss each other and the interrupt is lost (Linux:
++            // virtio_store_mb() in virtqueue_get_buf_ctx_split()).
++            fence(Ordering::SeqCst);
+         }
+ 
+         Ok(len)

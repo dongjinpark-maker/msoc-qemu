@@ -1,0 +1,47 @@
+# 2026-12-16 P3: the security VM configuration boots every time; policy precompiled; virtqueue barriers
+# device: MSOC_TRUSTY_HALS_OUT=build/android-secvm scripts/s1_launch.sh
+
+## a reboot into recovery (before the change)
+the device booted into recovery after a reboot: init_user0_failed
+  vdc cryptfs mountFstab /dev/block/by-name/userdata /data   22.84 s
+  vold: read_key failed in mountFstab                          35.02 s (after 11.9 s)
+  VM KeyMint: Setting boot_info (the HAL sent the values)      36.01 s
+  /data/misc/vold missing -> init_user0 failed -> reboot,recovery
+the reboot before on the same device: boot_info set at 30.9 s, mountFstab ended at 34.7 s (13.9 s)
+=> a race: the VM's KeyMint refuses keys until the system_ext HAL sends the boot values
+   (HardwareNotYetAvailable); vold reads the metadata key of /data through it. Android 17's HAL
+   init file has the TODO (b/357821690: start the KeyMint HALs when the KeyMint VM is ready).
+
+## the change
+- the HAL sets trusty.security_vm.keymint.ready=1 after the values (patches/trusty-system-core)
+- init waits for it at post-fs, before late-fs mounts /data (android/odm-security-vm)
+- storageproxyd starts at post-fs too: without it the VM's KeyMint never got ready (the TEE's
+  storage) and init waited forever (first try of the change: late-fs never ran)
+- the policy (system_ext rules, the property type) is precompiled onto odm as the Android build
+  does (scripts/trusty_hals_build.sh step 2b, build/secilc/secilc of scripts/secilc_build.sh;
+  the stock parts give the stock precompiled_sepolicy byte for byte, checked at each build)
+
+## result: three timed reboots (scripts/boot_timeline.py), all to the home screen
+run  init 2nd stage  zygote  bootanim  sys.boot_completed   (s from the reboot command)
+1            17.78         56.62         69.19        140.07
+2            16.44         53.61         66.71        148.91
+3            17.06         55.97         68.62        152.37
+before the change (logs/348): init 2nd stage 23.55 / 22.84 s (policy compiled at boot), zygote
+60.45 / 59.64 s, boot completed 138.3 / 152.7 s
+init: Loading SELinux policy at 5.2 to 5.7 s, no "Compiling SELinux policy"
+init: Wait for property 'trusty.security_vm.keymint.ready=1' took 12380 to 13992 ms
+
+where the VM spends those ~12.4 s (third reboot):
+  launcher start -> VM started 1.2 s, pvmfw 1.8 s, Trusty boot to apps_init 2.4 s, TAs 1.5 s,
+  AuthMgr phase 1 1 s, hwcrypto connection 2.7 s, HAL sends the values 1.4 s
+
+## virtqueue barriers (patches/trusty-external-rust-android-crates-io/0002)
+scripts/trusty_hals_test.sh: RESULT PASS
+5 key loops + 2 PIN loops, 5 rounds: every loop 10/10 (211 to 234 s a round)
+
+## KeyMint latency in the VM (scripts/cpu_pcs.py during 40 generate/sign/delete cycles)
+640 CPU samples (8 CPUs x 80): host EL1 525 (mostly idle), host EL0 51, VM EL0 17 (the TAs),
+VM EL1 4, TEE 7, EL2 29, EL3 7
+=> the VM uses about a quarter of one CPU; neither its DEBUG log (UART) nor UBSAN shows. The time
+   goes to round trips: the vsock notifications, interrupt injection into the pVM and vCPU
+   wake-ups, each through the emulated hypervisor

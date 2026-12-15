@@ -181,13 +181,14 @@ AVF APEX의 `etc/u-boot.bin`을 bootloader로, 메모리 64 MiB로 띄웠다.
 
 - 순서 제안(처음): P0 → P1a → P2 → P3 → P4 → P1b·P5(RoT 블록 모델과 함께). P0~P3은 끝났다(2026-12-15).
 - **다음 단계 (2026-12-15 저녁에 정함)**
-  1. **P3에서 나온 정리 (작음)**
-     - Trusty virtio crate의 virtqueue 순서: `used_event`·`avail_event`를 Release/Acquire로만 다루고 `avail_event` 비교가 16-bit wrap을 고려하지 않는다. Linux처럼 full barrier(`virtio_mb`)와 `vring_need_event`를 쓰게 patch한다. 실제 Arm에서는 `STLR`→`LDAR` 순서가 지켜져 드러나지 않았고, QEMU도 `0011`로 같아졌지만 언어 모델로는 틀린 code다.
-     - VM의 busy-wait: 같은 crate의 `trusty_sleep` feature(기다릴 때 10 ms 잠)가 꺼져 있어 VM vCPU가 쓰는 동안 host core를 계속 쓴다(부하 중 약 50 %). AOSP 빌드가 이 feature를 켜는지 보고, 지연과 CPU를 재서 정한다.
-     - VM↔TEE의 FF-A notification: GKI 6.18 pKVM이 guest의 `FFA_FEATURES`에 notification을 알리지 않아 virtio-msg가 10 ms 간격 poll로 돈다. VM↔TEE 왕복 지연을 재고, 필요하면 pKVM 쪽(upstream 상황)을 본다.
-     - 부팅 시간 +29 ~ 44초 줄이기: (가) odm을 만들 때 precompiled SELinux 정책과 hash를 새 `system_ext`에 맞춰 같이 만든다(Android build가 하는 일, 약 6초). (나) zygote 전 17초를 나눠 잰다: pvmfw의 payload 검증과 DICE, VM 부팅, VM KeyMint의 첫 응답, vold의 대기.
-     - VM KeyMint 연산 지연(약 0.25초): userdebug payload의 DEBUG log(UART)와 UBSAN, busy-wait, VM↔TEE poll 중 무엇이 큰지 나눠 잰다(log level을 낮춘 빌드, `vm-arm64-security-user`). 줄인 뒤 CTS Keystore를 끝까지 돌려 TEE 구성과 비교한다.
-     - `build/security-vm-android`의 crate 복사본(687 MB) 줄이기.
+  1. **P3에서 나온 정리 (2026-12-16에 함, `logs/349_security_vm_boot_wait_policy.log`)**
+     - **재부팅이 가끔 recovery로**: VM KeyMint는 system_ext HAL이 boot 값을 보내기 전에는 키를 거절하고, vold는 `/data` 키를 읽다 실패하면 포기한다. AOSP에도 준비 신호가 없다(HAL init 파일의 TODO b/357821690). HAL이 값을 보낸 뒤 `trusty.security_vm.keymint.ready`를 세우고(`patches/trusty-system-core`), init이 late-fs(`/data` 마운트) 전에 기다린다. TEE storage를 위해 `storageproxyd`도 post-fs에 띄운다. 재부팅 3회 모두 정상.
+     - **부팅 때 정책 compile(6초)**: Android build처럼 정책을 odm에 미리 compile해 넣는다(`scripts/secilc_build.sh`로 host `secilc`, 같은 인자로 stock 정책이 바이트까지 같게 나옴을 빌드마다 확인). init 1→2단계가 9초에서 2.5초.
+     - **virtqueue 순서**: Linux처럼 full barrier(`virtio_mb`, `virtio_store_mb`)와 wrap을 고려한 `vring_need_event`(`patches/trusty-external-rust-android-crates-io/0002`). 동시 부하 5회 통과.
+     - **crate 복사본**: 복사 대신 link로(687 MB → vendor 38 MB).
+     - **VM KeyMint 연산 지연(약 0.25초)**: 표본으로 보니 VM이 쓰는 CPU는 한 core의 4분의 1이고 DEBUG log·UBSAN은 드러나지 않는다. 시간은 왕복(vsock 알림, pVM으로의 interrupt 주입, vCPU 깨우기)이 emulator의 hypervisor 경로를 지나는 데 든다. 줄이려면 QEMU 쪽(가상화 exit 비용) 일이다.
+     - **남긴 것**: `trusty_sleep`(busy-wait 대신 10 ms 잠)은 AOSP 빌드도 켜지 않아 그대로 둔다. VM↔TEE의 FF-A notification(pKVM이 guest에 알리지 않음)은 GKI의 동작이라 그대로.
+     - 부팅 시간은 여전히 TEE 구성보다 30 ~ 40초 길다: VM이 KeyMint를 준비하기까지 약 12초(VM 생성 1.2, pvmfw 1.8, Trusty 부팅 2.4, TA 1.5, AuthMgr 1, hwcrypto 연결 2.7, HAL 1.4)와 부팅 후반(KeyMint 연산).
   2. **P4**: Secretkeeper, VTS.
   3. **P1b**: LK가 pvmfw를 적재해 reserved-memory로 pKVM에 넘긴다(Android 표준). 개발용 `hypervisor.pvmfw.path`를 뺀다.
   4. **P5**: RoT 값을 bootloader가 pvmfw·host DT에 넣고 `keymint_rot_nonsecure`를 끈다. provisioning, RKP.

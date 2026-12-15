@@ -26,7 +26,9 @@
 #             /odm/etc/selinux/odm_file_contexts            (android/odm-security-vm),
 #             the interface declarations of the VM's services (accessor entries) and the
 #             KeyMint feature file, as Android 17's KeyMint and Gatekeeper packages for the
-#             security VM have them, and /odm/etc/pvmfw/pvmfw_msoc.img (scripts/pvmfw_build.sh)
+#             security VM have them, /odm/etc/pvmfw/pvmfw_msoc.img (scripts/pvmfw_build.sh), and
+#             the device's policy precompiled again from the changed system_ext policy, with its
+#             hashes (step 2b; build/secilc/secilc of scripts/secilc_build.sh)
 #   system_ext  the stock system_ext (as ext4) plus what Android 17 installs for the security VM
 #             (packages/modules/Virtualization/guest/trusty/security_vm/security_vm.mk):
 #               /system_ext/bin/trusty_security_vm_launcher
@@ -36,7 +38,7 @@
 #                 security_vm_rpc_services-base.json}
 #             and hypervisor.pvmfw.path in its build.prop (a property only the system side can
 #             set), and the policy rules of Android 17's reference device that Cuttlefish's
-#             policy lacks (see step 3b). The two programs: scripts/security_vm_android_build.sh; the payload and the
+#             policy lacks, with the property the KeyMint HAL sets when the VM is ready (step 2b). The two programs: scripts/security_vm_android_build.sh; the payload and the
 #             instance ID: scripts/trusty_vm_build.sh security. The stock policy has their
 #             domains and labels.
 #   vbmeta_system  the stock one with the hashtree of the new system_ext, signed with the same
@@ -69,6 +71,7 @@ VMKMHAL=$SVM/android.hardware.security.keymint-service.trusty_system_vm
 HWCRYPTO=$ROOT/build/hwcrypto-hal/android.hardware.trusty.hwcryptohal-service
 PAYLOAD=$ROOT/build/trusty-vm/out/security
 PVMFW=$ROOT/build/pvmfw/pvmfw_msoc.img
+SECILC=$ROOT/build/secilc/secilc   # scripts/secilc_build.sh
 VIRT=$TT/packages/modules/Virtualization/guest/trusty
 KEY=$ROOT/src/avb/test/data/testkey_rsa4096.pem
 SYS_GROUP=google_system_dynamic_partitions_a
@@ -89,7 +92,7 @@ inputs() {   # <configuration>
   else
     ( cd $ROOT && sha256sum android/odm-security-vm/* )
     sha256sum $LAUNCHER $VMKMHAL $HWCRYPTO $PAYLOAD/trusty_security_vm.elf $PAYLOAD/security_vm_instance_id \
-      $PVMFW $CF/vbmeta_system.img
+      $PVMFW $CF/vbmeta_system.img $SECILC
   fi
 }
 
@@ -285,6 +288,102 @@ EOF
      $W/root/odm/etc/permissions/android.hardware.hardware_keystore.xml
   cp $PVMFW $W/root/odm/etc/pvmfw/pvmfw_msoc.img
 fi
+
+# 2b. vm: the policy. The security VM needs rules that Cuttlefish's system_ext policy lacks: the
+#     rules of Android 17's reference device (device/generic/trusty, sepolicy/system_ext/private:
+#     trusty_security_vm_launcher.te, gatekeeperd.te, keystore.te, hal_keymint_system.te): FF-A
+#     for the VM ("guest_ffa_tee_service") and IPC_OWNER for the launcher; the launcher
+#     registering the KeyMint device, SecureClock, remotely provisioned component and
+#     provisioning accessors; Gatekeeper, keystore and the system_ext KeyMint HAL calling the
+#     launcher and using the vsock connections the VM manager makes for them. Two more that the
+#     reference device does not have: servicemanager calling the KeyMint HAL back when the
+#     service it waits for appears (without it the HAL waits for ICommService forever and never
+#     sends the boot values), and the HAL setting trusty.security_vm.keymint.ready
+#     (patches/trusty-system-core, android/odm-security-vm/init.msoc_security_vm.rc). Written as
+#     the CIL the policy compiler makes of those macros (add_service, binder_call, set_prop).
+#     The Android build precompiles the device's policy onto odm together with the hashes of
+#     the platform, system_ext and product parts it was made from; with a changed system_ext
+#     the hashes differ and init compiles the policy at every boot (6 s here). As the build
+#     does, compile it again: build/secilc/secilc with the arguments that give the stock policy
+#     byte for byte (checked first), and keep the new system_ext hash next to it.
+if [ $CFG = vm ]; then
+  [ -x $SECILC ] || die "no $SECILC: run scripts/secilc_build.sh"
+  SEP=$W/sepolicy
+  mkdir -p $SEP
+  for p in system system_ext product vendor; do
+    d=/etc/selinux; [ $p = system ] && d=/system/etc/selinux
+    fsck.erofs --offset=$(lp $CF/super.img ${p}_a offset) --extract=$SEP/$p --path=$d $CF/super.img \
+      > /dev/null 2>&1 || die "cannot read $d of $p from the super image"
+  done
+  vers=$(cat $SEP/vendor/plat_sepolicy_vers.txt) gvers=$(cat $SEP/vendor/genfs_labels_version.txt)
+  O=$W/root/odm/etc/selinux
+  pvers=$(python3 -I -c 'import struct, sys
+d = open(sys.argv[1], "rb").read()
+assert struct.unpack_from("<I", d, 0)[0] == 0xf97cff8c, "not a binary policy"
+n = struct.unpack_from("<I", d, 4)[0]
+print(struct.unpack_from("<I", d, 8 + n)[0])' $O/precompiled_sepolicy)
+  # the stock parts are those the stock policy was made from
+  for p in system:plat system_ext:system_ext product:product; do
+    [ "$(cat $SEP/${p%%:*}/${p##*:}_sepolicy_and_mapping.sha256)" = \
+      "$(cat $O/precompiled_sepolicy.${p##*:}_sepolicy_and_mapping.sha256)" ] \
+      || die "the stock precompiled policy was not made from the stock ${p%%:*} policy"
+  done
+  [ "$(cat $SEP/system_ext/system_ext_sepolicy.cil $SEP/system_ext/mapping/$vers.cil | sha256sum | cut -c1-64)" = \
+    "$(cat $SEP/system_ext/system_ext_sepolicy_and_mapping.sha256)" ] \
+    || die "cannot tell how system_ext_sepolicy_and_mapping.sha256 was made"
+  compile() {   # <output>: as init does it (system/core/init/selinux.cpp), plus -O as the build
+    local args=($SEP/system/plat_sepolicy.cil -m -M true -G -O -c $pvers
+                $SEP/system/mapping/$vers.cil -o $1 -f /dev/null)
+    [ -f $SEP/system/mapping/$vers.compat.cil ] && args+=($SEP/system/mapping/$vers.compat.cil)
+    args+=($SEP/system_ext/system_ext_sepolicy.cil $SEP/system_ext/mapping/$vers.cil)
+    [ -f $SEP/system_ext/mapping/$vers.compat.cil ] && args+=($SEP/system_ext/mapping/$vers.compat.cil)
+    args+=($SEP/product/product_sepolicy.cil $SEP/product/mapping/$vers.cil
+           $SEP/vendor/plat_pub_versioned.cil $SEP/vendor/vendor_sepolicy.cil $O/odm_sepolicy.cil)
+    [ -f $SEP/system/plat_sepolicy_genfs_$gvers.cil ] && args+=($SEP/system/plat_sepolicy_genfs_$gvers.cil)
+    $SECILC "${args[@]}"
+  }
+  compile $W/stock_policy > $W/secilc.log 2>&1 || { cat $W/secilc.log >&2; die "secilc failed on the stock policy"; }
+  cmp -s $W/stock_policy $O/precompiled_sepolicy \
+    || die "secilc does not give the stock precompiled policy from the stock parts"
+  cat >> $SEP/system_ext/system_ext_sepolicy.cil <<'EOF'
+(allow trusty_security_vm_launcher guest_ffa_tee_service (tee_service (use)))
+(allow trusty_security_vm_launcher self (capability (ipc_owner)))
+(allow trusty_security_vm_launcher self (cap_userns (ipc_owner)))
+(allow trusty_security_vm_launcher accessor_trusty_keymint_provisioning_thal_service (service_manager (add find)))
+(allow trusty_security_vm_launcher accessor_trusty_keymint_device_service (service_manager (add find)))
+(allow trusty_security_vm_launcher accessor_trusty_keymint_secureclock_service (service_manager (add find)))
+(allow trusty_security_vm_launcher accessor_trusty_keymint_remotelyprovisionedcomponent_service (service_manager (add find)))
+(allow gatekeeperd trusty_security_vm_launcher (binder (call transfer)))
+(allow trusty_security_vm_launcher gatekeeperd (binder (transfer)))
+(allow gatekeeperd trusty_security_vm_launcher (fd (use)))
+(allow gatekeeperd accessor_trusty_gatekeeper_service (service_manager (find)))
+(allow gatekeeperd early_virtmgr_domain (fd (use)))
+(allow gatekeeperd early_virtmgr_domain (vsock_socket (read write getattr getopt)))
+(allow keystore trusty_security_vm_launcher (binder (call transfer)))
+(allow trusty_security_vm_launcher keystore (binder (transfer)))
+(allow keystore trusty_security_vm_launcher (fd (use)))
+(allow keystore early_virtmgr_domain (fd (use)))
+(allow keystore self (vsock_socket (read write getattr getopt)))
+(allow keystore early_virtmgr_domain (vsock_socket (read write)))
+(allow keystore accessor_trusty_hwcrypto_sharedsecret_service (service_manager (find)))
+(allow hal_keymint_system trusty_security_vm_launcher (binder (call transfer)))
+(allow trusty_security_vm_launcher hal_keymint_system (binder (transfer)))
+(allow hal_keymint_system trusty_security_vm_launcher (fd (use)))
+(allow servicemanager hal_keymint_system (binder (call transfer)))
+(type trusty_security_vm_keymint_ready_prop)
+(roletype object_r trusty_security_vm_keymint_ready_prop)
+(typeattributeset property_type (trusty_security_vm_keymint_ready_prop))
+(typeattributeset system_property_type (trusty_security_vm_keymint_ready_prop))
+(allow hal_keymint_system property_socket (sock_file (write)))
+(allow hal_keymint_system init (unix_stream_socket (connectto)))
+(allow hal_keymint_system trusty_security_vm_keymint_ready_prop (property_service (set)))
+(allow hal_keymint_system trusty_security_vm_keymint_ready_prop (file (read getattr map open)))
+EOF
+  cat $SEP/system_ext/system_ext_sepolicy.cil $SEP/system_ext/mapping/$vers.cil | sha256sum | cut -c1-64 \
+    > $SEP/system_ext/system_ext_sepolicy_and_mapping.sha256
+  compile $O/precompiled_sepolicy > $W/secilc.log 2>&1 || { cat $W/secilc.log >&2; die "secilc failed on the new policy"; }
+  cp $SEP/system_ext/system_ext_sepolicy_and_mapping.sha256 $O/precompiled_sepolicy.system_ext_sepolicy_and_mapping.sha256
+fi
 [ "$(cd $W/root && find odm | LC_ALL=C sort)" = "$(awk '{print $1}' $W/table | LC_ALL=C sort)" ] \
   || die "the new odm tree and the table differ"
 # e2fsdroid looks the root directory up as "" and everything else with the mount point
@@ -343,54 +442,12 @@ if [ $CFG = vm ]; then
      $X/etc/vm/trusty_vm/security_vm_rpc_services-base.json
   printf '\n# msoc: pvmfw of the AVF development path (scripts/trusty_hals_build.sh vm)\nhypervisor.pvmfw.path=/odm/etc/pvmfw/pvmfw_msoc.img\n' \
     >> $X/etc/build.prop
-  # policy: the rules of Android 17's reference device (device/generic/trusty,
-  # sepolicy/system_ext/private: trusty_security_vm_launcher.te, gatekeeperd.te, keystore.te,
-  # hal_keymint_system.te) that Cuttlefish's system_ext policy lacks: FF-A for the VM
-  # ("guest_ffa_tee_service") and IPC_OWNER for the launcher; the launcher registering the
-  # KeyMint device, SecureClock, remotely provisioned component and provisioning accessors;
-  # Gatekeeper, keystore and the system_ext KeyMint HAL calling the launcher and using the vsock
-  # connections the VM manager makes for them. One more that the reference device does not list:
-  # servicemanager calling the KeyMint HAL back when the service it waits for appears (without
-  # it the HAL waits for ICommService forever and never sends the boot values). Written as the CIL the policy compiler makes
-  # of those macros (add_service, binder_call).
-  # With a changed system_ext policy the policy precompiled on odm no longer matches its hash
-  # (sha256 of system_ext_sepolicy.cil and the mapping of the vendor's policy version), and
-  # init compiles the policy at boot.
-  SE=$X/etc/selinux
-  stock_hash=$(cat $SE/system_ext_sepolicy_and_mapping.sha256)
-  mapver=
-  for m in $SE/mapping/*.cil; do
-    case $m in *.compat.cil) continue ;; esac
-    [ "$(cat $SE/system_ext_sepolicy.cil $m | sha256sum | cut -c1-64)" = "$stock_hash" ] && mapver=$m
-  done
-  [ -n "$mapver" ] || die "cannot tell how system_ext_sepolicy_and_mapping.sha256 was made"
-  cat >> $SE/system_ext_sepolicy.cil <<'EOF'
-(allow trusty_security_vm_launcher guest_ffa_tee_service (tee_service (use)))
-(allow trusty_security_vm_launcher self (capability (ipc_owner)))
-(allow trusty_security_vm_launcher self (cap_userns (ipc_owner)))
-(allow trusty_security_vm_launcher accessor_trusty_keymint_provisioning_thal_service (service_manager (add find)))
-(allow trusty_security_vm_launcher accessor_trusty_keymint_device_service (service_manager (add find)))
-(allow trusty_security_vm_launcher accessor_trusty_keymint_secureclock_service (service_manager (add find)))
-(allow trusty_security_vm_launcher accessor_trusty_keymint_remotelyprovisionedcomponent_service (service_manager (add find)))
-(allow gatekeeperd trusty_security_vm_launcher (binder (call transfer)))
-(allow trusty_security_vm_launcher gatekeeperd (binder (transfer)))
-(allow gatekeeperd trusty_security_vm_launcher (fd (use)))
-(allow gatekeeperd accessor_trusty_gatekeeper_service (service_manager (find)))
-(allow gatekeeperd early_virtmgr_domain (fd (use)))
-(allow gatekeeperd early_virtmgr_domain (vsock_socket (read write getattr getopt)))
-(allow keystore trusty_security_vm_launcher (binder (call transfer)))
-(allow trusty_security_vm_launcher keystore (binder (transfer)))
-(allow keystore trusty_security_vm_launcher (fd (use)))
-(allow keystore early_virtmgr_domain (fd (use)))
-(allow keystore self (vsock_socket (read write getattr getopt)))
-(allow keystore early_virtmgr_domain (vsock_socket (read write)))
-(allow keystore accessor_trusty_hwcrypto_sharedsecret_service (service_manager (find)))
-(allow hal_keymint_system trusty_security_vm_launcher (binder (call transfer)))
-(allow trusty_security_vm_launcher hal_keymint_system (binder (transfer)))
-(allow hal_keymint_system trusty_security_vm_launcher (fd (use)))
-(allow servicemanager hal_keymint_system (binder (call transfer)))
-EOF
-  cat $SE/system_ext_sepolicy.cil $mapver | sha256sum | cut -c1-64 > $SE/system_ext_sepolicy_and_mapping.sha256
+  # policy: the system_ext policy of step 2b (the one the precompiled policy on odm was made
+  # from) and the context of the property the KeyMint HAL sets
+  cp $SEP/system_ext/system_ext_sepolicy.cil $SEP/system_ext/system_ext_sepolicy_and_mapping.sha256 \
+     $X/etc/selinux/
+  printf 'trusty.security_vm.keymint.ready u:object_r:trusty_security_vm_keymint_ready_prop:s0 exact bool\n' \
+    >> $X/etc/selinux/system_ext_property_contexts
   cat $W/plat_file_contexts $X/etc/selinux/system_ext_file_contexts > $W/x_file_contexts
   python3 -I $ROOT/android/images/system_ext_table.py $W/xroot system_ext $W/x_file_contexts > $W/xtable
   # the labels the policy gives the new files (checked in the image below)

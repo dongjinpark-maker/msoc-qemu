@@ -1,0 +1,14 @@
+# 2026-12-16 P4: VTS of the security HALs, built from the Android 17 release sources
+# (scripts/vts_build.sh, scripts/security_vm_android_build.sh vts) and run as root from
+# /data/local/tmp/vts (scripts/vts_run.sh); device: security VM configuration
+== VtsAidlSecureClockTargetTest
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.48s
+== VtsAidlSharedSecretTargetTest
+~/qemu/src/trusty/hardware/interfaces/security/sharedsecret/aidl/vts/functional/SharedSecretAidlTest.cpp:475: Skipped
+ServicePresenceRequirements test applies only to 27Q2 VSR and newer.
+[  SKIPPED ] SharedSecretAidlTestBase.ServicePresenceRequirements (3 ms)
+[  PASSED  ] 7 tests.
+[  SKIPPED ] 1 test, listed below:
+[  SKIPPED ] SharedSecretAidlTestBase.ServicePresenceRequirements
+== VtsHalGatekeeperTargetTest
+[  PASSED  ] 14 tests.

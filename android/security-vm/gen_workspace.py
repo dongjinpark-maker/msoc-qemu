@@ -120,7 +120,8 @@ LOCAL = {
     "keymint_hal_system_vm": ("bin", HAL / "src/keymint_hal_system_vm_main.rs",
                               ["vm_rot_nonsecure", "vm_reprovisioning_via_hal"],
                               ["android_logger", "android_trusty_commservice", "android_trusty_provisioning",
-                               "anyhow", "binder", "clap", "kmr_hal", "kmr_hal_nonsecure", "kmr_wire", "log"], None),
+                               "anyhow", "binder", "clap", "kmr_hal", "kmr_hal_nonsecure", "kmr_wire", "log",
+                               "rustutils"], None),
     # AVF client and the launcher
     "hypervisor_props": ("lib", VIRT / "libs/hypervisor_props/src/lib.rs", [],
                          ["anyhow", "platformproperties", "rustutils"], None),
@@ -133,7 +134,20 @@ LOCAL = {
     "trusty_security_vm_launcher": ("bin", VIRT / "guest/trusty/security_vm/launcher/src/main.rs", [],
                                     ["android_system_virtualizationservice", "anyhow", "clap", "env_logger",
                                      "log", "vm_launcher"], None),
+    # VTS tests in Rust (scripts/vts_build.sh): the rdroidtest harness of platform_testing, with
+    # Android's logger crate (src/a17, scripts/keymint_hal_fetch.sh)
+    "logger": ("lib", A17 / "system/logging/rust/src/lib.rs", [],
+               ["android_logger", "env_filter", "env_logger", "log"], None),
+    "rdroidtest_macro": ("proc-macro", A17 / "platform_testing/libraries/rdroidtest/macro/lib.rs", [],
+                         ["proc-macro2", "quote", "syn"], None),
+    "rdroidtest": ("lib", A17 / "platform_testing/libraries/rdroidtest/src/lib.rs", [],
+                   ["libtest-mimic", "linkme", "log", "logger", "paste", "rdroidtest_macro"], None),
+    "vts_secureclock": ("bin", TT / "hardware/interfaces/security/secureclock/aidl/vts/functional/secureclock_aidl_test.rs",
+                        [], ["android_hardware_security_secureclock", "binder", "linkme", "rdroidtest"],
+                        HERE / "build_rs/rdroidtest.rs"),
 }
+# crates of the VTS harness (the Android.bp of each enables no extra feature)
+DEP.update({"env_filter": '"*"', "libtest-mimic": '"*"', "linkme": '"*"', "paste": '"*"'})
 # proc-macro helpers (no Android.bp features)
 DEP.update({"proc-macro2": '"*"', "quote": '"*"', "syn": '{ version = "*", features = ["derive", "parsing", "full", "extra-traits"] }'})
 
@@ -151,11 +165,17 @@ def vendor():
     VENDOR.mkdir(parents=True)
     dirs = sorted(p for p in CRATES.iterdir() if (p / "Cargo.toml").exists())
     dirs += sorted(p for p in (A17 / "crates.io").iterdir() if (p / "Cargo.toml").exists())
+    # links to the files of each crate, not copies (the collection is about 700 MB): only
+    # Cargo.toml is rewritten, and cargo's checksum file is added
+    skip = {"Android.bp", "METADATA", "cargo_embargo.json", "patches", "Cargo.toml"}
     for src in dirs:
         dst = VENDOR / src.name
-        shutil.copytree(src, dst, symlinks=True,
-                        ignore=shutil.ignore_patterns("Android.bp", "METADATA", "MODULE_LICENSE_*",
-                                                      "cargo_embargo.json", "patches", ".git*"))
+        dst.mkdir()
+        for entry in src.iterdir():
+            if entry.name in skip or entry.name.startswith((".git", "MODULE_LICENSE_")):
+                continue
+            (dst / entry.name).symlink_to(entry)
+        shutil.copy(src / "Cargo.toml", dst / "Cargo.toml")
         (dst / ".cargo-checksum.json").write_text(json.dumps({"files": {}}))
         relax(dst / "Cargo.toml")
 
@@ -171,6 +191,21 @@ def relax(path):
             line = 'version = "*"'
         out.append(line)
     path.write_text("\n".join(out) + "\n")
+
+
+# Crates that only Windows targets use and Android does not ship: cargo resolves the
+# dependencies of every target, so an empty package stands in (never built for Android).
+WINDOWS_STUBS = ["anstyle-wincon"]
+
+
+def windows_stubs():
+    for name in WINDOWS_STUBS:
+        d = VENDOR / name
+        if d.exists():
+            continue
+        write(d / "Cargo.toml", f'[package]\nname = "{name}"\nversion = "99.0.0"\nedition = "2021"\n\n[lib]\npath = "lib.rs"\n')
+        write(d / "lib.rs", "")
+        (d / ".cargo-checksum.json").write_text(json.dumps({"files": {}}))
 
 
 def manifest(name, kind, src, features, deps, build_rs):
@@ -200,6 +235,7 @@ def manifest(name, kind, src, features, deps, build_rs):
 
 def main():
     vendor()
+    windows_stubs()
     if WS.exists():
         shutil.rmtree(WS)
     for name, (kind, src, features, deps, build_rs) in LOCAL.items():

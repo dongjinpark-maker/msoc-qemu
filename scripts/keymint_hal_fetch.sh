@@ -14,6 +14,9 @@
 #   src/a17/system/fs/fs_mgr, system/gsid, hardware/libhardware_legacy,
 #   src/a17/system/hardware/interfaces: libfstab, the GSI header, the wakelock library and the
 #                       vold and suspend interfaces for storageproxyd
+#   src/a17/external/selinux: libsepol and secilc, the policy compiler (scripts/secilc_build.sh)
+#   src/a17/system/libvintf, system/tools/hidl: the VINTF test helper of the VTS tests
+#                       (scripts/vts_build.sh) and the headers it needs
 #   src/a17/crates.io   crates that Android does not ship because Soong does not need them
 #                       (build-script helpers), from crates.io, checked by SHA-256
 #   src/a17/device-libs libbinder_ndk.so, liblog.so and libbinder_rpc_unstable.so of the device
@@ -64,7 +67,7 @@ sparse_repo() {   # path repository [directories...]
 
 sparse_repo system/keymint platform/system/keymint
 sparse_repo system/core platform/system/core trusty/keymint trusty/libtrusty-rs libcutils/include
-sparse_repo system/logging platform/system/logging liblog   # for scripts/aidl_build.sh
+sparse_repo system/logging platform/system/logging liblog rust   # aidl_build.sh; rust: the logger crate of the Rust VTS tests
 sparse_repo hardware/interfaces platform/hardware/interfaces security/keymint/aidl \
   security/secureclock/aidl security/sharedsecret/aidl security/rkp/aidl
 sparse_repo frameworks/native platform/frameworks/native libs/binder/rust libs/binder/ndk
@@ -76,6 +79,12 @@ sparse_repo system/fs/fs_mgr platform/system/fs/fs_mgr libfstab
 sparse_repo system/gsid platform/system/gsid include
 sparse_repo hardware/libhardware_legacy platform/hardware/libhardware_legacy include
 sparse_repo system/hardware/interfaces platform/system/hardware/interfaces suspend/aidl vold
+# the SELinux policy compiler for the host (scripts/secilc_build.sh): scripts/trusty_hals_build.sh
+# precompiles the policy of the security VM configuration as the Android build does
+sparse_repo external/selinux platform/external/selinux libsepol secilc
+# for scripts/vts_build.sh: the VINTF test helper of the VTS tests and the headers it needs
+sparse_repo system/libvintf platform/system/libvintf include libaidlvintf_test_helper
+sparse_repo system/tools/hidl platform/system/tools/hidl utils/include metadata/include
 
 mkdir -p $A17/crates.io
 echo "$CRATES_IO" | while read -r name ver sum; do
@@ -95,6 +104,10 @@ mkdir -p $A17/device-libs
   $ZR get $DEVICE_TF $A17/device-libs 'SYSTEM/lib64/(libbinder_ndk|liblog|libbinder_rpc_unstable)\.so'
 [ -f $A17/device-libs/VENDOR/lib64/libbinder.so ] || \
   $ZR get $DEVICE_TF $A17/device-libs 'VENDOR/lib64/(libbinder|libutils|libc\+\+|libbase|libcutils)\.so'
+# the system variants, for the VTS tests (scripts/vts_build.sh), which run as system programs
+[ -f $A17/device-libs/SYSTEM/lib64/libvintf.so ] || \
+  $ZR get $DEVICE_TF $A17/device-libs \
+    'SYSTEM/lib64/(libbinder|libutils|libc\+\+|libbase|libcutils|libvintf|libvendorsupport|libcrypto)\.so'
 mkdir -p $ROOT/src/ndk
 [ -f $ROOT/src/ndk/android-ndk-r29/source.properties ] || \
   $ZR get $NDK_ZIP $ROOT/src/ndk 'android-ndk-r29/(toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/(include/.+|lib/aarch64-linux-android/(35/[^/]+|libc\+\+_static\.a|libc\+\+abi\.a))|source\.properties|NOTICE)'

@@ -1,0 +1,37 @@
+trusty/keymint, the security VM's system_ext KeyMint HAL: set trusty.security_vm.keymint.ready
+once the VM's KeyMint has the boot values and the HAL information.
+
+The VM's KeyMint refuses keys (HardwareNotYetAvailable) until this HAL has sent it the boot
+values, and Android 17 has no signal for that (the HAL's init file: "TODO(b/357821690): Start
+the KeyMint HALs when the KeyMint VM is ready"). vold reads the metadata encryption key of /data
+through keystore and KeyMint and gives up when that fails; when the VM takes long to come up the
+device boots into recovery (init_user0_failed). The device's init waits for this property before
+it mounts /data (android/odm-security-vm/init.msoc_security_vm.rc). A failure to set it is
+logged; the HAL goes on.
+
+diff --git a/trusty/keymint/src/keymint_hal_system_vm_main.rs b/trusty/keymint/src/keymint_hal_system_vm_main.rs
+index 6ea7ebb..95a946a 100644
+--- a/trusty/keymint/src/keymint_hal_system_vm_main.rs
++++ b/trusty/keymint/src/keymint_hal_system_vm_main.rs
+@@ -31,6 +31,8 @@ use std::{
+ };
+ 
+ const SERVICE_INSTANCE: &str = "default";
++/// Set to "1" once the VM's KeyMint has the boot values (see below).
++const KEYMINT_READY_PROPERTY: &str = "trusty.security_vm.keymint.ready";
+ 
+ const ACCESSOR_COMM_SERVICE_NAME: &str = "android.os.IAccessor/ICommService/security_vm_keymint";
+ const INTERNAL_RPC_COMM_SERVICE_NAME: &str =
+@@ -144,6 +146,12 @@ fn inner_main() -> Result<()> {
+     // Send the HAL service information to the TA
+     channel.with(|c| send_hal_info(c).context("failed to populate HAL info"))?;
+ 
++    // Tell init that the VM's KeyMint has the boot values and accepts keys now (b/357821690:
++    // the device waits for this before it mounts /data, whose key KeyMint keeps).
++    if let Err(e) = rustutils::android::system_properties::write(KEYMINT_READY_PROPERTY, "1") {
++        error!("failed to set {KEYMINT_READY_PROPERTY}: {e}");
++    }
++
+     if let Some(uds_certs_path) = args.set_uds_certs {
+         info!("Attempting to inject UDS certs from {:?}", uds_certs_path);
+         let _prov_accessor =

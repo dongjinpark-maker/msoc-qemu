@@ -388,6 +388,16 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
 - **CTS Keystore**: VM 구성에서 KeyMint 연산 하나가 0.25초쯤이라 모듈 전체가 몇 시간 걸려 81분에서 멈췄다(남은 log의 약 400개 실패 없음). 연산 지연을 줄인 뒤 다시.
 - **다음**: `reports/pkvm_security_vm.md` 6절 "다음 단계": P3 정리(virtqueue 순서, busy-wait, 정책 precompile, 연산 지연과 CTS) → P4(Secretkeeper, VTS) → P1b → P5.
 
+### 2026-12-16 — security VM P3 정리, P4 VTS 시작
+
+사용자 지시: "P3, P4를 끝까지 진행하자". 결과와 남은 것은 `reports/pkvm_security_vm.md` 6절.
+
+- **재부팅이 가끔 recovery로**(`logs/349_security_vm_boot_wait_policy.log`): VM KeyMint가 boot 값을 받기 전에 vold가 `/data` 키를 읽으면 실패한다(AOSP에도 신호 없음, TODO b/357821690). HAL이 값을 보낸 뒤 `trusty.security_vm.keymint.ready`를 세우고 init이 late-fs 전에 기다린다. `storageproxyd`는 post-fs로 당긴다(없으면 VM KeyMint가 준비되지 못해 init이 영원히 기다렸다).
+- **정책 precompile**: host `secilc`(`scripts/secilc_build.sh`)로 odm의 `precompiled_sepolicy`를 다시 만든다. stock 정책을 바이트까지 재현하는 것을 빌드마다 확인. init 1→2단계 9초 → 2.5초.
+- **virtqueue 순서**(crate patch `0002`), **crate 복사본** 687 MB → 38 MB(link).
+- **VTS**(`scripts/vts_build.sh`, `vts_run.sh`, `logs/350_vts_security_hals.log`): 공개 VTS가 없어 소스에서 빌드. SecureClock 2/2, SharedSecret 7/7(1개는 VSR 27Q2 이상 전용으로 skip), Gatekeeper 14/14.
+- **Secretkeeper**: 선언하면 virtmgr가 Microdroid VM에 rollback 보호를 넘기고 VM은 bootloader가 pvmfw reference DT에 넣은 Secretkeeper 키를 요구한다. TA 키는 부팅마다 새로 만들어지므로 bootloader가 TA에 물어야 하는데, 이 플랫폼의 bootloader는 FF-A를 부르지 않는다(4절 S5의 5번). 그래서 P1b(bootloader의 pvmfw 적재)와 함께 한다.
+
 ### 2026-12-15 — QEMU: store-release 뒤의 load-acquire 순서 (`patches/qemu/0011`)
 
 위 조사에서 VM의 virtqueue code가 Release store 뒤 Acquire load에 기대는 것을 보고 시험했다. Arm은 `STLR` 뒤의 `LDAR`을 순서대로 보이게 한다(RCsc). QEMU translator는 store 앞에만 barrier를 두어, x86 host에서 C11 `seq_cst` store buffering 시험(`scripts/sb_litmus.c`)의 금지된 결과가 200,000회 중 114,336회 나왔다. upstream에 같은 보고(issue #4872)와 수정 series(2026-11 target-arm.next)가 있어 그 방식대로 store 뒤에 full barrier를 더했다. 고친 뒤 0회(`logs/347_qemu_store_release_ordering.log`). C·C++·Rust의 `seq_cst` atomic과 unlock 뒤 lock 순서가 이것에 기댄다.

@@ -1,5 +1,5 @@
-//! The part of Android's `rustutils` that `kmr_hal` and AVF's `hypervisor_props` use:
-//! `android::system_properties::read` and `read_bool`.
+//! The part of Android's `rustutils` that `kmr_hal`, AVF's `hypervisor_props` and the security
+//! VM's KeyMint HAL use: `android::system_properties::read`, `read_bool` and `write`.
 //! It calls bionic's property API directly (the same calls as the original, without bindgen).
 
 pub mod android {
@@ -12,6 +12,7 @@ pub mod android {
         }
 
         extern "C" {
+            fn __system_property_set(name: *const c_char, value: *const c_char) -> i32;
             fn __system_property_find(name: *const c_char) -> *const PropInfo;
             fn __system_property_read_callback(
                 pi: *const PropInfo,
@@ -32,6 +33,8 @@ pub mod android {
             InvalidName,
             /// The value is not UTF-8.
             InvalidValue,
+            /// init refused the value (`__system_property_set` failed).
+            SetPropertyFailed,
         }
 
         unsafe extern "C" fn copy_value(
@@ -82,11 +85,23 @@ pub mod android {
             })
         }
 
+        /// Set the property `name` to `value` (through init, as Android's rustutils does).
+        pub fn write(name: &str, value: &str) -> Result<(), PropertyWatcherError> {
+            let cname = CString::new(name).map_err(|_| PropertyWatcherError::InvalidName)?;
+            let cvalue = CString::new(value).map_err(|_| PropertyWatcherError::InvalidValue)?;
+            // SAFETY: both are valid C strings.
+            match unsafe { __system_property_set(cname.as_ptr(), cvalue.as_ptr()) } {
+                0 => Ok(()),
+                _ => Err(PropertyWatcherError::SetPropertyFailed),
+            }
+        }
+
         impl std::fmt::Display for PropertyWatcherError {
             fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
                 match self {
                     PropertyWatcherError::InvalidName => write!(f, "property name has a NUL byte"),
                     PropertyWatcherError::InvalidValue => write!(f, "property value is not UTF-8"),
+                    PropertyWatcherError::SetPropertyFailed => write!(f, "init refused the property"),
                 }
             }
         }
