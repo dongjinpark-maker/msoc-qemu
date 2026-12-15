@@ -9,6 +9,7 @@
 - **없는 것**: `ro.boot.hypervisor.*` 속성, pvmfw 적재와 DICE handover, security VM payload·launcher·VM용 HAL, VM↔TEE 경로 검증.
 - **시험**: 속성만 runtime에 넣고 AVF APEX의 u-boot를 일반 VM, pVM(pvmfw 없이), pVM + guest FF-A로 띄웠다. 셋 다 3초 안에 u-boot 출력까지 나오고 정상 종료.
 - **계획**: AOSP porting guide의 4단계(placeholder trusted HAL → TEE trusted HAL → RoT → provisioning) 앞에 이 플랫폼 고유의 3단계(부팅 속성, pvmfw, VM↔TEE 통로)를 둔다. 위험이 큰 곳은 pKVM guest FF-A와 Hafnium SPMC의 조합(P2)이다.
+- **진행 (2026-12-15 저녁)**: P0, P1a, P2, P3 완료. KeyMint·Gatekeeper가 security VM에서 동작하고(TEE trusted HAL 사용, porting guide 2단계), 동시 사용과 재부팅 뒤 PIN 해제까지 시험을 통과한다. 동시 사용 멈춤의 원인은 Trusty virtio crate의 PCI 알림 경쟁이었다. 조사 중에 QEMU가 Arm의 store-release → load-acquire 순서를 x86 host에서 지키지 않는 것도 찾아 고쳤다(5절 P3, 6절).
 
 ## 2. AOSP 구성 (Android 17)
 
@@ -138,11 +139,11 @@ AVF APEX의 `etc/u-boot.bin`을 bootloader로, 메모리 64 MiB로 띄웠다.
 - **확인한 것**:
   - Cuttlefish build의 정책에 이미 launcher 도메인, `system_ext` KeyMint HAL, accessor 서비스, TEE hwcrypto HAL(`hal_hwcrypto_default`, `ISharedSecret/hwcrypto`)이 다 있다. 새로 쓸 정책은 없고, 파일을 그 경로에 두면 된다.
   - AOSP 참조 구성의 VINTF는 `<accessor>`로 선언한다(KeyMint·SecureClock·RPC는 `com.android.hardware.keymint.trusty_system_vm`, Gatekeeper는 `com.android.hardware.gatekeeper.trusty_security_vm` APEX).
-- **P3d (같은 날)**: VM 구성이 부팅하고 KeyMint·Gatekeeper가 VM에서 동작한다(`logs/345_security_vm_device.log`, plan.md 4절 "security VM P3"). 고친 것: LK의 bootconfig 덮어쓰기 처리, `system_ext` 정책 규칙(참조 기기의 것), launcher를 `/data` 전에 시작, VM KeyMint의 `deleteAllKeys`, TEE hwcrypto HAL. 동시 사용에서 VM의 vCPU 하나가 계속 돌며 멈춘다(FF-A notification 없이 poll).
-- **남은 것(처음 목록)**:
-  1. TEE hwcrypto HAL(`android.hardware.trusty.hwcryptohal-service`, C++): keystore가 shared secret을 맞추는 `ISharedSecret/hwcrypto`를 낸다. C++ libbinder와 `libbinder_trusty`(binder over TIPC, 기기에 없음)가 필요하다.
-  2. 이미지: `system_ext`(launcher, HAL, payload, `early_vms.xml`, init 파일, `hypervisor.pvmfw.path`)와 `vbmeta_system`, odm(TEE KeyMint·Gatekeeper HAL 제거, VINTF accessor 선언, hwcrypto HAL, pvmfw 이미지, VM 사용 속성), LK(`cf_remote` APEX 선택을 `none`으로).
-  3. 시험: `trusty_hals_test.sh`를 VM 구성에 맞추기, CTS Keystore 비교, 부팅 시간.
+- **P3d (같은 날)**: VM 구성이 부팅하고 KeyMint·Gatekeeper가 VM에서 동작한다(`logs/345_security_vm_device.log`, plan.md 4절 "security VM P3"). 고친 것: LK의 bootconfig 덮어쓰기 처리, `system_ext` 정책 규칙(참조 기기의 것), launcher를 `/data` 전에 시작, VM KeyMint의 `deleteAllKeys`, TEE hwcrypto HAL.
+- **동시 사용 멈춤 (같은 날)**: KeyMint·PIN을 여러 줄 함께 돌리면 VM의 vCPU가 계속 돌고 요청이 멈췄다. 처음에는 VM↔TEE의 FF-A notification 부재(poll)를 의심했으나 아니었다. QEMU gdb stub으로 VM의 thread와 virtqueue, host의 vhost-vsock 상태를 읽어 보니 **VM↔Android의 vsock(virtio PCI)에서 TX 알림(kick)이 사라졌다**: Trusty의 virtio crate(`virtio-drivers-and-devices`)가 `notify`를 공유 참조(`&self`)로 받아 RX·TX thread가 함께 부르는데, 매번 공유 register(`queue_select`)로 queue를 고르고 `queue_notify_off`를 읽는다. 그 사이에 다른 thread가 끼면 TX 알림이 RX queue 주소로 간다. Linux처럼 queue를 설정할 때 offset을 한 번 읽어 두게 고쳤다(`patches/trusty-external-rust-android-crates-io`, `logs/346_security_vm_concurrent_hang.log`). 재현 부하(KeyMint 다섯 줄 + PIN 두 줄)가 고치기 전에는 첫 회에 멈췄고, 고친 뒤에는 10회 모두 통과했다.
+- **P3 시험 (같은 날 저녁)**: `trusty_hals_test.sh`(VM 구성: launcher, VM, accessor 여섯, KeyMint, Gatekeeper, 동시 사용)와 `--reboot`(재시작 뒤 PIN으로 사용자 저장소 해제) 통과. 처음 목록의 hwcrypto HAL과 이미지 작업은 P3d에서 끝났다.
+- **CTS Keystore (VM 구성)**: 진행 중.
+- **부팅 시간 (TEE ↔ VM 번갈아)**: 진행 중.
 
 - **payload**: `vm-arm64-security-placeholder-trusted-hal-userdebug`. VM 이름 `security_vm`, 메모리 12 MiB.
 - **launcher**
@@ -162,14 +163,14 @@ AVF APEX의 `etc/u-boot.bin`을 bootloader로, 메모리 64 MiB로 띄웠다.
   - KeyMint·SharedSecret VTS, 잠금/해제 동작.
   - 부팅 시간 측정(번갈아 비교).
 
-### P4. TEE trusted HAL (중간) — porting guide 2단계
+### P4. Secretkeeper와 VTS (중간) — porting guide 2단계 마무리
 
-- placeholder를 끈다. AuthMgr-FE가 TEE의 AuthMgr-BE에 DICE로 인증한 뒤 storage(RPMB, 지금의 `storageproxyd` 경로), hwcrypto(shared secret), devicestate를 쓴다.
-- Secretkeeper TA와 HAL(지연 시작)을 넣는다. virtmgr가 early boot에 찾는다.
-- 완료 기준
-  - Gatekeeper·SharedSecret·SecureClock·KeyMint VTS.
-  - 재부팅 뒤 PIN 유지.
-  - CTS Keystore를 TEE KeyMint 결과(통과 1,350, 실패 15)와 비교.
+- P3이 placeholder를 거치지 않고 TEE trusted HAL로 갔다: VM의 AuthMgr-FE가 TEE의 AuthMgr-BE에 DICE로 인증한 뒤 storage(RPMB, `storageproxyd` 경로)와 hwcrypto(shared secret)를 쓴다. 재부팅 뒤 PIN 해제도 P3에서 확인했다.
+- 남은 것
+  - Secretkeeper TA(TEE)와 HAL(지연 시작). virtmgr가 early boot에 찾는데 지금은 VINTF에 없다는 log가 남는다. pVM의 비밀 보관에 쓴다.
+  - VTS(KeyMint, SharedSecret, SecureClock, Gatekeeper, RKP). 공개 배포본이 없어(plan.md 4절 "CTS의 Keystore module") AOSP의 test source를 AOSP 빌드 없이 빌드하는 경로가 필요하다.
+  - KeyMint version: VM의 TA는 V6, release의 HAL library는 V5까지, AOSP VINTF는 V4로 선언한다. CTS 결과를 보고 맞춘다.
+- 완료 기준: VTS 통과, CTS Keystore가 TEE 구성(통과 1,350, 실패 15)보다 나쁘지 않음.
 
 ### P5. RoT와 provisioning (중간, RoT 블록 모델에 종속) — porting guide 3·4단계
 
@@ -178,7 +179,17 @@ AVF APEX의 `etc/u-boot.bin`을 bootloader로, 메모리 64 MiB로 띄웠다.
 
 ## 6. 순서와 규모
 
-- 순서 제안: P0 → P1a → P2 → P3 → P4 → P1b·P5(RoT 블록 모델과 함께).
+- 순서 제안(처음): P0 → P1a → P2 → P3 → P4 → P1b·P5(RoT 블록 모델과 함께). P0~P3은 끝났다(2026-12-15).
+- **다음 단계 (2026-12-15 저녁에 정함)**
+  1. **P3에서 나온 정리 (작음)**
+     - Trusty virtio crate의 virtqueue 순서: `used_event`·`avail_event`를 Release/Acquire로만 다루고 `avail_event` 비교가 16-bit wrap을 고려하지 않는다. Linux처럼 full barrier(`virtio_mb`)와 `vring_need_event`를 쓰게 patch한다. 실제 Arm에서는 `STLR`→`LDAR` 순서가 지켜져 드러나지 않았고, QEMU도 `0011`로 같아졌지만 언어 모델로는 틀린 code다.
+     - VM의 busy-wait: 같은 crate의 `trusty_sleep` feature(기다릴 때 10 ms 잠)가 꺼져 있어 VM vCPU가 쓰는 동안 host core를 계속 쓴다(부하 중 약 50 %). AOSP 빌드가 이 feature를 켜는지 보고, 지연과 CPU를 재서 정한다.
+     - VM↔TEE의 FF-A notification: GKI 6.18 pKVM이 guest의 `FFA_FEATURES`에 notification을 알리지 않아 virtio-msg가 10 ms 간격 poll로 돈다. VM↔TEE 왕복 지연을 재고, 필요하면 pKVM 쪽(upstream 상황)을 본다.
+     - `build/security-vm-android`의 crate 복사본(687 MB) 줄이기.
+  2. **P4**: Secretkeeper, VTS.
+  3. **P1b**: LK가 pvmfw를 적재해 reserved-memory로 pKVM에 넘긴다(Android 표준). 개발용 `hypervisor.pvmfw.path`를 뺀다.
+  4. **P5**: RoT 값을 bootloader가 pvmfw·host DT에 넣고 `keymint_rot_nonsecure`를 끈다. provisioning, RKP.
+  5. QEMU `0011`: upstream에 merge되면 그 commit으로 바꾼다.
 - 플랫폼 고유의 일은 P0~P2와 P1b(bootloader, pKVM–Hafnium FF-A)다. P3 이후는 AOSP 구성 요소를 AOSP 없이 빌드하고 넣는 일로, 지금까지 HAL 셋을 넣은 방식의 연장이다.
 - 규모는 추정이다.
   - P0: 작음.

@@ -1,0 +1,57 @@
+# 2026-12-15 P3d: the security VM stops under concurrent KeyMint and Gatekeeper use - cause and fix
+# device: MSOC_TRUSTY_HALS_OUT=build/android-secvm scripts/s1_launch.sh, QEMU_GDB=12460
+# (scripts/qemu-wrap/config.sh); tools: scripts/cpu_pcs.py, scripts/lk_threads.py
+
+## reproduction
+scripts/trusty_hals_test.sh: PASS (2 key loops + 1 PIN loop, 10/10 each)
+3 key loops + 1 PIN loop, 8 rounds: PASS
+5 key loops + 2 PIN loops, round 1: key loops 10/10, the PIN loops did not end within 300 s
+  VM console silent; crosvm_security_vm vcpu0 R at 100 % (vcpu1-7 0 s: the payload is built
+  with SMP_MAX_CPUS 1); two "cmd lock_settings verify" wait
+
+## where the VM is (scripts/cpu_pcs.py 12460 25 0.4 --elf <vm lk.elf> --elf <tee lk.elf>)
+20/25 samples of the CPU that runs vcpu0:
+  VirtQueue<vsock::pci::hal::PciHal, 8>::add_notify_wait_pop+0x100   (spin_loop: waits for the
+  device to use the TX buffer)
+  <- VirtIOSocket::send_packet_to_tx_queue <- VsockManager::send <- vsock_tx_loop
+  i.e. the vsock to Android (virtio-vsock PCI, crosvm with the kernel's vhost-vsock), not the
+  vsock to the TEE (virtio-msg over FF-A)
+
+## the VM's threads (scripts/lk_threads.py 12460 <vm lk.elf>)
+virtio_vsock_tx (PCI)       RUNNING  add_notify_wait_pop <- send_packet_to_tx_queue <- send
+virtio_vsock_rx (PCI)       BLOCKED  event_wait_timeout <- vsock_rx_loop  (waits for an interrupt)
+virtio_vsock_tx/rx (msg)    BLOCKED  (idle)
+TAs (KeyMint, Gatekeeper, AuthMgr-FE)  BLOCKED in wait()
+
+## the queues of the PCI vsock device (guest memory, read through the gdb stub)
+TX  (queue 1): driver avail_idx 7940, last_used 7939 | used.idx 7939, used.avail_event 7939
+    -> one buffer given to the device; the device waits for a kick when the index passes 7939
+RX  (queue 0): avail.idx 7948, last_used 7940 = used.idx 7940
+    -> all received buffers handled, 8 free buffers given back
+notify_off_multiplier 4: one notification address per queue
+
+## the host side (struct vhost_vsock of guest cid 200, read from /proc/kallsyms
+## vhost_vsock_hash; kptr_restrict set to 0 for the read and back to 2)
+queued_replies 0, send_pkt_queue.qlen 0   -> not stopped by the reply limit
+=> the device never got the TX kick
+
+## cause
+virtio-drivers-and-devices (Trusty's fork), transport/pci.rs, PciTransport::notify(&self, q):
+  queue_select = q; off = queue_notify_off; write q to notify_region[off * multiplier]
+notify takes &self and runs on two threads: the RX thread notifies queue 0 when it gives a buffer
+back, the TX thread notifies queue 1. A switch between the select and the read (the select is an
+MMIO write that exits to crosvm, a window for a timer interrupt) lets the other thread select its
+queue; the TX kick is then written to queue 0's address. The VM spins in add_notify_wait_pop, the
+host waits for a kick that never comes. (Upstream virtio-drivers takes &mut self in notify.)
+
+## fix
+patches/trusty-external-rust-android-crates-io/0001-virtio-drivers-and-devices-pci-notify-without-queue_select.patch
+queue_set reads queue_notify_off once per queue (as Linux vp_modern_map_vq_notify); notify only
+writes to that address.
+
+## after the fix (new device, same configuration)
+scripts/trusty_hals_test.sh: RESULT PASS (two key loops and one PIN loop at once: 10/10 each)
+5 key loops + 2 PIN loops, 10 rounds: every loop 10/10 in every round (173 to 214 s a round)
+scripts/trusty_hals_test.sh --reboot: RESULT PASS
+  after the restart the user is locked (RUNNING_LOCKED); the PIN unlocks the user's storage
+  (RUNNING_UNLOCKED): KeyMint and Gatekeeper in the VM keep their state (RPMB) across a reboot

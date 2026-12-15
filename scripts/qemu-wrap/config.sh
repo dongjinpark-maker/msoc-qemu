@@ -34,6 +34,9 @@ RPMB_MOCK=1
 # own number (cvd create --cpus, from the firmware's machine.conf). Read again before every
 # QEMU start. Empty (default) = the device's number.
 QEMU_SMP=
+# gdb stub: a port number = QEMU listens for a debugger on 127.0.0.1:<port> (scripts/cpu_pcs.py).
+# Empty (default) = no stub. Read again before every QEMU start.
+QEMU_GDB=
 
 # Optional: replace the value Cuttlefish passes to -cpu, e.g. "max,pauth=off"
 #QEMU_CPU_OVERRIDE=

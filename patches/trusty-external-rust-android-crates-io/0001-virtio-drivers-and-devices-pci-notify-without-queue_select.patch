@@ -1,0 +1,122 @@
+virtio-drivers-and-devices, transport/pci.rs: notify() writes to an offset kept per queue instead
+of selecting the queue (queue_select) and reading queue_notify_off each time.
+
+notify() takes &self and runs on several threads at once: the RX thread of a Trusty vsock device
+refills its buffers and notifies queue 0 while the TX thread notifies queue 1. queue_select is a
+register the whole device shares, so a thread that changes it between another thread's select and
+read makes that thread write its notification to the other queue's address (crosvm: one address
+per queue, notify_off_multiplier 4). The lost TX kick leaves the device waiting for a kick and the
+driver spinning in add_notify_wait_pop() for a buffer the device never takes: seen in the security
+VM of Android 17 (VM to Android vsock) under concurrent KeyMint and Gatekeeper use.
+
+Like Linux (vp_modern_map_vq_notify), the offset is read when the queue is set up (queue_set, with
+the transport exclusively borrowed). The Sync safety note said that &PciTransport only allows MMIO
+reads; notify() wrote queue_select.
+
+diff --git a/crates/virtio-drivers-and-devices/src/transport/pci.rs b/crates/virtio-drivers-and-devices/src/transport/pci.rs
+index bd66b8ee..3ce335ec 100644
+--- a/crates/virtio-drivers-and-devices/src/transport/pci.rs
++++ b/crates/virtio-drivers-and-devices/src/transport/pci.rs
+@@ -79,6 +79,10 @@ pub fn virtio_device_type(device_function_info: &DeviceFunctionInfo) -> Option<D
+     None
+ }
+ 
++/// The number of queues whose notification offset `PciTransport` keeps (see
++/// `PciTransport::queue_notify_off`).
++const MAX_CACHED_QUEUES: usize = 64;
++
+ /// PCI transport for VirtIO.
+ ///
+ /// Ref: 4.1 Virtio Over PCI Bus
+@@ -92,6 +96,15 @@ pub struct PciTransport {
+     /// The start of the queue notification region within some BAR.
+     notify_region: NonNull<[WriteOnly<u16>]>,
+     notify_off_multiplier: u32,
++    /// The `queue_notify_off` of each queue, read when the queue is set up (`queue_set`).
++    ///
++    /// Reading it needs `queue_select`, a register of the common configuration that the whole
++    /// device shares. `notify` takes `&self` and may run on several threads at once (for example
++    /// the RX and TX threads of a vsock device): if it selected the queue itself, one thread could
++    /// change `queue_select` between another thread's select and read, and that thread's
++    /// notification would go to the wrong queue and be lost. Like Linux (`vp_modern_map_vq_notify`),
++    /// the offset is therefore read once, while the transport is still exclusively borrowed.
++    queue_notify_off: [Option<u16>; MAX_CACHED_QUEUES],
+     /// The ISR status register within some BAR.
+     isr_status: NonNull<Volatile<u8>>,
+     /// The VirtIO device-specific configuration within some BAR.
+@@ -200,10 +213,24 @@ impl PciTransport {
+             common_cfg,
+             notify_region,
+             notify_off_multiplier,
++            queue_notify_off: [None; MAX_CACHED_QUEUES],
+             isr_status,
+             config_space,
+         })
+     }
++
++    /// Reads the `queue_notify_off` of the given queue from the common configuration.
++    ///
++    /// This selects the queue, so it must not run concurrently with anything else that uses
++    /// `queue_select`.
++    fn read_queue_notify_off(&self, queue: u16) -> u16 {
++        // SAFETY: The common config pointer is valid and we checked in `get_bar_region` that it
++        // was aligned.
++        unsafe {
++            volwrite!(self.common_cfg, queue_select, queue);
++            volread!(self.common_cfg, queue_notify_off)
++        }
++    }
+ }
+ 
+ impl Transport for PciTransport {
+@@ -248,15 +275,18 @@ impl Transport for PciTransport {
+     }
+ 
+     fn notify(&self, queue: u16) {
+-        // SAFETY: The common config and notify region pointers are valid and we checked in
+-        // `get_bar_region` that they were aligned.
++        // The offset kept by `queue_set`. Only a queue beyond the cached ones, or one used without
++        // being set up, falls back to reading it here, which is not safe against concurrent
++        // `notify` calls (see `queue_notify_off`).
++        let queue_notify_off = match self.queue_notify_off.get(usize::from(queue)) {
++            Some(Some(off)) => *off,
++            _ => self.read_queue_notify_off(queue),
++        };
++        let offset_bytes = usize::from(queue_notify_off) * self.notify_off_multiplier as usize;
++        let index = offset_bytes / size_of::<u16>();
++        // SAFETY: The notify region pointer is valid and we checked in `get_bar_region` that it
++        // was aligned.
+         unsafe {
+-            volwrite!(self.common_cfg, queue_select, queue);
+-            // TODO: Consider caching this somewhere (per queue).
+-            let queue_notify_off = volread!(self.common_cfg, queue_notify_off);
+-
+-            let offset_bytes = usize::from(queue_notify_off) * self.notify_off_multiplier as usize;
+-            let index = offset_bytes / size_of::<u16>();
+             (&raw mut (*self.notify_region.as_ptr())[index]).vwrite(queue);
+         }
+     }
+@@ -302,6 +332,10 @@ impl Transport for PciTransport {
+             volwrite!(self.common_cfg, queue_device, device_area as u64);
+             volwrite!(self.common_cfg, queue_enable, 1);
+         }
++        let queue_notify_off = self.read_queue_notify_off(queue);
++        if let Some(slot) = self.queue_notify_off.get_mut(usize::from(queue)) {
++            *slot = Some(queue_notify_off);
++        }
+     }
+ 
+     fn queue_unset(&mut self, _queue: u16) {
+@@ -403,8 +437,10 @@ impl Transport for PciTransport {
+ // SAFETY: MMIO can be done from any thread or CPU core.
+ unsafe impl Send for PciTransport {}
+ 
+-// SAFETY: `&PciTransport` only allows MMIO reads or getting the config space, both of which are
+-// fine to happen concurrently on different CPU cores.
++// SAFETY: `&PciTransport` only allows MMIO reads, getting the config space, and writes to the
++// queue notification registers (`notify`), all of which are fine to happen concurrently on
++// different CPU cores. `notify` does not touch `queue_select` for the queues set up by
++// `queue_set`.
+ unsafe impl Sync for PciTransport {}
+ 
+ impl Drop for PciTransport {

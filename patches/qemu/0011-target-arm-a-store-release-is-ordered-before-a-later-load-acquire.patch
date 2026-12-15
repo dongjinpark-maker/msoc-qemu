@@ -1,0 +1,72 @@
+target/arm: a store-release is ordered before a later load-acquire (RCsc)
+
+Project patch for v11.1.0. The same change as the upstream series "Fix RCsc store->load
+ordering of release stores" (patchew 20260821064032.49556-1-zhiwei_liu@linux.alibaba.com,
+queued in target-arm.next with cc:stable in 2026-11; QEMU issue #4872), written here from its
+description: the Arm part of it.
+
+Arm's Store-Release (STLR, STLLR, STLUR, A32/T32 STL) is RCsc: a Load-Acquire (LDAR, LDAXR)
+that comes later in program order is observed after it. The translators emitted a barrier
+before the store only, and the load-acquire one after the load, so nothing sat between the
+store and the later load. On an x86 host under MTTCG that is the one reordering the hardware
+does: in a store buffering test with C11 seq_cst atomics (stlr; ldar on each of two vCPUs)
+the outcome the architecture forbids came in 114336 of 200000 rounds; with dmb ish in place
+of the acquire/release pair, in none. Code that relies on it: seq_cst atomics of C, C++ and
+Rust on AArch64, an unlock followed by a lock.
+
+- trans_STLR, trans_STLR_i (A64) and op_stl (A32): a full barrier after the store as well.
+- op_lda (A32): the barrier after the load was marked TCG_BAR_STRL; it is TCG_BAR_LDAQ.
+
+Store-release exclusives (STLXR, STLXP, STLEX) are compare-and-exchange, a full barrier on
+x86 already, and are not changed.
+
+--- a/target/arm/tcg/translate-a64.c
++++ b/target/arm/tcg/translate-a64.c
+@@ -3681,6 +3681,13 @@
+                                 true, a->rn != 31, memop);
+     do_gpr_st(s, cpu_reg(s, a->rt), clean_addr, memop, true, a->rt,
+               iss_sf, a->lasr);
++    /*
++     * Store-Release is RCsc: a later Load-Acquire must not be observed
++     * before it. The barrier above orders only what comes before the
++     * store; a host that lets a store pass a later load (x86) needs one
++     * after it as well.
++     */
++    tcg_gen_mb(TCG_MO_ALL | TCG_BAR_SC);
+     return true;
+ }
+ 
+@@ -4424,6 +4431,8 @@
+     /* Store-Release semantics */
+     tcg_gen_mb(TCG_MO_ALL | TCG_BAR_STRL);
+     do_gpr_st(s, cpu_reg(s, a->rt), clean_addr, mop, true, a->rt, iss_sf, true);
++    /* RCsc: ordered before a later Load-Acquire, as in trans_STLR */
++    tcg_gen_mb(TCG_MO_ALL | TCG_BAR_SC);
+     return true;
+ }
+ 
+--- a/target/arm/tcg/translate.c
++++ b/target/arm/tcg/translate.c
+@@ -4269,6 +4269,13 @@
+     tcg_gen_mb(TCG_MO_ALL | TCG_BAR_STRL);
+     gen_aa32_st_i32(s, tmp, addr, get_mem_index(s), mop | MO_ALIGN);
+     disas_set_da_iss(s, mop, a->rt | ISSIsAcqRel | ISSIsWrite);
++    /*
++     * Store-Release is RCsc: a later Load-Acquire must not be observed
++     * before it. The barrier above orders only what comes before the
++     * store; a host that lets a store pass a later load (x86) needs one
++     * after it as well.
++     */
++    tcg_gen_mb(TCG_MO_ALL | TCG_BAR_SC);
+ 
+     return true;
+ }
+@@ -4424,7 +4431,7 @@
+     disas_set_da_iss(s, mop, a->rt | ISSIsAcqRel);
+ 
+     store_reg(s, a->rt, tmp);
+-    tcg_gen_mb(TCG_MO_ALL | TCG_BAR_STRL);
++    tcg_gen_mb(TCG_MO_ALL | TCG_BAR_LDAQ);
+     return true;
+ }
+ 

@@ -126,6 +126,7 @@ cvd create (scripts/s1_launch.sh)
   | `0008` | counter register(`CNTVCT_EL0` 등)를 읽을 때 BQL을 잡지 않는다 |
   | `0009` | 모든 CPU에 대한 flush를, 실행 중이 아니고 해당 TLB에 넣은 것이 없는 CPU에는 보내지 않는다. 꺼져 있거나 잠든 CPU를 그 일로 깨우지 않는다(5절) |
   | `0010` | 모든 CPU에 대한 flush(`TLBI ...IS`)를 CPU들을 세우지 않고 처리한다. 요청한 CPU는 자기 TLB를 바로 비우고 다른 CPU의 요청 목록에 넣은 뒤, 실행 중이던 CPU가 처리할 때까지만 기다린다. `0003`, `0009`가 필요하다(5절) |
+  | `0011` | Store-Release(`STLR`, `STLUR`, A32 `STL`)를 그 뒤의 Load-Acquire보다 먼저 보이게 한다(RCsc). 이전 translator는 store 앞에만 barrier를 두어 x86 host에서 store가 뒤의 load에 추월당했다(C11 `seq_cst`의 store buffering 시험에서 금지된 결과가 200,000회 중 114,336회). store 뒤에 full barrier를 더하고, A32 `LDA` 뒤 barrier의 방향 표시를 고친다. upstream series "Fix RCsc store->load ordering of release stores"(QEMU issue #4872, 2026-11 target-arm.next)와 같은 변경을 그 설명대로 썼다(`scripts/sb_litmus.c`) |
 
   exception return 뒤의 `WFE`도 같은 문제가 있고 upstream에 아직 수정이 없다(확인 프로그램: `logs/143_wfe_microtest.log`). LK의 lock은 `sevl`로 시작하고 lock을 기다리는 동안 exclusive 구간 안에 있어 이 경우에 걸리지 않는다. interrupt를 막은 채 `WFE`로 기다리는 firmware를 새로 올릴 때는 이 점을 먼저 의심한다.
 
@@ -907,6 +908,8 @@ CPU는 TB를 실행하지 않는 자리에서 자기 요청을 처리한다: TB 
 | `scripts/qprof/qprof.c`, `qprof_report.py` | `LD_PRELOAD`로 QEMU에 붙는 표본 profiler(이 host에는 `perf`가 없다). thread별 CPU 시간 timer로 PC와 짧은 call stack을 모은다. `QEMU_PROFILE=1`이면 wrapper가 붙이고 QEMU가 끝날 때 `build/qprof/dev.<pid>.<n>`에 쓴다. 보고서는 함수별 self, `--inclusive N`, `--under NAME`, `--from/--to`, `--exe FILE`(그 뒤 QEMU를 다시 빌드했을 때) |
 | `scripts/qprof/qemu_info.py` | 떠 있는 기기의 QEMU monitor에 `info …`를 묻는다(`info jit`: TLB flush와 번역 통계) |
 | `scripts/fw_crypto_test.py` | firmware의 SHA-384, P-384 검증을 host에서 시험 |
+| `scripts/cpu_pcs.py` | QEMU gdb stub(`config.sh`의 `QEMU_GDB=<port>`)으로 CPU마다 EL과 PC를 표본으로 모은다. `--elf`를 주면 Trusty(TEE·VM, ASLR)의 PC를 VBAR_EL1로 위치를 맞춰 symbol로 낸다 |
+| `scripts/lk_threads.py` | 같은 stub으로 떠 있는 Trusty kernel(TEE 또는 VM)의 thread 목록을 읽는다: 상태, 우선순위, 저장된 context의 backtrace. 구조체 offset은 ELF의 DWARF에서 |
 
 ### 남은 시간
 

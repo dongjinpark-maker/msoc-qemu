@@ -382,9 +382,13 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
   3. `/data`의 metadata 암호화 키를 vold가 keystore·KeyMint로 지킨다. init은 `/data`를 올리는 동안 서비스 시작 요청을 처리하지 않으므로, VM이 그 전에 떠 있어야 한다. launcher를 `post-fs`에 띄운다(porting guide는 KeyMint를 쓰지 않는 FBE를 전제한다).
   4. VM KeyMint의 `deleteAllKeys`가 새 기기에서 secure deletion 파일이 없다고 영원히 다시 시도했다. TEE판처럼 없는 파일은 지운 것으로 본다(`patches/trusty-trusty-user-app-keymint`).
   5. Gatekeeper의 auth token 키는 TEE hwcrypto의 shared secret이다. keystore가 `ISharedSecret/hwcrypto`로 맞추므로 TEE hwcrypto HAL이 필요했다.
-- **남은 것**:
-  1. 동시 사용(KeyMint 두 줄과 PIN 한 줄을 함께)에서 VM의 vCPU 하나가 계속 돌고 요청이 멈춘다. VM 안에는 FF-A notification이 없어("not implemented") VM↔TEE의 virtio-msg가 poll로 동작한다. pKVM의 guest FF-A notification과 Hafnium 쪽을 볼 차례다.
-  2. `--reboot` 시험, CTS Keystore, 부팅 시간 비교는 1 뒤에.
+- **동시 사용 멈춤**(`logs/346_security_vm_concurrent_hang.log`): KeyMint·PIN을 여러 줄 함께 돌리면 VM의 vCPU 하나가 계속 돌고 요청이 멈췄다. FF-A notification(VM↔TEE poll)과는 관계가 없었다. QEMU gdb stub(`QEMU_GDB`, `scripts/cpu_pcs.py`, `scripts/lk_threads.py`)으로 VM thread와 virtqueue, host vhost-vsock 값을 읽어 보니, VM↔Android vsock(virtio PCI)의 TX 알림이 RX queue 주소로 가서 사라졌다. Trusty virtio crate의 `notify(&self)`가 RX·TX thread에서 함께 불리며 공유 register `queue_select`를 쓰기 때문이다. queue별 offset을 설정 때 읽어 두게 고쳤다(`patches/trusty-external-rust-android-crates-io`, Linux와 같은 방식). 재현 부하(KeyMint 다섯 줄 + PIN 두 줄)가 고치기 전에는 첫 회에 멈췄고 고친 뒤에는 10회 통과.
+- **`--reboot` 시험** 통과: 재시작 뒤 잠긴 사용자를 PIN이 연다(VM의 KeyMint·Gatekeeper 상태가 RPMB로 남는다).
+- **남은 것**: CTS Keystore, 부팅 시간 비교.
+
+### 2026-12-15 — QEMU: store-release 뒤의 load-acquire 순서 (`patches/qemu/0011`)
+
+위 조사에서 VM의 virtqueue code가 Release store 뒤 Acquire load에 기대는 것을 보고 시험했다. Arm은 `STLR` 뒤의 `LDAR`을 순서대로 보이게 한다(RCsc). QEMU translator는 store 앞에만 barrier를 두어, x86 host에서 C11 `seq_cst` store buffering 시험(`scripts/sb_litmus.c`)의 금지된 결과가 200,000회 중 114,336회 나왔다. upstream에 같은 보고(issue #4872)와 수정 series(2026-11 target-arm.next)가 있어 그 방식대로 store 뒤에 full barrier를 더했다. 고친 뒤 0회(`logs/347_qemu_store_release_ordering.log`). C·C++·Rust의 `seq_cst` atomic과 unlock 뒤 lock 순서가 이것에 기댄다.
 
 ## 5. 현재 상태와 다음 할 일
 

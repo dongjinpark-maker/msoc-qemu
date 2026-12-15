@@ -1,0 +1,16 @@
+# 2026-12-15 QEMU: a store-release was not ordered before a later load-acquire on this x86 host
+# scripts/sb_litmus.c (store buffering, C11 seq_cst: stlr; ldar on two threads pinned to two
+# vCPUs), on the device (msoc, 8 vCPUs, multi-threaded TCG)
+
+## build/qemu without patches/qemu/0011
+mode sc: 200000 iterations, r1 == r2 == 0 in 114336      (forbidden by the architecture)
+mode fence: 200000 iterations, r1 == r2 == 0 in 0         (dmb ish between store and load)
+
+## with patches/qemu/0011 (a full barrier after the store of STLR, STLUR, A32 STL)
+mode sc: 200000 iterations, r1 == r2 == 0 in 0           (vCPUs 2 and 5)
+mode sc: 200000 iterations, r1 == r2 == 0 in 0           (vCPUs 1 and 6)
+mode fence: 200000 iterations, r1 == r2 == 0 in 0
+
+Upstream: QEMU issue #4872; series "Fix RCsc store->load ordering of release stores"
+(queued in target-arm.next, 2026-11). Found while looking at why the virtqueue code of the
+security VM (Release store of used_event, Acquire load of used.idx) may miss an interrupt here.

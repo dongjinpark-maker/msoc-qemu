@@ -97,10 +97,12 @@ ln -sfn trusty/vendor/google/aosp/lk_inc.mk lk_inc.mk
 
 # Project additions for the msoc machine (S5, Hafnium at S-EL2):
 #   - patches/trusty-<path with "-" for "/">/*.patch are applied to that project of the tree
+#     (a file PROJECT in the directory gives the path instead, for a path with "-" in a name)
 #   - the msoc project file is linked next to Trusty's own generic-arm64 projects
 for d in $ROOT/patches/trusty-*; do
   [ -d "$d" ] || continue
   proj=$(basename "$d"); proj=${proj#trusty-}; proj=${proj//-//}
+  [ -f "$d/PROJECT" ] && proj=$(head -1 "$d/PROJECT")
   for p in "$d"/*.patch; do
     [ -e "$p" ] || continue
     if git -C "$TOP/$proj" apply --reverse --check "$p" 2>/dev/null; then
