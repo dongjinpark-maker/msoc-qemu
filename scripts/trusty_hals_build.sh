@@ -338,7 +338,9 @@ if [ $CFG = vm ]; then
   # ("guest_ffa_tee_service") and IPC_OWNER for the launcher; the launcher registering the
   # KeyMint device, SecureClock, remotely provisioned component and provisioning accessors;
   # Gatekeeper, keystore and the system_ext KeyMint HAL calling the launcher and using the vsock
-  # connections the VM manager makes for them. Written as the CIL the policy compiler makes
+  # connections the VM manager makes for them. One more that the reference device does not list:
+  # servicemanager calling the KeyMint HAL back when the service it waits for appears (without
+  # it the HAL waits for ICommService forever and never sends the boot values). Written as the CIL the policy compiler makes
   # of those macros (add_service, binder_call).
   # With a changed system_ext policy the policy precompiled on odm no longer matches its hash
   # (sha256 of system_ext_sepolicy.cil and the mapping of the vendor's policy version), and
@@ -375,6 +377,7 @@ if [ $CFG = vm ]; then
 (allow hal_keymint_system trusty_security_vm_launcher (binder (call transfer)))
 (allow trusty_security_vm_launcher hal_keymint_system (binder (transfer)))
 (allow hal_keymint_system trusty_security_vm_launcher (fd (use)))
+(allow servicemanager hal_keymint_system (binder (call transfer)))
 EOF
   cat $SE/system_ext_sepolicy.cil $mapver | sha256sum | cut -c1-64 > $SE/system_ext_sepolicy_and_mapping.sha256
   cat $W/plat_file_contexts $X/etc/selinux/system_ext_file_contexts > $W/x_file_contexts

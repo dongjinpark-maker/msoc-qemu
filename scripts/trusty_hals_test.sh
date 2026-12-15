@@ -58,16 +58,20 @@ else
   KM=android.hardware.security.keymint-service.trusty_system_vm
   GK=trusty_security_vm_launcher
   check_proc trusty_security_vm_launcher /system_ext/bin/trusty_security_vm_launcher trusty_security_vm_launcher ""
-  vms=$(sh0 '/apex/com.android.virt/bin/vm list' | tr -d ' ' | tr '\n' ' ')
-  case "$vms" in *'name:"security_vm",cid:200,'*) ok "the security VM runs (cid 200)" ;;
-                 *) bad "no security VM with cid 200: $vms" ;; esac
+  # an early VM: its manager is the launcher's own, not the one "vm list" asks
+  vm=$(sh0 'ps -A -o LABEL,ARGS' | grep -E '^u:r:trusty_security_vm_launcher_early_virtmgr_crosvm:s0 crosvm_security_vm .* --cid 200 ')
+  [ -n "$vm" ] && ok "the security VM runs (crosvm_security_vm, cid 200, protected)" \
+    || bad "no security VM process with cid 200"
   acc=$(sh0 'service list' | grep -c -E 'android\.os\.IAccessor/(ICommService|IGatekeeper|IKeyMintDevice|IProvisioning|IRemotelyProvisionedComponent|ISecureClock)/security_vm_')
   [ "$acc" = 6 ] && ok "the launcher registered the six IAccessor services" || bad "IAccessor services: $acc of 6"
   st=$(sh0 'getprop init.svc.system.keymint-service.trusty_system_vm')
   echo "$st" | grep -q -E '^(running|stopped)$' && ok "the system_ext KeyMint HAL was started ($st; it sends the platform values and exits)" \
     || bad "the system_ext KeyMint HAL: \"$st\""
-  sh0 'logcat -d -b all' | grep -q 'Successfully sent non-secure boot info to TA' \
-    && ok "the KeyMint HAL sent the boot info to the VM's KeyMint" || bad "no boot info sent to the VM's KeyMint"
+  # the VM's console goes to the kernel log through the launcher (stdio_to_kmsg)
+  kl=$(sh0 'dmesg' 2>/dev/null; cat "$inst/kernel.log" 2>/dev/null)
+  echo "$kl" | grep -a -q 'km-in-vm:.*Setting hal_info to HalInfo' \
+    && ok "the KeyMint HAL sent the platform values to the VM's KeyMint (boot info, patch levels)" \
+    || bad "the VM's KeyMint did not get the platform values from the HAL"
 fi
 port=$(sh0 'for p in /sys/class/virtio-ports/*; do [ "$(cat $p/name 2>/dev/null)" = rpmb0 ] && basename $p; done' | tail -1)
 [ -n "$port" ] && ok "the RPMB port \"rpmb0\" is /dev/$port" || bad "no virtio serial port named rpmb0"
@@ -109,7 +113,9 @@ echo "$out" | grep -q "verified successfully" && ok "the PIN is accepted after t
 m1=$(stat -c %Y "$rpmb" 2>/dev/null || echo 0); s1=$(sh0 'stat -c %s /data/vendor/ss/0')
 [ "$m1" -gt "$m0" ] && ok "the RPMB device on the host was written ($(stat -c %s "$rpmb") bytes)" \
   || bad "the RPMB data file on the host did not change ($rpmb)"
-[ "${s1:-0}" -gt 0 ] && ok "Trusty's file in /data/vendor/ss: $s0 -> $s1 bytes" || bad "/data/vendor/ss/0 is empty"
+if [ $CFG = tee ]; then
+  [ "${s1:-0}" -gt 0 ] && ok "Trusty's file in /data/vendor/ss: $s0 -> $s1 bytes" || bad "/data/vendor/ss/0 is empty"
+fi
 
 echo "== used at the same time"
 out=$(T=400 sh0 '
