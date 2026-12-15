@@ -1,0 +1,45 @@
+# 2026-12-15 P3b: AOSP security VM launcher and system_ext KeyMint HAL, built without an Android build
+# scripts/security_vm_android_build.sh; run by hand as root on cvd_1 (launcher --no-early: the regular
+# Virtualization service, since early_vms.xml applies to programs on system_ext only)
+
+## build
+trusty_security_vm_launcher: 1118672 bytes, needs: libbinder_rpc_unstable.so libbinder_ndk.so libdl.so libc.so 
+android.hardware.security.keymint-service.trusty_system_vm: 2214208 bytes, needs: liblog.so libbinder_ndk.so libdl.so libc.so 
+
+## launcher: --protected --allow-ffa --memory-size-mib 20, 40 s; registered services (service list)
+--- services
+43	android.hardware.gatekeeper.IGatekeeper/default: [android.hardware.gatekeeper.IGatekeeper]
+75	android.hardware.security.keymint.IKeyMintDevice/default: [android.hardware.security.keymint.IKeyMintDevice]
+76	android.hardware.security.keymint.IRemotelyProvisionedComponent/avf: [android.hardware.security.keymint.IRemotelyProvisionedComponent]
+77	android.hardware.security.keymint.IRemotelyProvisionedComponent/default: [android.hardware.security.keymint.IRemotelyProvisionedComponent]
+79	android.hardware.security.secureclock.ISecureClock/default: [android.hardware.security.secureclock.ISecureClock]
+91	android.os.IAccessor/ICommService/security_vm_keymint: [android.os.IAccessor]
+92	android.os.IAccessor/IGatekeeper/security_vm_gatekeeper: [android.os.IAccessor]
+93	android.os.IAccessor/IKeyMintDevice/security_vm_keymint: [android.os.IAccessor]
+94	android.os.IAccessor/IProvisioning/security_vm_keymint: [android.os.IAccessor]
+95	android.os.IAccessor/IRemotelyProvisionedComponent/security_vm_keymint: [android.os.IAccessor]
+96	android.os.IAccessor/ISecureClock/security_vm_keymint: [android.os.IAccessor]
+107	android.service.gatekeeper.IGateKeeperService: [android.service.gatekeeper.IGateKeeperService]
+--- vm list
+        name: "isolated_storage_service_vm",
+        cid: 2048,
+        name: "security_vm",
+        cid: 2054,
+--- after stop
+        name: "isolated_storage_service_vm",
+        cid: 2048,
+
+## KeyMint HAL (trusty_system_vm, --skip-hal for all four HALs) run by hand next to the launcher
+## (earlier run of the same day; logcat of the HAL and the VM console lines of KeyMint)
+keymint_hal_system_vm: Trusty KM HAL: Reprovisioning from android properties!
+libbinder.BackendUnifiedServiceManager: Found local injected service for android.trusty.commservice.ICommService/security_vm_keymint, will attempt to create connection
+kmr_hal_nonsecure: Successfully sent non-secure boot info to TA.
+kmr_hal_nonsecure: Successfully sent non-secure attestation ID info to TA.
+kmr_hal: HAL->TA: environment info is SetHalInfoRequest { os_version: 170000, os_patchlevel: 202612, vendor_patchlevel: 20261205 }
+kmr_hal: HAL->TA: setting KeyMint HAL version to 500
+keymint_hal_system_vm: Successfully registered KeyMint HAL services. Joining thread pool now.
+VM: km-in-vm: system/keymint/ta/src/lib.rs:630 Setting boot_info to BootInfo { ... }
+VM: km-in-vm: system/keymint/ta/src/lib.rs:701 Setting attestation IDs directly
+VM: km-in-vm: system/keymint/ta/src/lib.rs:657 Setting hal_info to HalInfo { os_version: 170000, os_patchlevel: 202612, vendor_patchlevel: 20261205 }
+VM: km-in-vm: system/keymint/ta/src/lib.rs:685 Ignoring request to change aidl_version from V6 to V5
+(the VM's KeyMint TA is built for interface V6; libkmr_hal of a release build stops at V5)

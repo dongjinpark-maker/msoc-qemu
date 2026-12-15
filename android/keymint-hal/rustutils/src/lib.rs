@@ -1,4 +1,5 @@
-//! The part of Android's `rustutils` that `kmr_hal` uses: `android::system_properties::read`.
+//! The part of Android's `rustutils` that `kmr_hal` and AVF's `hypervisor_props` use:
+//! `android::system_properties::read` and `read_bool`.
 //! It calls bionic's property API directly (the same calls as the original, without bindgen).
 
 pub mod android {
@@ -69,5 +70,27 @@ pub mod android {
                 None => Ok(None),
             }
         }
+
+        /// The property `name` as a boolean, the way Android's rustutils reads it: "1", "y",
+        /// "yes", "on", "true" are true; "0", "n", "no", "off", "false" are false; anything
+        /// else, or no value, gives `default_value`.
+        pub fn read_bool(name: &str, default_value: bool) -> Result<bool, PropertyWatcherError> {
+            Ok(match read(name)?.as_deref() {
+                Some("1" | "y" | "yes" | "on" | "true") => true,
+                Some("0" | "n" | "no" | "off" | "false") => false,
+                _ => default_value,
+            })
+        }
+
+        impl std::fmt::Display for PropertyWatcherError {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                match self {
+                    PropertyWatcherError::InvalidName => write!(f, "property name has a NUL byte"),
+                    PropertyWatcherError::InvalidValue => write!(f, "property value is not UTF-8"),
+                }
+            }
+        }
+
+        impl std::error::Error for PropertyWatcherError {}
     }
 }

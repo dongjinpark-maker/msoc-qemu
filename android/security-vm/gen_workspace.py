@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+"""Write the cargo workspace for the Android side of the security VM (system_ext programs).
+
+Usage: gen_workspace.py ROOT OUT
+  ROOT  the repository (sources in ROOT/src/trusty, the Android 17 release tree of Trusty with
+        packages/modules/Virtualization, frameworks/native, system/keymint, system/core and
+        Android's crate collection)
+  OUT   the build directory (scripts/security_vm_android_build.sh: build/security-vm-android)
+
+Programs, as Android 17 builds them with Soong:
+  trusty_security_vm_launcher   packages/modules/Virtualization/guest/trusty/security_vm/launcher
+                                starts the security VM through the (early) Virtualization service
+                                and registers its RPC services as IAccessor binders
+  keymint_hal_system_vm         system/core/trusty/keymint, the system_ext KeyMint HAL
+                                (android.hardware.security.keymint-service.trusty_system_vm):
+                                sends the platform values to the VM's KeyMint and provisions it
+
+Same method as android/keymint-hal/gen_workspace.py (the vendor KeyMint HAL): one small
+Cargo.toml per crate pointing at the source in the tree, the features of the Android.bp, the
+crate collection as a vendored source. Differences: these are system programs, so binder is the
+system variant (no android_vendor cfg); RPC binder (rpcbinder) is added; two Android crates
+that Soong generates are stand-ins here (rustutils, platformproperties, see their sources).
+"""
+import json
+import pathlib
+import shutil
+import sys
+
+ROOT = pathlib.Path(sys.argv[1]).resolve()
+OUT = pathlib.Path(sys.argv[2]).resolve()
+TT = ROOT / "src/trusty"
+A17 = ROOT / "src/a17"
+GEN = OUT / "gen"
+WS = OUT / "ws"
+VENDOR = OUT / "vendor"
+CRATES = TT / "external/rust/android-crates-io/crates"
+BINDER = TT / "frameworks/native/libs/binder/rust"
+KM = TT / "system/keymint"
+HAL = TT / "system/core/trusty/keymint"
+VIRT = TT / "packages/modules/Virtualization"
+KMHAL_DIR = ROOT / "android/keymint-hal"
+HERE = ROOT / "android/security-vm"
+
+# third-party crates: dependency line as cargo wants it (features as the Android.bp enables them)
+DEP = {
+    "android_logger": '{ version = "*", default-features = false, features = ["regex"] }',
+    "anyhow": '{ version = "*", features = ["std"] }',
+    "async-trait": '"*"',
+    "cfg-if": '"*"',
+    "ciborium": '{ version = "*", default-features = false, features = ["std"] }',
+    "ciborium-io": '{ version = "*", features = ["std"] }',
+    "clap": '{ version = "*", default-features = false, features = ["derive", "error-context", "help", "std", "string", "usage"] }',
+    "command-fds": '"*"',
+    "coset": '{ version = "*", features = ["std"] }',
+    "downcast-rs": '{ version = "*", features = ["std", "sync"] }',
+    "enumn": '"*"',
+    "env_logger": '{ version = "*", default-features = false }',
+    "foreign-types": '"*"',
+    "hex": '{ version = "*", features = ["std"] }',
+    "libc": '{ version = "*", features = ["extra_traits", "std"] }',
+    "log": '{ version = "*", features = ["std"] }',
+    "nix": '{ version = "*", features = ["event", "fs", "ioctl", "mman", "poll", "process", "signal", "socket", "term", "time", "uio", "user"] }',
+    "regex": '"*"',
+    "serde": '{ version = "*", features = ["derive", "rc", "std"] }',
+    "serde_json": '{ version = "*", features = ["std"] }',
+    "shared_child": '{ version = "*", default-features = false }',
+    "static_assertions": '"*"',
+    "thiserror": '"*"',
+    "zerocopy": '{ version = "*", features = ["alloc", "derive", "std"] }',
+    "zeroize": '{ version = "*", default-features = false, features = ["alloc", "zeroize_derive"] }',
+}
+
+AIDL_DEPS = ["async-trait", "binder", "zerocopy"]
+
+# local crates: name -> (kind, source root, features, dependencies (local or DEP keys), build.rs)
+LOCAL = {
+    # binder for Rust, system variant
+    "binder_ndk_sys": ("lib", BINDER / "sys/lib.rs", ["std"], ["libc"], KMHAL_DIR / "build_rs/binder_ndk_sys.rs"),
+    "binder_ndk_compat_bindgen": ("lib", GEN / "binder_ndk_compat_bindgen.rs", [], ["binder_ndk_sys"], None),
+    "binder_rs_ndk_compat": ("lib", BINDER / "src/cpp/lib.rs", [], ["binder_ndk_compat_bindgen", "binder_ndk_sys"],
+                             KMHAL_DIR / "build_rs/binder_rs_ndk_compat.rs"),
+    "binder": ("lib", BINDER / "src/lib.rs", ["std", "kernel_ipc", "android_ndk_compat_symbols"],
+               ["binder_ndk_sys", "binder_rs_ndk_compat", "downcast-rs", "libc", "log", "static_assertions", "zerocopy"], None),
+    "binder_rpc_unstable_bindgen": ("lib", GEN / "binder_rpc_unstable_bindgen.rs", [], ["binder_ndk_sys"],
+                                    HERE / "build_rs/binder_rpc_unstable_bindgen.rs"),
+    "rpcbinder": ("lib", BINDER / "rpcbinder/src/lib.rs", [],
+                  ["binder_ndk_sys", "binder_rpc_unstable_bindgen", "binder", "cfg-if", "downcast-rs",
+                   "foreign-types", "libc", "log"], None),
+    # AIDL (generated by the build script)
+    "android_hardware_security_secureclock": ("lib", GEN / "aidl/secureclock/lib.rs", ["std"], AIDL_DEPS, None),
+    "android_hardware_security_sharedsecret": ("lib", GEN / "aidl/sharedsecret/lib.rs", ["std"], AIDL_DEPS, None),
+    "android_hardware_security_rkp": ("lib", GEN / "aidl/rkp/lib.rs", ["std"], AIDL_DEPS, None),
+    "android_hardware_security_keymint": ("lib", GEN / "aidl/keymint/lib.rs", ["std"],
+                                          AIDL_DEPS + ["android_hardware_security_secureclock"], None),
+    "android_trusty_commservice": ("lib", GEN / "aidl/commservice/lib.rs", ["std"], AIDL_DEPS, None),
+    "android_trusty_provisioning": ("lib", GEN / "aidl/provisioning/lib.rs", ["std"], AIDL_DEPS, None),
+    "android_system_virtualizationcommon": ("lib", GEN / "aidl/virtualizationcommon/lib.rs", ["std"], AIDL_DEPS, None),
+    "android_system_virtualizationservice": ("lib", GEN / "aidl/virtualizationservice/lib.rs", ["std"],
+                                             AIDL_DEPS + ["android_system_virtualizationcommon"], None),
+    # stand-ins for two generated Android crates
+    "rustutils": ("lib", KMHAL_DIR / "rustutils/src/lib.rs", [], [], None),
+    "platformproperties": ("lib", HERE / "platformproperties/src/lib.rs", [], ["rustutils"], None),
+    # KeyMint HAL for the security VM
+    "kmr_derive": ("proc-macro", KM / "derive/src/lib.rs", [], ["proc-macro2", "quote", "syn"], None),
+    "kmr_wire": ("lib", KM / "wire/src/lib.rs", [],
+                 ["ciborium", "ciborium-io", "coset", "enumn", "kmr_derive", "log", "zeroize"], None),
+    "kmr_hal_conversions": ("lib", KM / "hal/conversions/src/lib.rs", ["hal_v2", "hal_v3", "hal_v4", "hal_v5"],
+                            ["android_hardware_security_keymint", "android_hardware_security_rkp",
+                             "android_hardware_security_secureclock", "android_hardware_security_sharedsecret",
+                             "binder", "kmr_wire", "log"], None),
+    "kmr_hal": ("lib", KM / "hal/src/lib.rs", ["hal_v2", "hal_v3", "hal_v4", "hal_v5"],
+                ["android_hardware_security_keymint", "android_hardware_security_rkp",
+                 "android_hardware_security_secureclock", "android_hardware_security_sharedsecret",
+                 "binder", "ciborium", "ciborium-io", "hex", "kmr_derive", "kmr_hal_conversions", "kmr_wire",
+                 "log", "regex", "rustutils", "thiserror"], None),
+    "kmr_hal_nonsecure": ("lib", TT / "hardware/interfaces/security/keymint/aidl/default/hal/lib.rs", [],
+                          ["binder", "hex", "kmr_hal", "kmr_wire", "libc", "log"], None),
+    # userdebug build with keymint_rot_nonsecure and keymint_reprovisioning_via_hal
+    # (porting_guide.md, stage 2: TEE trusted HALs)
+    "keymint_hal_system_vm": ("bin", HAL / "src/keymint_hal_system_vm_main.rs",
+                              ["vm_rot_nonsecure", "vm_reprovisioning_via_hal"],
+                              ["android_logger", "android_trusty_commservice", "android_trusty_provisioning",
+                               "anyhow", "binder", "clap", "kmr_hal", "kmr_hal_nonsecure", "kmr_wire", "log"], None),
+    # AVF client and the launcher
+    "hypervisor_props": ("lib", VIRT / "libs/hypervisor_props/src/lib.rs", [],
+                         ["anyhow", "platformproperties", "rustutils"], None),
+    "vmclient": ("lib", VIRT / "libs/libvmclient/src/lib.rs", [],
+                 ["android_system_virtualizationcommon", "android_system_virtualizationservice", "binder",
+                  "command-fds", "log", "nix", "rpcbinder", "shared_child", "thiserror"], None),
+    "vm_launcher": ("lib", VIRT / "guest/trusty/security_vm/launcher/src/lib.rs", [],
+                    ["android_system_virtualizationservice", "anyhow", "hypervisor_props", "log", "nix",
+                     "serde", "serde_json", "vmclient"], None),
+    "trusty_security_vm_launcher": ("bin", VIRT / "guest/trusty/security_vm/launcher/src/main.rs", [],
+                                    ["android_system_virtualizationservice", "anyhow", "clap", "env_logger",
+                                     "log", "vm_launcher"], None),
+}
+# proc-macro helpers (no Android.bp features)
+DEP.update({"proc-macro2": '"*"', "quote": '"*"', "syn": '{ version = "*", features = ["derive", "parsing", "full", "extra-traits"] }'})
+
+
+def write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+
+
+def vendor():
+    """Android's crates as a cargo directory source, plus the build-script helpers that Android
+    does not ship (src/a17/crates.io, scripts/keymint_hal_fetch.sh)."""
+    if VENDOR.exists():
+        shutil.rmtree(VENDOR)
+    VENDOR.mkdir(parents=True)
+    dirs = sorted(p for p in CRATES.iterdir() if (p / "Cargo.toml").exists())
+    dirs += sorted(p for p in (A17 / "crates.io").iterdir() if (p / "Cargo.toml").exists())
+    for src in dirs:
+        dst = VENDOR / src.name
+        shutil.copytree(src, dst, symlinks=True,
+                        ignore=shutil.ignore_patterns("Android.bp", "METADATA", "MODULE_LICENSE_*",
+                                                      "cargo_embargo.json", "patches", ".git*"))
+        (dst / ".cargo-checksum.json").write_text(json.dumps({"files": {}}))
+        relax(dst / "Cargo.toml")
+
+
+def relax(path):
+    """Accept any version of a dependency: Android has one version of each crate and Soong links
+    that one whatever a Cargo.toml asks for."""
+    out, in_dep = [], False
+    for line in path.read_text().splitlines():
+        if line.startswith("["):
+            in_dep = "dependencies." in line
+        elif in_dep and line.startswith("version = "):
+            line = 'version = "*"'
+        out.append(line)
+    path.write_text("\n".join(out) + "\n")
+
+
+def manifest(name, kind, src, features, deps, build_rs):
+    lines = ["[package]", f'name = "{name}"', 'version = "0.1.0"', 'edition = "2021"']
+    if build_rs:
+        lines.append('build = "build.rs"')
+    lines.append("")
+    if kind == "bin":
+        lines += ["[[bin]]", f'name = "{name}"', f'path = "{src}"', ""]
+    else:
+        lines += ["[lib]", f'name = "{name}"', f'path = "{src}"']
+        if kind == "proc-macro":
+            lines.append("proc-macro = true")
+        lines.append("")
+    lines.append("[dependencies]")
+    for d in deps:
+        if d in LOCAL:
+            lines.append(f'{d} = {{ path = "../{d}" }}')
+        else:
+            lines.append(f"{d} = {DEP[d]}")
+    lines += ["", "[features]"]
+    for f in features:
+        lines.append(f"{f} = []")
+    lines.append(f"default = {json.dumps(features)}")
+    return "\n".join(lines) + "\n"
+
+
+def main():
+    vendor()
+    if WS.exists():
+        shutil.rmtree(WS)
+    for name, (kind, src, features, deps, build_rs) in LOCAL.items():
+        d = WS / name
+        write(d / "Cargo.toml", manifest(name, kind, src, features, deps, build_rs))
+        if build_rs:
+            shutil.copy(build_rs, d / "build.rs")
+    members = ", ".join(f'"{n}"' for n in LOCAL)
+    write(WS / "Cargo.toml",
+          f"[workspace]\nresolver = \"2\"\nmembers = [{members}]\n\n"
+          "[profile.release]\nopt-level = \"s\"\npanic = \"abort\"\ndebug = false\n")
+
+
+main()

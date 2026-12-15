@@ -305,12 +305,13 @@ static size_t board_fix_boot_devices(char *buf, size_t text, size_t len) {
  * (packages/modules/Virtualization/docs/abl.md); init turns these into ro.boot.hypervisor.*,
  * which the Virtualization service reads before it creates any VM. Entered at EL2, the
  * kernel runs pKVM (the boot image's command line has kvm-arm.mode=protected, see
- * board_extra_cmdline), which runs both protected and ordinary VMs. Entered at EL1 there is
- * no hypervisor and nothing is added.
+ * board_extra_cmdline), which runs both protected and ordinary VMs. The version is free-form;
+ * AVF recognises pKVM by the prefix "kvm.arm-protected" (libs/hypervisor_props, is_pkvm).
+ * Entered at EL1 there is no hypervisor and nothing is added.
  */
 static size_t board_add_hypervisor(char *buf, size_t text, size_t len) {
     static const char lines[] =
-        "androidboot.hypervisor.version=pkvm\n"
+        "androidboot.hypervisor.version=kvm.arm-protected\n"
         "androidboot.hypervisor.vm.supported=1\n"
         "androidboot.hypervisor.protected_vm.supported=1\n";
     const size_t sep = (text && buf[text - 1] != '\n') ? 1 : 0;

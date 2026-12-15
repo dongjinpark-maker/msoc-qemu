@@ -16,7 +16,8 @@
 #                       vold and suspend interfaces for storageproxyd
 #   src/a17/crates.io   crates that Android does not ship because Soong does not need them
 #                       (build-script helpers), from crates.io, checked by SHA-256
-#   src/a17/device-libs libbinder_ndk.so and liblog.so of the device build (17174557), to link
+#   src/a17/device-libs libbinder_ndk.so, liblog.so and libbinder_rpc_unstable.so of the device
+#                       build (17174557), to link
 #                       against: the NDK's libbinder_ndk.so lacks the platform functions a HAL
 #                       uses (service manager, thread pool, VINTF stability)
 #   src/ndk/            the aarch64 sysroot of NDK r29 (headers, crt objects, libc stubs),
@@ -89,8 +90,8 @@ done
 
 ZR="python3 -I $ROOT/scripts/zip_remote.py"
 mkdir -p $A17/device-libs
-[ -f $A17/device-libs/SYSTEM/lib64/libbinder_ndk.so ] || \
-  $ZR get $DEVICE_TF $A17/device-libs 'SYSTEM/lib64/(libbinder_ndk|liblog)\.so'
+[ -f $A17/device-libs/SYSTEM/lib64/libbinder_rpc_unstable.so ] || \
+  $ZR get $DEVICE_TF $A17/device-libs 'SYSTEM/lib64/(libbinder_ndk|liblog|libbinder_rpc_unstable)\.so'
 mkdir -p $ROOT/src/ndk
 [ -f $ROOT/src/ndk/android-ndk-r29/source.properties ] || \
   $ZR get $NDK_ZIP $ROOT/src/ndk 'android-ndk-r29/(toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/(include/.+|lib/aarch64-linux-android/(35/[^/]+|libc\+\+_static\.a|libc\+\+abi\.a))|source\.properties|NOTICE)'
