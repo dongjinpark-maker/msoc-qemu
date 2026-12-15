@@ -68,5 +68,5 @@
 |---|---|
 | 12-14 | GitHub의 비공개 저장소에 backup push. CTS Keystore module을 plain Tradefed로 실행하는 script(`scripts/cts_fetch.sh`, `cts_run.sh`, `zip_remote.py`): 통과 1,302, 실패 63(ML-DSA 49) |
 | 12-15 | Trusty tree 전체를 Android 17 release(`android-17.0.0_r2`)로. release의 Hafnium·Trusty에 맞춘 수정(Trusty `STATIC` boot protocol, EL3 TRNG, Hafnium의 `FFA_INTERRUPT` patch). `aidl`과 KeyMint V5 HAL을 소스에서 빌드: CTS 통과 1,350, 실패 15 |
-| 12-15 | Gatekeeper HAL과 `storageproxyd`도 Android 17 소스에서 빌드(`scripts/gatekeeper_storage_build.sh`), odm의 Android 16 library 여섯 제거. HAL 시험의 SELinux 검사가 logcat도 봄. CTS 잠금 해제 실패의 원인 기록(SystemUI 처리 시간). 쓰지 않는 빌드 결과와 git object 약 5.8 GB 정리. 한 장 요약(`overview/brief/`) |
+| 12-15 | Gatekeeper HAL과 `storageproxyd`도 Android 17 소스에서 빌드(`scripts/gatekeeper_storage_build.sh`), odm의 Android 16 library 여섯 제거. HAL 시험의 SELinux 검사가 logcat도 봄. CTS 잠금 해제 실패의 원인 기록(SystemUI 처리 시간). 쓰지 않는 빌드 결과와 git object 약 5.8 GB 정리. 한 장 요약(`overview/brief/`). 예전 overview 페이지(Boot Explorer, 발표 자료, SoC 실습)와 그 게시 script, 그 페이지만 가리키던 log 셋 삭제 |
 

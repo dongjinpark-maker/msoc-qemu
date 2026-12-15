@@ -5,7 +5,7 @@
 
 ## 1. 층 구조
 
-2026-12-12 검증 구성은 `MSOC_SECURE_OS=hafnium MSOC_SP=trusty`다. 첫 번째 init 단계에서 FF-A와 Trusty 모듈 6개를 불러온다. [Boot Explorer](overview/index.html)에서 이 구성의 부팅 순서와 TIPC 통신을 재생하고 검증 로그를 볼 수 있다. 한 장 요약은 [overview/brief](overview/brief/index.html)(2026-12-15).
+2026-12-12 검증 구성은 `MSOC_SECURE_OS=hafnium MSOC_SP=trusty`다. 첫 번째 init 단계에서 FF-A와 Trusty 모듈 6개를 불러온다. 한 장 요약은 [overview/brief](overview/brief/index.html)(2026-12-15).
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
@@ -50,7 +50,7 @@
 
 ### CPU가 관찰하는 하드웨어와 모델의 한계 (2026-12-12)
 
-[SoC 실습](overview/lab/index.html) · [메모리 맵과 테스트 ROM 관찰값](overview/lab/observed.txt) · [프로젝트 펌웨어의 MMIO 기록](overview/lab/firmware.txt)
+[메모리 맵과 테스트 ROM 관찰값](overview/lab/observed.txt) · [프로젝트 펌웨어의 MMIO 기록](overview/lab/firmware.txt) · 테스트 ROM `overview/lab/probe.S`와 실행 script `probe.py`
 
 - `msoc_init()`은 메모리 맵을 정하고 부모인 `virt`의 초기화 함수를 호출한다. 그 위에 미구현 SFR 영역과 Chip ID, PMU를 등록한다. 일반 RAM은 호스트 메모리로 연결되고 MMIO는 장치 콜백으로 전달된다. `memory_region_ops_*` 추적은 CPU의 모든 메모리 접근을 보여주지 않는다.
 - PMU의 `RST_STAT`과 `SYSTEM_CONFIGURATION`은 별도 쓰기 동작이 있다. 나머지 offset은 배열에 저장되므로 실제 레지스터의 존재와 기능을 읽기만으로 판정할 수 없다. 같은 프로세스의 SWRESET에서 INFORM0이 유지됐지만 래퍼는 재부팅 때 QEMU 프로세스를 새로 만든다.

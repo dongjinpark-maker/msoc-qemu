@@ -24,8 +24,6 @@ iROM → BL1 → EPBL → BL2 → EL3_Monitor → Hafnium (S-EL2) → Trusty (S-
 | `architecture.md` | 층 구조, 단계별 구성, 머신과 firmware의 구조, 동작 시간 |
 | `HISTORY.md` | 2026-12-13에 history를 하나로 합치기 전의 변경을 줄여 적은 것 |
 | `overview/brief/index.html` | 한 장 요약: 구성, 주요 성과, 해결한 이슈, 현재 한계, 다음 단계 (browser에서 직접 연다) |
-| `overview/index.html` | 부팅 순서를 재생해 보는 page |
-| `overview/briefing/index.html` | 발표 자료. 조작법과 근거는 `overview/briefing/README.md` |
 
 이어서 작업할 때는 `plan.md` 5절과 6절의 "작업 규칙"을 먼저 읽는다.
 
