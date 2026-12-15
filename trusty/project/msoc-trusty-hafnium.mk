@@ -64,6 +64,12 @@ MODULES += trusty/user/app/storage/rpmb_dev
 # runs Trusty again. The module is in this repository next to this file.
 MODULES += $(MSOC_TRUSTY_PROJECT_DIR)/msoc-selftest
 
+# The TIPC test server (ports com.android.ipc-unittest.srv.*). A protected VM reaches it over
+# virtio-vsock over virtio-msg over FF-A: the TIPC unit test of the Trusty test VM
+# (scripts/trusty_vm_build.sh test) connects to it through its vsock forwarder, as AOSP's
+# VirtioVsockOverVirtioMsgFFATargetTest does against the TEE.
+TRUSTY_BUILTIN_USER_TASKS += trusty/user/base/lib/tipc/test/srv
+
 # Hafnium for msoc: GICv3 and console UART of the machine, loaded at the start of the
 # secure OS memory (tfa/plat/msoc/include/platform_def.h: SEC_DRAM_BASE)
 HAFNIUM_PLATFORM := secure_qemu_aarch64

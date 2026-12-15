@@ -102,6 +102,8 @@ AVF APEX의 `etc/u-boot.bin`을 bootloader로, 메모리 64 MiB로 띄웠다.
 
 ### P2. VM ↔ TEE 통로 (중간~큼, 위험이 가장 큼)
 
+**완료 (2026-12-15)**: 플랫폼 쪽 수정 없이 통과했다. Trusty test VM(`scripts/trusty_vm_build.sh test`)을 pvmfw로 띄우고 AOSP test VM의 시험 다섯 묶음을 돌린다(`scripts/trusty_vm_test.sh`): AuthMgr-BE library 39, device state 1, hwcrypto 31, secure storage AIDL VTS 9, vsock 위 TIPC 8, 모두 통과. TEE 쪽 AuthMgr-BE가 pvmfw의 DICE로 VM을 인증하고 연결을 허가한다. TEE에 추가한 것은 TIPC 시험 server TA 하나다. VM 안에서는 FF-A notification이 없어(pKVM guest) virtio-msg가 poll로 동작한다(`logs/341_trusty_test_vm.log`).
+
 - **payload**
   - Trusty `vm-arm64-test_os` 또는 `vm-arm64-test` 프로젝트를 우리 Trusty 빌드로 만든다.
   - `avbtool add_hash_footer`(test key)로 서명하고, AOSP 규칙(`gen_signed_vm_assembly_file`, `trusty_vm_sections.ld`)을 따라 ELF로 감싼다.

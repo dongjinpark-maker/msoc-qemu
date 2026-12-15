@@ -93,6 +93,7 @@ scripts/vendor_boot_build.sh                                                    
 scripts/keymint_hal_build.sh                                                       # KeyMint HAL (V5, AOSP 빌드 없이) 2분
 scripts/gatekeeper_storage_build.sh                                                # Gatekeeper HAL, storageproxyd (같은 방식) 5초
 scripts/pvmfw_build.sh                                                             # pVM firmware 개발용 이미지 (pvmfw + 시험 DICE) 수 초
+scripts/trusty_vm_build.sh test                                                    # Trusty test VM (pVM payload, 서명, ELF) 5분
 scripts/trusty_hals_build.sh                                                       # KeyMint, Gatekeeper를 Trusty로: odm, super, vbmeta
 ```
 
@@ -110,6 +111,7 @@ scripts/trusty_hals_test.sh --reboot    # KeyMint, Gatekeeper, PIN, 재부팅 �
 scripts/cts_fetch.sh && scripts/cts_run.sh  # 선택: CTS의 Keystore module (약 250 MiB, 1시간. 결과는 plan.md 4절)
 scripts/s1_smoke.sh                     # adb, launcher, fastboot, 재부팅: RESULT PASS (3분)
 scripts/ko_test.sh trusty               # Trusty driver와 TIPC: RESULT PASS
+scripts/trusty_vm_test.sh               # pVM의 Trusty에서 TEE까지 (FF-A, AuthMgr, storage, hwcrypto): RESULT PASS (7분)
 ```
 
 `s1_launch.sh`의 첫 줄들이 어떤 구성으로 띄우는지 알려 준다. 지금 구성이면 다음 두 줄이 나온다.

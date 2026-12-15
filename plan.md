@@ -356,15 +356,19 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
   3. Soong의 전역 flag(C `gnu23`, C++ `gnu++23`, 경고 예외)를 주지 않으면 `libbase`가 컴파일되지 않는다.
 - **남은 것**: attestation(14개). S4 구성은 Android 17 tree로 빌드하지 않았다.
 
-### 2026-12-15 — security VM 계획의 P0와 P1a: hypervisor 속성, pvmfw
+### 2026-12-15 — security VM 계획의 P0, P1a, P2: hypervisor 속성, pvmfw, VM과 TEE 사이
 
 사용자 지시: "pKVM이 pVM으로 security VM을 띄우는 것을 조사하고, 지원 계획 세우자"(계획: `reports/pkvm_security_vm.md`). 결정: KeyMint는 VM으로, pvmfw는 P1a로 시작, 이미지와 launcher는 Android 표준(같은 문서 7절).
 
 - **P0**: LK가 kernel을 EL2로 넘길 때 bootconfig에 `androidboot.hypervisor.{version=pkvm, vm.supported=1, protected_vm.supported=1}`를 넣는다(`board_add_hypervisor`, AVF `docs/abl.md`). 새로 만든 기기에서 `vm info`가 "Both protected and non-protected VMs are supported."
 - **P1a**: `scripts/pvmfw_build.sh`가 이 Android build의 `pvmfw.bin`에 설정 데이터(v1.0)를 붙인다. DICE handover는 open-dice(Trusty tree)로 공개 시험 UDS 위에 한 층을 만든다(`android/pvmfw/dice_handover.c`, Android profile, Ed25519, mode debug). root로 `hypervisor.pvmfw.path`를 가리키면 `vm run-microdroid --protected`가 pvmfw의 AVB 검증("Successfully verified a debuggable payload")을 거쳐 "Hello Microdroid"까지 가고, microdroid_manager가 pvmfw가 넘긴 DICE로 payload DICE를 만든다. kernel 1 byte를 바꾸면 pvmfw가 거부한다("Failed to verify the payload"). 기록: `logs/340_pvmfw_dev_path.log`.
+- **P2** (같은 날): Trusty test VM(`vm-arm64-test-userdebug`)을 AOSP 규칙대로 서명해 ELF로 만들고(`scripts/trusty_vm_build.sh test`), `vm run --tee-services guest_ffa_tee_service`로 띄워 Android에서 vsock으로 시험한다(`scripts/trusty_vm_test.sh`). VM → pKVM guest FF-A → EL3 → Hafnium → Trusty SP(0x8001)의 virtio-msg device 경로로 TEE의 AuthMgr-BE, device state, hwcrypto, secure storage, TIPC 시험 server에 닿는다. 다섯 묶음 88개 모두 통과, 그 뒤 TEE HAL 시험도 통과(`logs/341_trusty_test_vm.log`). 플랫폼(pKVM, Hafnium, firmware) 수정은 필요 없었다. TEE에 TIPC 시험 server TA를 넣었고, test VM의 vintf TA가 쓰는 `platform/test/vts-testcase/hal`을 `scripts/trusty.lock`에 더했다(Trusty manifest는 2025-03에 멈춰 이 repo가 없다).
 - **알아 둘 것**:
   1. `hypervisor.pvmfw.path`는 system 쪽 build.prop만 정할 수 있다(`system_internal_property_type`). vendor·odm에서는 안 된다. P3에서 `system_ext`를 다시 만들 때 넣고, 그때까지는 부팅마다 root로 `setprop`한다.
   2. P0 뒤로 Android 17의 AppSearch가 자체 VM(`isolated_storage_service_vm`, 일반 VM, 96 MiB, 1 vCPU)을 띄운다. `sys.boot_completed` 10초 뒤에 시작해서 처음 3분 반에 CPU 1분, 그 뒤로는 0.4 %, RSS 99 MB다. launcher 시간에 미치는 영향은 번갈아 재지 않았다.
+  3. `nohup`으로 띄운 `vm`(su)은 뒤에 root로도 `kill`이 EPERM이었다(SELinux 거부 기록 없음, 원인 미확인). `trusty_vm_test.sh`는 VM을 자기 shell의 자식으로 두고 끝에 멈춘다.
+  4. AOSP의 `gen_signed_vm_assembly_file.sh`는 `xxd -c 0 -i <file>` 출력에 기대는데, host의 xxd는 C 선언을 붙여 조립되지 않는다. 같은 section 내용을 `.incbin`으로 만든다.
+  5. 처음 TEE를 다시 빌드할 때 기기를 먼저 멈추지 않아, 기기가 쓰는 `host_tools/lib/libc++.so`가 빌드 중에 다시 쓰였다. 그 기기는 곧바로 지우고 새로 만들었다.
 
 ## 5. 현재 상태와 다음 할 일
 

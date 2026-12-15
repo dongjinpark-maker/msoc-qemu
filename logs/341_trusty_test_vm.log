@@ -1,0 +1,55 @@
+# 2026-12-15 P2: Trusty test VM (pVM) to the TEE over virtio-vsock over virtio-msg over FF-A
+# device: firmware with the TEE Trusty + tipc/test/srv, scripts/pvmfw_build.sh image, scripts/trusty_vm_build.sh test
+# path: VM -> pKVM guest FF-A -> EL3 SPMD -> Hafnium -> Trusty SP 0x8001 (virtio-msg device)
+
+## scripts/trusty_vm_test.sh (second run)
+VM cid=2050
+TEST com.android.trusty.rust.authmgr_be_lib.test rc=0 [==========] 39 tests ran (15681 ms total). [  PASSED  ] 39 tests. 
+TEST com.android.trusty.rust.devicestate_test.test rc=0 [==========] 1 tests ran (1746 ms total). [  PASSED  ] 1 tests. 
+TEST com.android.trusty.rust.hwcryptokey_test.test rc=0 [==========] 31 tests ran (27522 ms total). [  PASSED  ] 31 tests. 
+TEST com.android.trusty.rust.storage_unittest_aidl_vts.test rc=0 [==========] 9 tests ran (50083 ms total). [  PASSED  ] 9 tests. 
+TEST com.android.ipc-unittest.ctrl rc=0 [==========] 8 tests ran (5058 ms total). [  PASSED  ] 8 tests. 
+VM cid 2050 still listed: 0
+RESULT PASS
+
+## VM console: pvmfw and FF-A setup in the VM
+[DEBUG] Activating dynamic page table...
+[DEBUG] ... Success!
+[INFO] pvmfw config version: 1.0
+[INFO] Couldn't locate the ramdisk from the device tree
+[INFO] pVM firmware
+[INFO] Deferring rollback protection
+[INFO] No debug policy found.
+[INFO] Starting payload...
+[INFO] Expecting a bug making MMIO_GUARD_UNMAP return NOT_SUPPORTED on success
+gicc 0x0, gicd 0x3fff0000, gicr 0x3ffd0000[0x20000]
+initializing mp
+initializing threads
+status_t arm_ffa_setup(void):2003: FFA_NOTIFICATION_BIND is not implemented
+status_t arm_ffa_setup(void):2003: FFA_NOTIFICATION_UNBIND is not implemented
+status_t arm_ffa_setup(void):2003: FFA_NOTIFICATION_SET is not implemented
+status_t arm_ffa_setup(void):2003: FFA_NOTIFICATION_GET is not implemented
+status_t arm_ffa_setup(void):2028: FFA_MEM_RETRIEVE_REQ is not implemented
+status_t arm_ffa_setup(void):2058: Notification pending interrupt is not set
+initializing trusty (Project: vm-arm64-test-userdebug, Build: local, Built: 12:47:29 Dec 15 2026)
+INFO: authmgr-fe: trusty/user/app/authmgr/authmgr-fe/src/lib.rs:170 Initializing DICE server with PvmDice using handover of size: trusty_app 4, hwcryptokey_test: brk:  start 0x998c86b1000 end 0x998c87
+:133 authmgr protocol phase 1 deferred because lazy pVM authentication was configured.INFO - starting Vintf TA...
+INFO: authmgr-fe: trusty/user/app/authmgr/authmgr-fe/src/lib.rs:208 Starting authmgr-fe event loop
+
+## TEE log (kernel log of the device, secure console lines): AuthMgr back end
+[8001 0] pp/authmgr/authmgr-be/lib/src/authorization_service.rs:179 Successfully authorized and connected client [1d, 8b, b6, c0, ce, 2d, ea, 42, 83, 98, cc, c4, b6, 14, b4, 3c] to android.hardware.security.see.hwcrypto.
+[8001 2] INFO: authmgr-be: trusty/user/app/authmgr/authmgr-be/lib/src/authorization_service.rs:165 Attempting to authorize and connect client [1d, 8b, b6, c0, ce, 2d, ea, 42, 83, 98, cc, c4, b6, 14, b4, 3c] to android.ha
+[8001 4] , 42, 83, 98, 3c] to libbty.see.hwcth DICE E.r1: Error(DicePolr/authINFO: authmgr-be: trusty/user/app/authmgr/authmgr-be/lib/src/authorization_service.rs:165 Attempting to authorize and connect client [1d, 8b, b
+[8001 7] ssty/user/INFO: authmgr-be: trusty/user/app/authmgr/authmgr-be/lib/src/authorization_service.rs:165 Attempting to authorize and connect client [1d, 8b, b6, c0, ce, 2d, ea, 42, 83, 98, cc, c4, b6, 14, b4, 3c] to 
+[8001 0] INFO: authmgr-be: trusty/user/app/authmgr/authmgr-be/lib/src/authorization_service.rs:165 Attempting to authorize and connect client [1d, 8b, b6, c0, ce, 2d, ea, 42, 83, 98, cc, c4, b6, 14, b4, 3c] to android.ha
+[8001 1] INFO: authmgr-be: trusty/user/app/authmgr/authmgr-be/lib/src/authorization_service.rs:165 Attempting to authorize and connect client [1d, 8b, b6, c0, ce, 2d, ea, 42, 83, 98, cc, c4, b6, 14, b4, 3c] to android.ha
+[8001 0]  trusty/user/app/authmgr/authmgr-be/lib/src/authorization_service.rs:179 Successfully authorized and connected client [1d, 8b, b6, c0, ce, 2d, ea, 42, 83, 98, cc, c4, b6, 14, b4, 3c] to android.hardware.security
+[8001 7] INFO: authmgr-be: trusty/user/app/authmgr/authmgr-be/lib/src/authorization_service.rs:165 Attempting to authorize and connect client [1d, 8b, b6, c0, ce, 2d, ea, 42, 83, 98, cc, c4, b6, 14, b4, 3c] to android.ha
+
+Also in the TEE log during the same runs (lines interleaved across CPUs): AuthMgr back end refusals,
+e.g. "Failed step 2 of phase 1: Error(InvalidDicePolicy, ... decode CBOR failure)" and "failed to
+match DICE chain with DICE policy: Mismatch at DiceChainEntry[0]: Constraint [-4670548, -70005]:
+expected >= Integer(3); found Integer(1)". Every test passed, so these are taken as the negative cases
+of the tests (wrong policy, rollback); not matched to the test cases one by one.
+
+## TEE HAL test on the same device afterwards (scripts/trusty_hals_test.sh): RESULT PASS
