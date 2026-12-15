@@ -301,6 +301,35 @@ static size_t board_fix_boot_devices(char *buf, size_t text, size_t len) {
 }
 
 /*
+ * What the hypervisor offers to Android, set by the bootloader as AVF expects
+ * (packages/modules/Virtualization/docs/abl.md); init turns these into ro.boot.hypervisor.*,
+ * which the Virtualization service reads before it creates any VM. Entered at EL2, the
+ * kernel runs pKVM (the boot image's command line has kvm-arm.mode=protected, see
+ * board_extra_cmdline), which runs both protected and ordinary VMs. Entered at EL1 there is
+ * no hypervisor and nothing is added.
+ */
+static size_t board_add_hypervisor(char *buf, size_t text, size_t len) {
+    static const char lines[] =
+        "androidboot.hypervisor.version=pkvm\n"
+        "androidboot.hypervisor.vm.supported=1\n"
+        "androidboot.hypervisor.protected_vm.supported=1\n";
+    const size_t sep = (text && buf[text - 1] != '\n') ? 1 : 0;
+
+    if (!board_kernel_at_el2()) {
+        return text;
+    }
+    if (text + sep + sizeof(lines) - 1 >= len) {
+        printf("board: no room for the hypervisor bootconfig\n");
+        return text;
+    }
+    if (sep) {
+        buf[text++] = '\n';
+    }
+    memcpy(buf + text, lines, sizeof(lines) - 1);
+    return text + sizeof(lines) - 1;
+}
+
+/*
  * The partition is the bootconfig text followed by padding and an AVB footer in the last
  * 64 bytes ("AVBf", version, then the size of the text as a big-endian 64 bit number).
  */
@@ -309,14 +338,14 @@ size_t board_bootconfig(char *buf, size_t len) {
     size_t text = 0;
 
     if (!part) {
-        return 0;
+        return board_add_hypervisor(buf, 0, len);
     }
 
     const size_t size = part_get_size_in_bytes(part);
     uint8_t *img = malloc(size);
     if (!img || size < 64 || part_read(part, img)) {
         free(img);
-        return 0;
+        return board_add_hypervisor(buf, 0, len);
     }
 
     const uint8_t *footer = img + size - 64;
@@ -337,7 +366,8 @@ size_t board_bootconfig(char *buf, size_t len) {
     }
     memcpy(buf, img, text);
     free(img);
-    return board_fix_boot_devices(buf, text, len);
+    text = board_fix_boot_devices(buf, text, len);
+    return board_add_hypervisor(buf, text, len);
 }
 
 /* Value of one "key=value" line of the board's bootconfig. Returns false when it is absent. */

@@ -356,6 +356,16 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
   3. Soong의 전역 flag(C `gnu23`, C++ `gnu++23`, 경고 예외)를 주지 않으면 `libbase`가 컴파일되지 않는다.
 - **남은 것**: attestation(14개). S4 구성은 Android 17 tree로 빌드하지 않았다.
 
+### 2026-12-15 — security VM 계획의 P0와 P1a: hypervisor 속성, pvmfw
+
+사용자 지시: "pKVM이 pVM으로 security VM을 띄우는 것을 조사하고, 지원 계획 세우자"(계획: `reports/pkvm_security_vm.md`). 결정: KeyMint는 VM으로, pvmfw는 P1a로 시작, 이미지와 launcher는 Android 표준(같은 문서 7절).
+
+- **P0**: LK가 kernel을 EL2로 넘길 때 bootconfig에 `androidboot.hypervisor.{version=pkvm, vm.supported=1, protected_vm.supported=1}`를 넣는다(`board_add_hypervisor`, AVF `docs/abl.md`). 새로 만든 기기에서 `vm info`가 "Both protected and non-protected VMs are supported."
+- **P1a**: `scripts/pvmfw_build.sh`가 이 Android build의 `pvmfw.bin`에 설정 데이터(v1.0)를 붙인다. DICE handover는 open-dice(Trusty tree)로 공개 시험 UDS 위에 한 층을 만든다(`android/pvmfw/dice_handover.c`, Android profile, Ed25519, mode debug). root로 `hypervisor.pvmfw.path`를 가리키면 `vm run-microdroid --protected`가 pvmfw의 AVB 검증("Successfully verified a debuggable payload")을 거쳐 "Hello Microdroid"까지 가고, microdroid_manager가 pvmfw가 넘긴 DICE로 payload DICE를 만든다. kernel 1 byte를 바꾸면 pvmfw가 거부한다("Failed to verify the payload"). 기록: `logs/340_pvmfw_dev_path.log`.
+- **알아 둘 것**:
+  1. `hypervisor.pvmfw.path`는 system 쪽 build.prop만 정할 수 있다(`system_internal_property_type`). vendor·odm에서는 안 된다. P3에서 `system_ext`를 다시 만들 때 넣고, 그때까지는 부팅마다 root로 `setprop`한다.
+  2. P0 뒤로 Android 17의 AppSearch가 자체 VM(`isolated_storage_service_vm`, 일반 VM, 96 MiB, 1 vCPU)을 띄운다. `sys.boot_completed` 10초 뒤에 시작해서 처음 3분 반에 CPU 1분, 그 뒤로는 0.4 %, RSS 99 MB다. launcher 시간에 미치는 영향은 번갈아 재지 않았다.
+
 ## 5. 현재 상태와 다음 할 일
 
 - **현재**: S1, S2, S3a~S3f, S4, S5 완료. normal world의 FF-A 호출(direct request, memory sharing, notification), Trusty를 Hafnium의 partition으로, kernel의 Trusty driver와 TIPC, Trusty driver의 부팅 때 자동 로드(2026-12-12 Codex 리뷰 반영), Android의 KeyMint와 Gatekeeper가 Trusty의 app을 사용하는 것까지 동작한다. 2026-12-15부터 Trusty tree와 HAL 셋(KeyMint V5, Gatekeeper, `storageproxyd`)이 모두 Android 17 release이고, CTS Keystore module은 통과 1,350, 실패 15다. CPU는 8개, GIC는 v3, 서명은 ECDSA P-384가 기본이다. 저장 장치 안의 RPMB 모델은 보류다(Trusty의 storage는 host의 RPMB mock을 쓴다). 예전 기록에 나오는 tag(`s1-done` 등)는 저장소에 없다.

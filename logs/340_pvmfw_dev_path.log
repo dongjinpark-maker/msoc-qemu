@@ -1,0 +1,63 @@
+# 2026-12-15 P0 (hypervisor bootconfig from LK) and P1a (pvmfw development path) on cvd_1
+# device: firmware with LK board_add_hypervisor(), Android build 17174557
+
+## P0: bootconfig and properties
+androidboot.hypervisor.version = "pkvm"
+androidboot.hypervisor.vm.supported = "1"
+androidboot.hypervisor.protected_vm.supported = "1"
+[ro.boot.hypervisor.protected_vm.supported]: [1]
+[ro.boot.hypervisor.version]: [pkvm]
+[ro.boot.hypervisor.vm.supported]: [1]
+Both protected and non-protected VMs are supported.
+Hypervisor version: pkvm
+/dev/kvm exists.
+
+## P1a: scripts/pvmfw_build.sh (DICE mode debug), image pushed, hypervisor.pvmfw.path set as root
+pvmfw.bin: 726496 bytes
+DICE handover: 612 bytes, mode debug
+pvmfw_msoc.img: 729736 bytes (binary 726496, config 648 at 0xb2000)
+
+## Microdroid, vm run-microdroid --protected: pvmfw console
+[DEBUG] Activating dynamic page table...
+[DEBUG] ... Success!
+[INFO] pvmfw config version: 1.0
+[INFO] pVM firmware
+[ERROR] avb_slot_verify.c ...
+[ERROR] : ...
+[ERROR] 443 ...
+[ERROR] : ERROR:  ...
+[ERROR] initrd_normal ...
+[ERROR] : Hash of data does not match digest in descriptor.
+[INFO] Successfully verified a debuggable payload.
+[INFO] Please disregard any previous libavb ERROR about initrd_normal.
+[INFO] Fallback to instance.img based rollback checks
+[INFO] found a block device of size 29352KB
+[INFO] found a block device of size 20520KB
+[INFO] No debug policy found.
+[INFO] Starting payload...
+[INFO] Expecting a bug making MMIO_GUARD_UNMAP return NOT_SUPPORTED on success
+...
+[   28.828183][    T1] init: processing action (microdroid_manager.init_done=1) from (/system/etc/init/hw/init.rc:83)
+[   28.956454][    T1] init: Command 'stop ueventd' action=microdroid_manager.init_done=1 (/system/etc/init/hw/init.rc:85) took 99ms and succeeded
+[   29.484279][   T96] Hello Microdroid
+(vm output: "payload started", "payload is ready"; stopped by hand)
+
+## Microdroid guest log: DICE
+12-15 03:39:02.712    46    46 I microdroid_manager: dice_driver: Creating DiceDriver backed by "/dev/open-dice0" driver
+12-15 03:39:02.716    46    46 I microdroid_manager: dice_driver: Using DICE values from driver
+12-15 03:39:03.922    46    46 I microdroid_manager: microdroid_manager: DICE derivation for payload
+
+## pvmfw tamper test (microdroid_kernel signed / one byte changed at 1 MiB), initrd debuggable, protected
+k_good k_bad differ: char 1048577, line 6714
+== good: VM ended: Reboot
+[ERROR] avb_slot_verify.c ...
+[INFO] Successfully verified a debuggable payload.
+[INFO] Starting payload...
+== bad: VM ended: Reboot
+[ERROR] avb_slot_verify.c ...
+[ERROR] Failed to verify the payload: Verification failure
+
+## Side effect of P0: AppSearch's isolated storage VM (standard Android 17 component)
+virtmgr: Non-protected virtual machine "isolated_storage_service_vm" (owner: u0_a103) created 03:37:11.25,
+10 s after sys.boot_completed (03:37:00.79); crosvm --mem 96 --cpus num-cores=1.
+CPU: 1 min 2 s in its first 3 min 32 s (its boot), then 0.4 % of one guest CPU over 60 s; RSS 99 MB.

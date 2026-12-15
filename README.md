@@ -92,6 +92,7 @@ scripts/app_build.sh                                                            
 scripts/vendor_boot_build.sh                                                       # module을 부팅 때 올리는 vendor_boot, vbmeta
 scripts/keymint_hal_build.sh                                                       # KeyMint HAL (V5, AOSP 빌드 없이) 2분
 scripts/gatekeeper_storage_build.sh                                                # Gatekeeper HAL, storageproxyd (같은 방식) 5초
+scripts/pvmfw_build.sh                                                             # pVM firmware 개발용 이미지 (pvmfw + 시험 DICE) 수 초
 scripts/trusty_hals_build.sh                                                       # KeyMint, Gatekeeper를 Trusty로: odm, super, vbmeta
 ```
 

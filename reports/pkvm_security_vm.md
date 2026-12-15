@@ -78,10 +78,14 @@ AVF APEX의 `etc/u-boot.bin`을 bootloader로, 메모리 64 MiB로 띄웠다.
 
 ### P0. 부팅 속성 (작음)
 
+**완료 (2026-12-15)**: `board_add_hypervisor`. `vm info`가 protected / 일반 VM 둘 다 지원으로 나온다. 같이 생긴 일: AppSearch가 자체 VM(`isolated_storage_service_vm`)을 띄운다(`logs/340_pvmfw_dev_path.log`).
+
 - LK(`bootloader/app/exynos_main/boot/cmd_boot.c`)가 bootconfig에 `androidboot.hypervisor.vm.supported=1`, `androidboot.hypervisor.protected_vm.supported=1`, `androidboot.hypervisor.version`을 넣는다.
 - 완료 기준: 재부팅 후 `vm info`, `init.cutf_cvm.rc`의 속성 오류 없음, 부팅 시간 변화 없음.
 
 ### P1. pvmfw (중간)
+
+**P1a 완료 (2026-12-15)**: `scripts/pvmfw_build.sh`, `android/pvmfw/dice_handover.c`. pvmfw를 거친 protected Microdroid 부팅, 변조한 kernel 거부, guest의 DICE 사용을 확인(`logs/340_pvmfw_dev_path.log`). `hypervisor.pvmfw.path`는 system 쪽 build.prop만 정할 수 있어 P3까지는 부팅마다 root로 설정한다.
 
 - **P1a 개발 경로** (AOSP qemu_trusty 방식)
   - `pvmfw.img`에서 `pvmfw.bin`을 꺼내 설정 데이터를 붙이는 host script. 형식은 `guest/pvmfw/README.md`에 있다(magic `0x666d7670`, version, entry 표, 8-byte 정렬 blob).
@@ -162,6 +166,15 @@ AVF APEX의 `etc/u-boot.bin`을 bootloader로, 메모리 64 MiB로 띄웠다.
 - 부팅 시간: P3부터 early VM이 부팅 경로에 들어간다. Trusty VM은 12 MiB라 작지만 pvmfw의 AVB 검증과 DICE가 TCG에서 돈다. 단계마다 측정한다.
 
 ## 7. 정해야 할 것
+
+**정한 것 (2026-12-15, 사용자)**
+
+1. KeyMint는 security VM으로 옮긴다("VM으로 옮기자"). TEE Trusty에는 trusted HAL(AuthMgr-BE, storage, hwcrypto)을 둔다.
+2. pvmfw는 P1a로 시작한다. 사용자는 이것이 Android 권장이라는 가정으로 골랐는데, 표준은 bootloader 적재(P1b, `docs/abl.md`)이고 P1a는 AVF 문서의 개발 경로이자 AOSP QEMU Trusty 제품의 방식이라고 알렸다. P1a로 동작을 확인한 뒤 P1b로 옮긴다.
+3. 이미지 범위는 Android 표준을 따른다: launcher, `early_vms.xml`, 정책, VM용 KeyMint HAL은 `system_ext`, 선택은 vendor APEX 속성.
+4. launcher는 AOSP Rust launcher를 그대로 빌드한다(가).
+
+**처음에 올린 질문**
 
 1. **KeyMint를 어디에 둘지**: TEE와 security VM을 둘 다 두고 속성으로 바꿀지, VM으로 옮길지. AOSP 방향은 KeyMint·Gatekeeper는 VM에, TEE에는 trusted HAL(storage, hwcrypto, AuthMgr-BE)을 둔다.
 2. **pvmfw 적재 주체**: P1a(`hypervisor.pvmfw.path`)로 시작하고 P1b(LK 적재)로 옮기는 순서.
