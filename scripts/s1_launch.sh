@@ -37,9 +37,10 @@ fi
 # KeyMint and Gatekeeper in Trusty: the set of scripts/trusty_hals_build.sh (odm with the
 # HALs that talk to Trusty, in a super image and a vbmeta of its own) on top of the set
 # above, when both exist and that set loads the Trusty driver (the check above has then
-# found the firmware to be Trusty under Hafnium). Cuttlefish is told
-# to select its host-backed HAL packages; the services of the new odm run in their place
-# (android/odm-trusty/init.msoc_trusty.rc).
+# found the firmware to be Trusty under Hafnium). In the configuration "tee" Cuttlefish is
+# told to select its host-backed HAL packages and the services of the new odm run in their
+# place (android/odm-trusty/init.msoc_trusty.rc); in "vm" (the security VM) no package is
+# selected and the new odm and system_ext declare and run the services.
 #   MSOC_TRUSTY_HALS=0 scripts/s1_launch.sh    KeyMint and Gatekeeper as Cuttlefish has them
 TH=${MSOC_TRUSTY_HALS_OUT:-$ROOT/build/android-trusty}
 if [ "${MSOC_TRUSTY_HALS:-1}" != "0" ] && [ "$PRODUCT" = "$AB/product" ] && [ -e $TH ]; then
@@ -47,13 +48,22 @@ if [ "${MSOC_TRUSTY_HALS:-1}" != "0" ] && [ "$PRODUCT" = "$AB/product" ] && [ -e
   if [ $drv = 0 ]; then
     echo "KeyMint, Gatekeeper: as in the stock image ($AB does not load the Trusty driver)" >&2
   else
-    why=$($ROOT/scripts/trusty_hals_build.sh --check) || {
-      echo "$TH is out of date or incomplete: $why" >&2
-      echo "Run scripts/trusty_hals_build.sh, or launch with MSOC_TRUSTY_HALS=0." >&2
+    cfg=$($ROOT/scripts/trusty_hals_build.sh --check) || {
+      echo "$TH is out of date or incomplete: $cfg" >&2
+      echo "Run scripts/trusty_hals_build.sh [tee|vm], or launch with MSOC_TRUSTY_HALS=0." >&2
       exit 1; }
     PRODUCT=$TH/product
     EXTRA="$EXTRA --secure_hals=oemlock,host_keymint_secure,host_gatekeeper_secure"
-    echo "KeyMint, Gatekeeper: in Trusty ($TH)" >&2
+    if [ "$cfg" = vm ]; then
+      # the security VM serves KeyMint and Gatekeeper; no package of Cuttlefish declares them
+      # (bootconfig ro.boot.vendor.apex.*, ":=" replaces what Cuttlefish sets; base64 because
+      # the command goes through three shells)
+      args="androidboot.vendor.apex.com.android.hardware.keymint:=none androidboot.vendor.apex.com.android.hardware.gatekeeper:=none"
+      EXTRA="$EXTRA --extra_bootconfig_args_base64=$(printf '%s' "$args" | base64 -w0)"
+      echo "KeyMint, Gatekeeper: in the security VM ($TH)" >&2
+    else
+      echo "KeyMint, Gatekeeper: in Trusty ($TH)" >&2
+    fi
   fi
 else
   echo "KeyMint, Gatekeeper: as in the stock image" >&2

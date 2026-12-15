@@ -300,6 +300,100 @@ static size_t board_fix_boot_devices(char *buf, size_t text, size_t len) {
     return text;
 }
 
+/* The key of a "key=value" or "key:=value" line (spaces around the key allowed). */
+static size_t bootconfig_key(const char *line, size_t n, const char **key) {
+    size_t a = 0, b;
+
+    while (a < n && line[a] == ' ') {
+        a++;
+    }
+    b = a;
+    while (b < n && line[b] != '=' && line[b] != ':' && line[b] != ' ') {
+        b++;
+    }
+    *key = line + a;
+    return b - a;
+}
+
+/*
+ * Cuttlefish writes the values given with --extra_bootconfig_args "key:=value" (replace what
+ * Cuttlefish itself sets) as extra lines, in no fixed order. The kernel's bootconfig parser
+ * accepts ":=" only after the first definition of the key; one placed before it makes the
+ * whole bootconfig invalid ("Value is redefined"), and Android boots without any androidboot
+ * value (into recovery). Resolve the replacements here: every key that has a ":=" line keeps
+ * only that value, written once as "key=value".
+ */
+static size_t board_apply_bootconfig_overrides(char *buf, size_t text, size_t len) {
+    char *out = malloc(len);
+    size_t o = 0;
+
+    if (!out) {
+        return text;
+    }
+    /* first the lines whose key has no replacement */
+    for (size_t pos = 0; pos < text;) {
+        char *eol = memchr(buf + pos, '\n', text - pos);
+        const size_t n = eol ? (size_t)(eol - (buf + pos)) : text - pos;
+        const char *key;
+        const size_t klen = bootconfig_key(buf + pos, n, &key);
+        bool replaced = false;
+
+        for (size_t q = 0; q < text && klen;) {
+            char *e2 = memchr(buf + q, '\n', text - q);
+            const size_t n2 = e2 ? (size_t)(e2 - (buf + q)) : text - q;
+            const char *k2;
+            const size_t k2len = bootconfig_key(buf + q, n2, &k2);
+            const char *rest = k2 + k2len;
+
+            while (rest < buf + q + n2 && *rest == ' ') {
+                rest++;
+            }
+            if (k2len == klen && memcmp(k2, key, klen) == 0 && rest + 1 < buf + q + n2 &&
+                rest[0] == ':' && rest[1] == '=') {
+                replaced = true;
+                break;
+            }
+            q += n2 + 1;
+        }
+        if (!replaced && o + n + 1 < len) {
+            memcpy(out + o, buf + pos, n);
+            o += n;
+            out[o++] = '\n';
+        }
+        pos += n + 1;
+    }
+    /* then each replacement as an ordinary definition */
+    for (size_t pos = 0; pos < text;) {
+        char *eol = memchr(buf + pos, '\n', text - pos);
+        const size_t n = eol ? (size_t)(eol - (buf + pos)) : text - pos;
+        const char *key;
+        const size_t klen = bootconfig_key(buf + pos, n, &key);
+        const char *rest = key + klen;
+
+        while (rest < buf + pos + n && *rest == ' ') {
+            rest++;
+        }
+        if (klen && rest + 1 < buf + pos + n && rest[0] == ':' && rest[1] == '=') {
+            const char *val = rest + 2;
+            const size_t vlen = (size_t)(buf + pos + n - val);
+
+            if (o + klen + 1 + vlen + 1 < len) {
+                memcpy(out + o, key, klen);
+                o += klen;
+                out[o++] = '=';
+                memcpy(out + o, val, vlen);
+                o += vlen;
+                out[o++] = '\n';
+                printf("board: bootconfig %.*s replaced by %.*s\n", (int)klen, key, (int)vlen, val);
+            }
+        }
+        pos += n + 1;
+    }
+    memcpy(buf, out, o);
+    free(out);
+    return o;
+}
+
 /*
  * What the hypervisor offers to Android, set by the bootloader as AVF expects
  * (packages/modules/Virtualization/docs/abl.md); init turns these into ro.boot.hypervisor.*,
@@ -368,6 +462,7 @@ size_t board_bootconfig(char *buf, size_t len) {
     memcpy(buf, img, text);
     free(img);
     text = board_fix_boot_devices(buf, text, len);
+    text = board_apply_bootconfig_overrides(buf, text, len);
     return board_add_hypervisor(buf, text, len);
 }
 

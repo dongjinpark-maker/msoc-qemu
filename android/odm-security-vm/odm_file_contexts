@@ -1,0 +1,8 @@
+# Labels for the msoc device with KeyMint and Gatekeeper in the security VM
+# (scripts/trusty_hals_build.sh vm). The types are those of the stock policy; only the paths
+# are new. The programs of the security VM are on system_ext, where the stock policy already
+# labels them.
+/dev/trusty-ipc-dev0                                                              u:object_r:tee_device:s0
+/dev/vport14p1                                                                    u:object_r:tee_device:s0
+/(odm|vendor/odm)/bin/storageproxyd                                               u:object_r:tee_exec:s0
+/data/vendor/ss(/.*)?                                                             u:object_r:tee_data_file:s0

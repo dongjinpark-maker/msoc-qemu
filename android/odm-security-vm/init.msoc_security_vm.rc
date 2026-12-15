@@ -1,0 +1,38 @@
+# Android side of the msoc device with KeyMint and Gatekeeper in the security VM (Trusty in a
+# protected VM under pKVM, reports/pkvm_security_vm.md). Images: scripts/trusty_hals_build.sh vm.
+#
+# KeyMint, SecureClock, the remotely provisioned component and Gatekeeper are served by the
+# VM through the IAccessor services of trusty_security_vm_launcher (system_ext); the interface
+# declarations are in /odm/etc/vintf/manifest. The VM reaches the TEE (Trusty under Hafnium)
+# for secure storage and hwcrypto, so the storage proxy of the TEE stays here.
+#
+# The two properties are the ones Android 17 has the vendor set (property type
+# trusty_security_vm_sys_vendor_prop): the launcher starts the VM once /data is mounted and
+# checkpointed, and the system_ext KeyMint HAL sends the platform values to the VM's KeyMint.
+# They are set at init so that the property triggers of both init files see them.
+
+on init
+    setprop trusty.security_vm.enabled 1
+    setprop trusty.security_vm.keymint.enabled 1
+
+# The launcher's own init file starts it once /data is mounted and checkpointed, or when a
+# client first asks for one of its services. On this device /data needs KeyMint to be mounted:
+# its metadata encryption key is kept by vold through keystore and KeyMint (software
+# encryption, no hardware-wrapped keys; Android 17's porting guide assumes file encryption
+# that does not use KeyMint). init waits for vold while it mounts /data and handles no request
+# to start a service in that time, so the VM has to be up before: start the launcher here.
+# The security VM is an early VM (early_vms.xml), made to run before /data, and its KeyMint
+# keeps its files in the TEE's storage, which reaches RPMB before /data as well.
+on post-fs
+    start trusty_security_vm_launcher
+
+service storageproxyd /odm/bin/storageproxyd -d /dev/trusty-ipc-dev0 \
+        -r /dev/vport14p1 -p /data/vendor/ss -t virt
+    class early_hal
+    user system
+    group system
+
+on post-fs-data
+    mkdir /data/vendor/ss 0770 root system
+    mkdir /data/vendor/ss/persist 0770 root system
+    restart storageproxyd

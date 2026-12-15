@@ -1,6 +1,9 @@
 #!/bin/bash
 # Test on the running device that Android's KeyMint and Gatekeeper are the trusted apps in
-# Trusty (the device of scripts/s1_launch.sh with the set of scripts/trusty_hals_build.sh).
+# Trusty (the device of scripts/s1_launch.sh with the set of scripts/trusty_hals_build.sh), in
+# either configuration of that set: in the TEE ("tee"), or in the security VM ("vm": Trusty as
+# a protected VM under pKVM, reached through the IAccessor services of its launcher; the VM
+# keeps its files in the TEE's secure storage). The configuration is read from the device.
 #
 # Usage: scripts/trusty_hals_test.sh [--reboot]
 #   --reboot   also restart the device with the PIN set and unlock it with the PIN: the PIN
@@ -26,8 +29,17 @@ rpmb=$inst/msoc_rpmb/RPMB_DATA
 
 echo "== what Android runs"
 sel=$(sh0 'grep -E "hardware.(keymint|gatekeeper) " /proc/bootconfig' | tr -d '"' | awk '{print $3}' | tr '\n' ' ')
-[ "$sel" = "com.android.hardware.gatekeeper.cf_remote com.android.hardware.keymint.rust_cf_remote " ] \
-  && ok "HAL packages selected: $sel" || bad "HAL packages selected: $sel"
+case "$sel" in
+  "none none ") CFG=vm ;;
+  *) CFG=tee ;;
+esac
+echo "configuration: $CFG"
+if [ $CFG = tee ]; then
+  [ "$sel" = "com.android.hardware.gatekeeper.cf_remote com.android.hardware.keymint.rust_cf_remote " ] \
+    && ok "HAL packages selected: $sel" || bad "HAL packages selected: $sel"
+else
+  ok "no KeyMint or Gatekeeper package selected (the security VM serves them)"
+fi
 check_proc() {   # service, program, domain, devices it has to hold open
   local svc=$1 prog=$2 dom=$3 devs=$4 pid exe lab fds d
   pid=$(sh0 "getprop init.svc_debug_pid.$svc")
@@ -39,12 +51,28 @@ check_proc() {   # service, program, domain, devices it has to hold open
   for d in $devs; do case " $fds" in *" $d "*) ;; *) bad "$svc does not hold $d open ($fds)"; return ;; esac; done
   ok "$svc: $exe, $dom, pid $pid, holds $fds"
 }
-check_proc vendor.keymint-rust       /odm/bin/hw/$KM        hal_keymint_default    "/dev/trusty-ipc-dev0"
-check_proc vendor.gatekeeper_default /odm/bin/hw/$GK        hal_gatekeeper_default "/dev/trusty-ipc-dev0"
+if [ $CFG = tee ]; then
+  check_proc vendor.keymint-rust       /odm/bin/hw/$KM        hal_keymint_default    "/dev/trusty-ipc-dev0"
+  check_proc vendor.gatekeeper_default /odm/bin/hw/$GK        hal_gatekeeper_default "/dev/trusty-ipc-dev0"
+else
+  KM=android.hardware.security.keymint-service.trusty_system_vm
+  GK=trusty_security_vm_launcher
+  check_proc trusty_security_vm_launcher /system_ext/bin/trusty_security_vm_launcher trusty_security_vm_launcher ""
+  vms=$(sh0 '/apex/com.android.virt/bin/vm list' | tr -d ' ' | tr '\n' ' ')
+  case "$vms" in *'name:"security_vm",cid:200,'*) ok "the security VM runs (cid 200)" ;;
+                 *) bad "no security VM with cid 200: $vms" ;; esac
+  acc=$(sh0 'service list' | grep -c -E 'android\.os\.IAccessor/(ICommService|IGatekeeper|IKeyMintDevice|IProvisioning|IRemotelyProvisionedComponent|ISecureClock)/security_vm_')
+  [ "$acc" = 6 ] && ok "the launcher registered the six IAccessor services" || bad "IAccessor services: $acc of 6"
+  st=$(sh0 'getprop init.svc.system.keymint-service.trusty_system_vm')
+  echo "$st" | grep -q -E '^(running|stopped)$' && ok "the system_ext KeyMint HAL was started ($st; it sends the platform values and exits)" \
+    || bad "the system_ext KeyMint HAL: \"$st\""
+  sh0 'logcat -d -b all' | grep -q 'Successfully sent non-secure boot info to TA' \
+    && ok "the KeyMint HAL sent the boot info to the VM's KeyMint" || bad "no boot info sent to the VM's KeyMint"
+fi
 port=$(sh0 'for p in /sys/class/virtio-ports/*; do [ "$(cat $p/name 2>/dev/null)" = rpmb0 ] && basename $p; done' | tail -1)
 [ -n "$port" ] && ok "the RPMB port \"rpmb0\" is /dev/$port" || bad "no virtio serial port named rpmb0"
 check_proc storageproxyd             /odm/bin/storageproxyd tee                    "/dev/trusty-ipc-dev0 /dev/$port"
-other=$(sh0 'ps -A -o ARGS' | grep -E 'keymint|gatekeeper' | grep -v -E "$KM|$GK|^gatekeeperd" | tr '\n' ' ')
+other=$(sh0 'ps -A -o ARGS' | grep -E 'keymint|gatekeeper' | grep -v -E "$KM|$GK|^gatekeeperd|crosvm" | tr '\n' ' ')
 [ -z "$other" ] && ok "no other KeyMint or Gatekeeper HAL process" || bad "other HAL processes: $other"
 # Denials reach the kernel log only until logd's auditd takes over; after that only logcat has
 # them. Known and left as they are (the stock policy is not changed): storageproxyd looks for
@@ -53,11 +81,11 @@ other=$(sh0 'ps -A -o ARGS' | grep -E 'keymint|gatekeeper' | grep -v -E "$KM|$GK
 # on, asks servicemanager for vold to follow /data checkpoints (refused: it falls back to
 # reading /proc/mounts, as the Android 16 program does).
 den=$(sh0 'dmesg; logcat -b all -d' | grep 'avc:  denied' \
-  | grep -E 'scontext=u:r:(tee|hal_keymint_default|hal_gatekeeper_default):' \
+  | grep -E 'scontext=u:r:(tee|hal_keymint_default|hal_gatekeeper_default|trusty_security_vm_launcher|hal_keymint_system|early_virtmgr[a-z_]*):' \
   | sed -E 's/.*denied  \{ ([a-z_ ]+) \} for .*comm="([^"]+)".*tcontext=u:[a-z_]+:([a-z_]+):s0 tclass=([a-z_]+).*/\2 \1 \3 \4/' | sort -u)
 unknown=$(echo "$den" | grep -v -E '^storageproxyd (search gsi_metadata_file dir|write property_socket sock_file|call servicemanager binder)$' | grep . | tr '\n' ';')
-[ -z "$unknown" ] && ok "SELinux: no denial for the three programs except the known ones of storageproxyd ($(echo "$den" | grep -c .) kinds: GSI marker, fs_ready property, vold lookup)" \
-  || bad "SELinux denials for the three programs: $unknown"
+[ -z "$unknown" ] && ok "SELinux: no denial for the HAL programs (and the launcher and its VM manager) except the known ones of storageproxyd ($(echo "$den" | grep -c .) kinds: GSI marker, fs_ready property, vold lookup)" \
+  || bad "SELinux denials for the HAL programs: $unknown"
 
 echo "== KeyMint"
 sh0 'keystore_cli_v2 delete --name=msoc_test' > /dev/null
