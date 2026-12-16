@@ -1,0 +1,58 @@
+lib/sm: replace the compatibility VM when the hypervisor announces the same client.
+
+The compatibility VM stands in for a normal-world client that no hypervisor has announced, such
+as the bootloader calling Trusty through ql-tipc before the kernel runs. It is replaced when
+the first real VM is announced. With pKVM the first real VM is the host, ID 0, the ID the
+bootloader used: the creation message found the compatibility VM under that ID and was refused
+as a duplicate ("Duplicate VM creation for 0"). The compatibility VM then stayed until the next
+VM was announced (the security VM), and its teardown reset the host's IPC device: storageproxyd
+lost its channel, secure storage stopped, and the security VM's authentication failed. A
+creation message for the compatibility VM's ID now replaces it like any first real VM; the
+new VM is created when the compatibility VM is gone, and each retry of the hypervisor wakes the
+thread that creates it. The AOSP 26Q4 snapshot (upstream not checked) has the same code.
+
+diff --git a/lib/sm/sm.c b/lib/sm/sm.c
+index d815f53..2c25f6f 100644
+--- a/lib/sm/sm.c
++++ b/lib/sm/sm.c
+@@ -695,9 +695,21 @@ static long sm_ffa_handle_framework_msg(struct smc_ret18* regs) {
+         spin_lock(&sm_vm_lock);
+         vm = bst_search_key_type(&sm_vm_tree, &client_id, sm_vm_compare_key,
+                                  struct sm_vm, node);
+-        if (!vm) {
++        /*
++         * The compatibility VM stands in for a client before the hypervisor
++         * announces it: the bootloader calls Trusty as client 0 before pKVM
++         * runs, and pKVM later announces the host with the same ID 0. Replace
++         * it then, as for any first real VM, instead of refusing the message
++         * as a duplicate: left in place, it is torn down when the next real
++         * VM comes, and the host's IPC device goes with it. While it is being
++         * torn down the hypervisor is asked to retry, as for a VM that is not
++         * created yet, and each retry wakes the thread that creates it.
++         */
++        if (!vm || vm == &sm_vm_compat_vm) {
+             if (sm_vm_to_create == -1) {
+                 sm_vm_to_create = client_id;
++            }
++            if (sm_vm_to_create == (int32_t)client_id) {
+                 event_signal(&sm_vm_event, false);
+                 sm_intc_raise_doorbell_irq();
+             }
+@@ -831,6 +843,17 @@ static int __NO_RETURN sm_vm_notifier_loop(void* arg) {
+                 event_signal(&sm_vm_event, false);
+                 /* Defer creation of the new VM until compat_vm is gone */
+                 vm_id = -1;
++            } else if (sm_vm_to_create != -1 &&
++                       sm_vm_compat_vm.state ==
++                               SM_VM_STATE_DESTROY_NOTIFYING &&
++                       sm_vm_compat_vm.client_id ==
++                               (ext_mem_client_id_t)sm_vm_to_create) {
++                /*
++                 * The compatibility VM still holds this client ID in the tree
++                 * while its users are told it goes away; create the new VM
++                 * when it is gone (the hypervisor retries until then).
++                 */
++                vm_id = -1;
+             } else {
+                 vm_id = sm_vm_to_create;
+             }

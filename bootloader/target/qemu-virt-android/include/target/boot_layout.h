@@ -22,6 +22,16 @@
 #define RAMDISK_MAX_SIZE        0x08000000UL
 #define DT_BASE                 (DRAM_BASE + 0x18000000UL)
 #define DT_MAX_SIZE             0x00200000UL
+/*
+ * pvmfw (AVF): the pvmfw partition image is read and verified at PVMFW_IMAGE_BASE; pvmfw.bin
+ * and its configuration data then go to the region handed to pKVM ("reserved-memory" node
+ * compatible with linux,pkvm-guest-firmware-memory). pvmfw is linked for a 2 MiB image
+ * (crosvm's guest firmware area is 4 MiB: image, then 2 MiB of scratch).
+ */
+#define PVMFW_IMAGE_BASE        (DRAM_BASE + 0x18400000UL)
+#define PVMFW_IMAGE_MAX_SIZE    0x00200000UL
+#define PVMFW_BASE              (DRAM_BASE + 0x1A000000UL)
+#define PVMFW_SIZE              0x00200000UL
 #define INIT_BOOT_BASE          (DRAM_BASE + 0x1C000000UL)
 #define INIT_BOOT_MAX_SIZE      0x04000000UL
 /* DRAM_BASE + 0x20000000 .. 0x2fffffff is left for LK when it runs as BL33 (S3d) */

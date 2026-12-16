@@ -407,6 +407,17 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
 - **비교**(`reports/pkvm_security_vm.md` 5절 P4 결과): CTS Keystore VM 1,344 / 21, TEE 1,350 / 15. 같은 15건에 더해 시간 제한 6건(고정 5). VTS는 기능상 실패가 두 구성이 같거나 각자의 미설치 항목(TEE: attestation ID, VM: AuthTest 시간)이다. TEE 구성의 RKP avf는 pvmfw가 없어 멈춘다(P1b에서 해결).
 - **호출 시간**(`logs/354`, `scripts/security_vm_lat_trace.sh`, `vcpu_time.py`): key blob을 여는 호출 266 ms 중 107 ms가 userdebug payload의 DEBUG 줄 하나(UART, 글자마다 crosvm까지 exit 2회), 103 ms가 TEE hwcrypto와 VM의 10 ms poll 대기. 12-16 기록의 "DEBUG log는 드러나지 않는다"는 틀렸다.
 
+### 2026-12-17 — security VM P1b: bootloader가 pvmfw를 pKVM에, DICE·Secretkeeper key는 TEE에서
+
+사용자 지시: "1번 진행하자"(P1b). 설계와 결과: `reports/pkvm_security_vm.md` 5절 P1b, 기록 `logs/355`.
+
+- **pvmfw**: LK가 `pvmfw` 파티션을 AVB로 검증해 `0x9a000000`(2 MiB)에 두고 설정 데이터 v1.2를 붙여 `reserved-memory`로 pKVM에 넘긴다. `hypervisor.pvmfw.path`와 odm의 pvmfw 이미지는 뺐다.
+- **DICE**: LK 안에서 open-dice로 pvmfw 인증서를 만든다(`bootloader/lib/dice`, Ed25519는 ring crate의 C 코드). 출발점은 TEE hwbcc의 CDI다.
+- **TEE 세션**: AOSP `ql-tipc`를 FF-A 1.2로 고쳐 부팅마다 한 번(56 ms): hwbcc DICE, Secretkeeper key, hwbcc 권한 회수, 정리. 6절의 부트로더 FF-A 규칙을 이것으로 바꿨다.
+- **Secretkeeper**: TEE에 TA, odm에 HAL(두 구성). key는 pvmfw reference DT로. Microdroid가 비밀을 Secretkeeper에 저장한다.
+- **고친 것**: Trusty의 호환 VM(client 0)과 host VM 충돌(`patches/trusty-trusty-kernel/0001`), reference DT의 RoT(VM KeyMint가 DT에서 받고 HAL의 `vm_rot_nonsecure` 끔), unlocked 기기의 verified boot key(`trusty-trusty-user-app-keymint/0004`), Secretkeeper HAL을 필요할 때 시작, TEE의 sample TA 4개 제외(boot storage slot 12.5 MiB).
+- **시험**: 두 구성 모두 `scripts/pvmfw_test.sh`(Microdroid, Secretkeeper, 변조 거부)·`trusty_hals_test.sh` 통과. VM 구성 KeyMint attestation VTS 통과, RKP VTS는 12-16과 같은 8건 실패(profile). TEE 구성 RKP는 avf가 멈추지 않고 6건 실패(manufacturer 5건, AVF와 TEE KeyMint의 UDS 비교 1건: sample hwbcc가 chain을 주지 않음).
+
 ### 2026-12-15 — QEMU: store-release 뒤의 load-acquire 순서 (`patches/qemu/0011`)
 
 위 조사에서 VM의 virtqueue code가 Release store 뒤 Acquire load에 기대는 것을 보고 시험했다. Arm은 `STLR` 뒤의 `LDAR`을 순서대로 보이게 한다(RCsc). QEMU translator는 store 앞에만 barrier를 두어, x86 host에서 C11 `seq_cst` store buffering 시험(`scripts/sb_litmus.c`)의 금지된 결과가 200,000회 중 114,336회 나왔다. upstream에 같은 보고(issue #4872)와 수정 series(2026-11 target-arm.next)가 있어 그 방식대로 store 뒤에 full barrier를 더했다. 고친 뒤 0회(`logs/347_qemu_store_release_ordering.log`). C·C++·Rust의 `seq_cst` atomic과 unlock 뒤 lock 순서가 이것에 기댄다.
@@ -424,7 +435,7 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
   | (없음) | EL3_Monitor만 | S3f까지의 구성 |
 
   값을 바꾸면 기기를 내린 뒤 다시 빌드하고 다시 띄운다. `MACHINE_SELECT=virt`로 바꾸면 S3d 구성이다.
-- **기기 상태** (2026-12-17 01:30): 기기가 떠 있다(01:24 새로 만듦, security VM 구성: `scripts/trusty_hals_build.sh vm` 뒤 `scripts/s1_launch.sh`, Hafnium `0004`까지, vCPU 8개). TEE 구성은 `scripts/trusty_hals_build.sh tee` 뒤 같은 명령. 기본 구성(TEE의 KeyMint·Gatekeeper)은 `scripts/s1_launch.sh`. 내릴 때 상태를 남기려면 `cvd stop`, 올릴 때는 만들 때와 같은 flag를 준 `cvd start`(4절 "부팅 시간 확인과 `cvd start`").
+- **기기 상태** (2026-12-17 07:35): 기기가 떠 있다(07:27 새로 만듦, security VM 구성: `scripts/trusty_hals_build.sh vm` 뒤 `scripts/s1_launch.sh`, P1b firmware: LK가 pvmfw를 넘기고 TEE에 Secretkeeper, vCPU 8개). `build/android-secvm`에도 같은 VM 셋이 있다. TEE 구성은 `scripts/trusty_hals_build.sh tee` 뒤 같은 명령. 기본 구성(TEE의 KeyMint·Gatekeeper)은 `scripts/s1_launch.sh`. 내릴 때 상태를 남기려면 `cvd stop`, 올릴 때는 만들 때와 같은 flag를 준 `cvd start`(4절 "부팅 시간 확인과 `cvd start`").
 - **동작 시간** (2026-12-13): reset → 홈 화면이 약 414초에서 234 ~ 266초가 됐다. 더 줄일 후보와 예상은 다음과 같다. 1 ~ 4는 guest가 보는 구성이 바뀌므로 사용자가 정한다. **사용자 결정(2026-12-13): 3은 나빠지는 것이 없으면 진행, 1·2·4는 기존 동작이 달라지므로 하지 않는다.** 그 뒤의 값은 `sys.boot_completed`까지 104 ~ 116초, 홈 화면까지 177 ~ 187초다(처음 268.6초, 413.6초).
   1. guest 그래픽을 host에서 그리기(`--gpu_mode=gfxstream_guest_angle_host_swiftshader` 계열). 지금은 guest 안의 SwiftShader가 TCG 위에서 화면을 그린다. `sys.boot_completed` 뒤 launcher가 뜰 때까지의 110초가 대부분 SystemUI와 launcher의 시작이고, composer와 SurfaceFlinger도 부팅 동안 CPU 100초를 쓴다. 우리 QEMU 빌드에 rutabaga(gfxstream) 지원을 넣어야 하고(Cuttlefish 호스트 패키지에 library는 있다) 동작 여부는 해 봐야 안다. 가장 큰 폭이 기대되는 항목이다.
   2. boot animation 끄기(`--enable_bootanimation=false`). 부팅 동안 animation을 그리는 CPU가 빠진다.
@@ -589,7 +600,7 @@ cvd fleet                       # 기기 상태
 - 부트로더를 고칠 때는 `scripts/lk_run_standalone.sh`로 먼저 확인한다(수 초). Cuttlefish 기기 시험은 그 다음이다.
 - 실행 중인 기기는 재부팅할 때마다 `build/lk/…/lk.elf`(또는 `build/tfa/flash.bin`, `build/msoc/rom.bin`과 `boot0.img`)를 다시 읽는다. 기기가 떠 있을 때 다음 구성을 빌드하려면 `TFA_OUT`, `LK_OUT`, `MSOC_OUT`으로 다른 위치를 준다(`scripts/tfa_build.sh` 머리말). QEMU 실행 파일(`build/qemu/qemu-system-aarch64`)도 같다. 기기에서 시험이 도는 동안에는 그 파일을 다시 빌드하지 않는다. 실험 빌드는 `LK_BUILDROOT=build/lk-next`처럼 다른 위치에 한다.
 - 실행 중인 스크립트 파일(`scripts/s1_smoke.sh` 등)은 끝난 뒤에 고친다. wrapper(`scripts/qemu-wrap/qemu-system-aarch64`)는 기기가 떠 있는 동안 계속 실행 중이다. 2026-12-11에 기기가 떠 있는 채로 고친 적이 있는데, 재시작 loop가 `exit`로만 끝나 영향은 없었다. 그래도 기기를 내린 뒤 고친다.
-- 부트로더에서 FF-A(`FFA_VERSION` 등)나 Trusty의 API version 협상 SMC를 부르지 않는다. normal world 전체의 상태를 정하는 호출이라 kernel(pKVM, Trusty driver)의 초기화를 깨뜨린다(4절 "S5 (secure)"의 5번).
+- 부트로더의 FF-A는 TEE 세션 하나뿐이다(`bootloader/app/exynos_main/boot/tee_session.c`, 2026-12-17 P1b). FF-A version은 pKVM과 같은 1.2, Trusty API version은 kernel driver와 같은 5로만 부르고, 끝나면 공유 page 회수와 RX/TX 해제까지 한다. 다른 version을 먼저 정하면 kernel(pKVM, Trusty driver)의 초기화가 깨진다(4절 "S5 (secure)"의 5번). 그 밖의 곳에서 FF-A나 Trusty SMC를 새로 부르지 않는다.
 - firmware 단계에서 멈추면 `QEMU_EXTRA="-d int -D <file>"`로 exception 기록을 보거나 `QEMU_EXTRA="-gdb tcp:127.0.0.1:<port> -S"`로 gdb stub을 붙인다(`scripts/lk_run_standalone.sh`). 호스트에 gdb가 없어 2026-12-11에는 gdb remote protocol을 직접 말하는 짧은 Python으로 레지스터와 메모리를 읽었다.
 - `scripts/ko_build.sh`로 자동 로드 대상 module을 다시 빌드하면 `scripts/vendor_boot_build.sh`도 다시 돌리고 기기를 새로 만든다. 실행 중인 기기는 만들 때 복사한 이미지를 계속 쓴다.
 - QEMU 실행 파일을 다시 빌드하면(패치 추가 등) 기기를 내린 상태에서 하고, 모든 구성이 그 파일을 쓰므로 smoke test와 변조 시험을 다시 돌린다. 2026-12-13에는 기기를 둔 채로 빌드하고 guest를 재부팅해 새 파일로 넘겼다(wrapper는 QEMU를 시작할 때마다 파일을 새로 연다. linker는 새 파일을 만들므로 실행 중인 QEMU는 영향을 받지 않는다). 실행 파일을 다른 것으로 바꿀 때는 `cp`로 덮어쓰지 말고 옆에 복사한 뒤 `mv`한다.

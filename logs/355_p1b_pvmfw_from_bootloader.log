@@ -1,0 +1,138 @@
+# 2026-12-17 P1b: LK loads pvmfw and hands it to pKVM; DICE and Secretkeeper's key from the TEE
+# (reports/pkvm_security_vm.md section 5 P1b). Firmware: scripts/tfa_build.sh msoc with
+# MSOC_SECURE_OS=hafnium MSOC_SP=trusty. Android build 17174557.
+
+## 1. host checks of the bootloader's DICE code (scripts/lk_dice_check.sh)
+ed25519 2000 cases, hkdf-sha512 2000 cases: same as BoringSSL
+DICE handover (debug): same bytes (624 B, sha256 9f3b303200045c7b)
+DICE handover (normal): same bytes (624 B, sha256 a4a20e81d6578087)
+(lib/dice: open-dice with Ed25519 from ring's curve25519 C code, SHA-512 of libavb, HKDF here;
+ the handover of android/pvmfw/dice_handover.c built once with open-dice's BoringSSL operations
+ and once with these)
+
+## 2. step A: pvmfw from the bootloader, DICE from the public test UDS (device, VM configuration)
+pvmfw loaded from 'pvmfw_a' partition (0xb3000 bytes)
+AVB: suffix[_a] OK, device unlocked (870 ms)
+pvmfw: DICE mode debug
+pvmfw: DICE chain 552 bytes, sha512 fc045440e097db0e
+pvmfw: 726496 bytes and configuration v1.2 (672 bytes) at 0x9a000000, region 0x200000 bytes
+Starting kernel at 0x88000000 in EL2, dtb at 0x98000000 (1026 ms in the bootloader app)
+OF: reserved mem: 0x000000009a000000..0x000000009a1fffff (2048 KiB) nomap non-reusable pkvm-guest-firmware@9a000000
+kvm [1]: Protected hVHE mode initialized successfully
+trusty_security_vm_launcher:security_vm: vm: [INFO] pvmfw config version: 1.2
+scripts/pvmfw_dice_check.sh on that kernel.log:
+  vbmeta digest 3b9489b3c89cd6535bb6603e75b5bcccd452c05f0d29bc904451c7dff445885e, mode debug
+  chain sha512: bootloader fc045440e097db0e, host fc045440e097db0e -> same
+scripts/pvmfw_test.sh: RESULT PASS (no hypervisor.pvmfw.path; protected Microdroid through pvmfw
+  to "Hello Microdroid" in 78 s, guest DICE derivation; the kernel with one byte changed refused:
+  "Failed to verify the payload: Verification failure")
+scripts/trusty_hals_test.sh (VM configuration): RESULT PASS
+The bootloader app took 1026 ms (921 ms before: AVB now hashes pvmfw too, 870 ms instead of 786).
+
+## 3. steps B and C: DICE and Secretkeeper's key from the TEE (device, VM configuration)
+TEE: Secretkeeper TA in the build (SECRETKEEPER_ENABLED; four sample/mock TAs left out to fit the
+12.5 MiB secure OS slot: 14.5 MB with them, 12.6 MB without).
+[8001 0] INFO: .../secretkeeper/lib.rs:258 Secretkeeper TA startup, on: '...authgraph', '...secretkeeper', '...secretkeeper.bootloader'
+AVB: suffix[_a] OK, device unlocked (832 ms)
+trusty_dev_common.c: INFO selected trusty api version: 5 (requested 5)
+[8001 0] INFO: .../secretkeeper/lib.rs:197 Accepted bootloader connection from uuid 00000000-0000-0000-0000-000000000000
+tee: DICE artifacts 71 bytes, Secretkeeper key 42 bytes (56 ms)
+pvmfw: DICE mode debug, from the TEE (hwbcc)
+pvmfw: DICE chain 552 bytes, sha512 fe60c33b4d40139f
+pvmfw: VM reference DT (544 bytes): root of trust (unlocked, orange), Secretkeeper's key
+pvmfw: 726496 bytes and configuration v1.2 (1216 bytes) at 0x9a000000, region 0x200000 bytes
+Starting kernel at 0x88000000 in EL2, dtb at 0x98000000 (1038 ms in the bootloader app)
+[    0.910834] kvm [1]: Protected hVHE mode initialized successfully
+[    3.058150] ARM FF-A: Driver version 1.2
+[    3.058512] ARM FF-A: Firmware version 1.2 found
+[    3.120792] trusty-core trusty-ffa:trusty-core: selected api version: 5 (requested 5)
+[   15.425212] init: Control message: Processed ctl.interface_start for 'aidl/android.hardware.security.secretkeeper.ISecretkeeper/default' from pid: 460 (servicemanager)
+[   27.206250] init: Wait for property 'trusty.security_vm.keymint.ready=1' took 12424ms
+(hwbcc gives the normal world the two CDIs and no chain, as AOSP's sample hwbcc does; the chain
+ starts with the public key of the CDI. The CDIs come from the TEE's UDS: nothing to compare on
+ the host.)
+
+## 4. problems on the way (each seen on a boot of this step, fixed, then the boot of section 3)
+a. FF-A version: ql-tipc asks for FF-A 1.0, pKVM later for 1.2; Hafnium fixes the first. ql-tipc
+   now asks for 1.2 with the v1.1 memory descriptor and the v1.2 endpoint descriptor
+   (patches/trusty-external-trusty-bootloader/0001). Its ARM page encoder fills only the old SMC
+   descriptor; the bootloader has its own (bootloader/lib/ql_tipc/sysdeps_lk.c). Without it:
+     ERROR: api_vm_configure_pages: Mailbox buffers not page-aligned
+     trusty_dev_common.c:441: ERROR trusty_dev_ffa_init: FFA_RXTX_MAP failed 0x84000060 0x0 0xfffffffe
+b. reference DT and the root of trust: with a reference DT pvmfw checks the security VM's
+   /firmware/android (the host.* values AVF passes it) and refused the VM:
+     vm: [ERROR] Rejecting '"/firmware/android"' property '"host.vbmeta.digest"': reference node missing
+     vm: [ERROR] Failed to validate /firmware/android properties: Unexpected property value
+   The bootloader puts the values it gave Android in the reference DT.
+c. Trusty's compatibility VM: the bootloader's session leaves client 0 in Trusty; pKVM's creation
+   message for the host (ID 0) was refused, and when the security VM came, Trusty tore client 0
+   down and reset the host's IPC device; storage stopped and the VM's AuthMgr failed:
+     [8001 0] Duplicate VM creation for 0                         (x13, at the kernel's FF-A start)
+     [8001 0] status_t tipc_dev_reset(struct tipc_dev *):1052: tipc_dev_reset: devid=0 state=1
+     [8001 1] ERROR: authmgr-be: .../authorization_service.rs:153 Failed step 2 of phase 1: ... error in reading the file: ... WOULD_BLOCK
+     vm: UBSan: (cfi check fail abort) ... (authmgr_fe drops its DICE server on the error path)
+   patches/trusty-trusty-kernel/0001: a creation message for the compatibility VM's ID replaces it.
+d. Secretkeeper before /data: the launcher uses Secretkeeper by default (--disable-secretkeeper
+   turns it off); with ISecretkeeper/default declared the VM manager waited for the HAL, which
+   starts with class hal after /data, and /data waits for the VM's KeyMint:
+     servicemanager: ... Since 'android.hardware.security.secretkeeper.ISecretkeeper/default' could not be found trying to start it as a lazy AIDL service
+   The HAL's init file now names the interface (init starts it on demand).
+e. Two roots of trust: the VM's KeyMint takes the boot info from its device tree and refused the
+   HAL's (non-secure RoT from properties):
+     Abort message: 'HAL service failed: HalServiceError: Failed to send boot info: Status(-8, EX_SERVICE_SPECIFIC): '-1: ''
+   The system_ext HAL is built without vm_rot_nonsecure.
+f. Verified Boot key of an unlocked device: the boot info the VM's KeyMint makes from its device
+   tree passed the key digest through; the HAL's version gives 32 zero bytes when unlocked (VTS 16).
+     KeyMintAidlTestBase.cpp:2308: Failure (EcdsaAttestation, EcdsaAttestationCurve25519)
+   patches/trusty-trusty-user-app-keymint/0004 does what the HAL does.
+
+## 5. tests, VM configuration (images of section 3)
+scripts/pvmfw_test.sh: RESULT PASS
+  Service android.hardware.security.secretkeeper.ISecretkeeper/default: found
+  Microdroid, pvmfw console:
+    [INFO] pvmfw config version: 1.2
+    [INFO] Successfully verified a debuggable payload.
+    [WARN] Pruning '"/avf"' of property '"name"': reference property not found
+    [INFO] Deferring rollback protection
+    [INFO] Starting payload...
+    Hello Microdroid (80 s)
+  Microdroid guest log:
+    microdroid_manager: DICE derivation for payload
+    microdroid_manager::vm_secret: Secretkeeper operation: GetSecretRequest { id: [77, 77, 77, 77, 68, 3a, b0, 39], ... }
+    microdroid_manager::vm_secret: No entry found in Secretkeeper for this VM instance, creating new secret.
+    microdroid_manager::vm_secret: Secretkeeper operation: StoreSecretRequest { id: [...], sealing_policy: ... }
+  tampered kernel: "Failed to verify the payload: Verification failure"; the signed one starts
+scripts/trusty_hals_test.sh: RESULT PASS (security VM, six accessors, KeyMint generate/sign/verify,
+  Gatekeeper PIN, RPMB written, concurrent use 10/10)
+VtsAidlKeyMintTargetTest --gtest_filter=*NewKeyGenerationTest.EcdsaAttestation/*:...Curve25519/*:
+  2 passed (the attestation's root of trust against ro.boot.vbmeta.digest, .device_state,
+  ro.boot.verifiedbootstate; failed before f)
+VtsHalRemotelyProvisionedComponentTargetTest (whole, both instances): 31 passed, 24 skipped,
+  8 failed: the 8 of 2026-12-16 (logs/350), all "profile version "android.18" is less than
+  "android.14" or greater than "android.16"" (the release's open-dice). The chains now start at the
+  key of the CDI hwbcc gives; nothing new fails.
+
+## 6. tests, TEE configuration (scripts/trusty_hals_build.sh tee: the Secretkeeper HAL is on odm too)
+scripts/trusty_hals_test.sh: RESULT PASS
+scripts/pvmfw_test.sh: RESULT PASS (the TEE configuration had no pvmfw before)
+  Service android.hardware.security.secretkeeper.ISecretkeeper/default: found
+  [INFO] pvmfw config version: 1.2 / Deferring rollback protection / Starting payload...
+  Hello Microdroid (36 s; 80 s in the VM configuration, where the security VM runs too)
+  microdroid_manager::vm_secret: ... No entry found in Secretkeeper for this VM instance, creating new secret.
+  microdroid_manager::vm_secret: Secretkeeper operation: StoreSecretRequest { ... }
+  tampered kernel: "Failed to verify the payload: Verification failure"
+VtsHalRemotelyProvisionedComponentTargetTest (whole; on 2026-12-16 the avf instance hung, the RKP VM
+  had no pvmfw): 31 passed, 26 skipped, 6 failed
+  - verifyDiceIsImplementedWhenRequired and the 4 CertificateRequestV2Test of the default instance:
+    "Unable to parse CsrPayload: manufacturer must not be empty", as on 2026-12-16
+  - equalUdsPubInDiceCertChainForAvfAndPrimaryKeyMintInstances: the default instance's CSR does not
+    parse (same message); the roots would differ anyway: the TEE KeyMint's chain starts at the
+    TEE's UDS, the AVF chain at the key of the CDI hwbcc gives the bootloader without a chain
+  - the AVF instance: leafComponentNameInDICEisValidForAvfInstance,
+    unlockedBootloaderStatesImpliesNonNormalAvfDiceChain, AvfInstanceHasTrailingRkpVmMarkers and
+    the per-instance tests pass
+
+## 7. final device (07:27, VM configuration, scripts/trusty_hals_build.sh vm + scripts/s1_launch.sh)
+scripts/trusty_hals_test.sh: RESULT PASS, with the new check "the VM's KeyMint took the root of
+trust from its device tree". (The check for the HAL's patch levels now accepts another app's text
+between "Setting hal_info to" and the value: the VM's console interleaves its apps' lines.)

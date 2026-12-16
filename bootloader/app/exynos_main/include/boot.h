@@ -5,6 +5,7 @@
 
 #include <bootimg.h>
 #include <lk/console_cmd.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -46,3 +47,21 @@ uint32_t avb_main(const char *suffix, char *cmdline, char *verifiedbootstate,
  */
 void avb_preload_reset(void);
 void avb_preload_add(const char *part_name, unsigned long base, uint64_t loaded, uint64_t max);
+
+/*
+ * pvmfw.c
+ * The pvmfw image is read by load_boot_images(), verified by avb_main(), and handed to pKVM
+ * by pvmfw_prepare() and pvmfw_fixup_fdt() (a reserved-memory node).
+ */
+void pvmfw_image_loaded(void);
+bool pvmfw_is_loaded(void);
+/* AVB's verdict on the slot and its vbmeta digest (SHA-256), NULL when there is none */
+void pvmfw_set_verification(bool ok, const uint8_t digest[32]);
+/* the TEE's DICE handover to derive from (size 0: the TEE gave none, pvmfw is not handed over) */
+void pvmfw_set_dice_handover(const uint8_t *handover, size_t size);
+/* the root-of-trust words given to Android (AVB's command line, the verifiedbootstate word) */
+void pvmfw_set_root_of_trust(const char *avb_cmdline, const char *verifiedbootstate);
+/* Secretkeeper's identity (COSE_Key) for the VM reference DT; size 0: none */
+void pvmfw_set_secretkeeper_key(const uint8_t *key, size_t size);
+int pvmfw_prepare(bool locked);
+int pvmfw_fixup_fdt(void *fdt);

@@ -8,6 +8,9 @@
  *
  * Not done here yet: storing rollback indexes, and telling a secure world what was booted
  * (Exynos passes the root of trust to its EL3/LDFW through SMCs).
+ *
+ * pvmfw is verified here too when it was loaded (pvmfw.c); its DICE certificate takes the
+ * vbmeta digest of the slot as part of its code measurement.
  */
 #include <boot.h>
 
@@ -22,7 +25,7 @@ extern AvbOps boot_avb_ops;
 
 uint32_t avb_main(const char *suffix, char *cmdline, char *verifiedbootstate,
                   uint32_t recovery_mode) {
-    const char *requested[4];
+    const char *requested[6];
     char name[40];
     int n = 0;
     AvbSlotVerifyData *data = NULL;
@@ -38,6 +41,9 @@ uint32_t avb_main(const char *suffix, char *cmdline, char *verifiedbootstate,
         requested[n++] = "init_boot";
     }
     requested[n++] = "vendor_boot";
+    if (pvmfw_is_loaded()) {
+        requested[n++] = "pvmfw";   /* handed to pKVM, see pvmfw.c */
+    }
     requested[n] = NULL;
 
     if (unlocked) {
@@ -51,10 +57,17 @@ uint32_t avb_main(const char *suffix, char *cmdline, char *verifiedbootstate,
            unlocked ? "unlocked" : "locked", (unsigned)(current_time() - start));
 
     if (data) {
+        uint8_t digest[AVB_SHA256_DIGEST_SIZE];
+
         if (data->cmdline) {
             strlcpy(cmdline, data->cmdline, AVB_CMD_MAX_SIZE);
         }
+        /* the same digest Android gets as androidboot.vbmeta.digest */
+        avb_slot_verify_data_calculate_vbmeta_digest(data, AVB_DIGEST_TYPE_SHA256, digest);
+        pvmfw_set_verification(ret == AVB_SLOT_VERIFY_RESULT_OK, digest);
         avb_slot_verify_data_free(data);
+    } else {
+        pvmfw_set_verification(false, NULL);
     }
 
     if (unlocked) {

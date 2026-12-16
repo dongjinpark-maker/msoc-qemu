@@ -138,13 +138,13 @@ footer{color:var(--mute);font-size:14px}
   <dt>Secure world</dt>
   <dd>SPMD + Hafnium(SPMC) + Trusty partition. Trusty tree 전체 Android 17 release(<code>android-17.0.0_r2</code>)</dd>
   <dt>Bootloader</dt>
-  <dd>upstream LK + Exynos850 LK 부팅 흐름 이식(AVB, bootconfig, fastboot)</dd>
+  <dd>upstream LK + Exynos850 LK 부팅 흐름 이식(AVB, bootconfig, fastboot). pvmfw를 AVB로 검증해 pKVM에 넘기고 그 DICE 인증서를 만듦. 부팅마다 한 번 AOSP <code>ql-tipc</code>(FF-A)로 TEE에서 DICE와 Secretkeeper key를 받음</dd>
   <dt>Kernel</dt>
   <dd>GKI 6.18, EL2 진입 후 pKVM. FF-A, Trusty driver를 vendor module로 빌드해 first-stage init에서 로드</dd>
   <dt>Android</dt>
   <dd>KeyMint(V5), Gatekeeper, secure storage가 Trusty app 사용. HAL 3종은 Android 17 소스에서 AOSP 빌드 없이 빌드. RPMB는 host mock</dd>
   <dt>Security VM<i>VM 구성</i></dt>
-  <dd>AOSP security VM 구성. Trusty VM payload(KeyMint·Gatekeeper TA)를 pvmfw(개발 경로 P1a)가 검증. AOSP Rust launcher가 <code>early_virtmgr</code>로 <code>/data</code> 전에 띄우고 VM 서비스를 accessor로 등록. TEE와는 AuthMgr(DICE 인증) 뒤 FF-A로 storage·hwcrypto 사용. <code>system_ext</code>·odm 이미지 셋으로 TEE 구성과 전환</dd>
+  <dd>AOSP security VM 구성. Trusty VM payload(KeyMint·Gatekeeper TA)를 bootloader가 넘긴 pvmfw가 검증하고, RoT와 Secretkeeper key는 pvmfw reference DT로 받음. AOSP Rust launcher가 <code>early_virtmgr</code>로 <code>/data</code> 전에 띄우고 VM 서비스를 accessor로 등록. TEE와는 AuthMgr(DICE 인증) 뒤 FF-A로 storage·hwcrypto 사용. <code>system_ext</code>·odm 이미지 셋으로 TEE 구성과 전환</dd>
 </dl>
 </div>
 <div>
@@ -153,7 +153,7 @@ footer{color:var(--mute);font-size:14px}
   <li><b>실제 SoC의 부팅 구조를 QEMU에서 재현</b>Exynos 단계 이름과 EL, 단계별 slot과 서명 검증, non-secure BL2의 ERET / SMC 왕복까지 같은 순서. 이미지·서명 변조 22건 모두 부팅 중단</li>
   <li><b>FF-A 기반 TEE를 Android까지 연결</b>SPMD → Hafnium → Trusty를 pKVM과 함께 구동. PIN → Gatekeeper token → KeyMint → user storage key 해제의 전 경로가 Trusty app 경유(HAL 시험 19항목)</li>
   <li><b>Android 17 세대 정합</b>Trusty tree와 HAL을 release로 이전, KeyMint V5(ML-DSA) 지원. CTS Keystore의 ML-DSA 실패 49 → 0</li>
-  <li><b>KeyMint·Gatekeeper를 pKVM security VM으로 이전</b>AOSP 참조 구성(launcher, pvmfw, AuthMgr, accessor)을 AOSP 빌드 없이 구성. 동시 사용, 재부팅 뒤 PIN으로 사용자 저장소 해제까지 동작. VTS를 소스에서 빌드해 Gatekeeper 14/14, SharedSecret 7/7, SecureClock 2/2, KeyMint 355개 중 실패 2</li>
+  <li><b>KeyMint·Gatekeeper를 pKVM security VM으로 이전</b>AOSP 참조 구성(launcher, pvmfw, AuthMgr, accessor)을 AOSP 빌드 없이 구성. 동시 사용, 재부팅 뒤 PIN으로 사용자 저장소 해제까지 동작. VTS를 소스에서 빌드해 Gatekeeper 14/14, SharedSecret 7/7, SecureClock 2/2, KeyMint 355개 중 실패 2. pvmfw는 Android 표준대로 bootloader가 검증해 넘기고, Microdroid는 비밀을 Secretkeeper(TEE)에 둠</li>
   <li><b>TCG에서 실사용 가능한 속도</b>QEMU TLB flush 경로 수정, memfd guest RAM, vCPU 8. reboot → <code>sys.boot_completed</code> 268.6 → 100~106초</li>
 </ul>
 </div>
@@ -175,6 +175,7 @@ footer{color:var(--mute);font-size:14px}
 <tr><td>CTS ML-DSA 49건 실패</td><td>HAL이 KeyMint V4, Trusty app에 ML-DSA 없음</td><td>V5 HAL 직접 빌드, Trusty release 이전</td></tr>
 <tr><td>VM KeyMint 동시 사용 시 정지</td><td>Trusty virtio crate가 RX·TX thread에서 공유 register <code>queue_select</code>로 queue를 골라 알림, TX kick이 RX queue로 감</td><td>queue별 notify offset을 설정 때 고정(crate patch)</td></tr>
 <tr><td>Arm 메모리 순서 위반(x86 host)</td><td>QEMU translator가 <code>STLR</code> 뒤 <code>LDAR</code>의 순서(RCsc)를 지키지 않음. store buffering 시험의 금지 결과 57%</td><td>upstream 수정 방식대로 store 뒤 full barrier(QEMU patch)</td></tr>
+<tr><td>bootloader의 TEE 세션 뒤 security VM 인증 실패</td><td>Trusty가 bootloader를 client 0의 임시 VM으로 남겨 pKVM의 host(ID 0) 통지를 중복으로 거절, 첫 VM 생성 때 host IPC까지 정리</td><td>같은 ID가 오면 임시 VM을 교체(Trusty patch)</td></tr>
 <tr><td>VM 구성 CTS 중 TEE 영구 정지(약 1.5시간)</td><td>Hafnium이 보고한 vCPU를 그 vCPU가 interrupt를 받기 전에는 다시 보고하지 않음. Trusty가 interrupt를 받지 않고 대기로 돌아가면 다시 실행되지 않음</td><td>Hafnium patch(1줄): 대기 진입 때 다시 보고</td></tr>
 </tbody>
 </table>
@@ -192,18 +193,18 @@ footer{color:var(--mute);font-size:14px}
   <li><b>BL1·BL2는 단계 자리만</b>jump와 출력 한 줄. clock·PMIC·DRAM 초기화 없음</li>
   <li><b>CTS 실패 15건 (TEE 구성)</b>attestation key 미설치 14, 잠금 해제 시험 1(TCG에서 SystemUI frame 2~4초, 시험 대기 5초)</li>
   <li><b>VM 구성의 호출 지연</b>key blob을 여는 KeyMint 호출(<code>begin</code>, <code>deleteKey</code>)이 0.25~0.3초, 나머지는 5~17 ms. 0.1초는 userdebug payload가 DEBUG 줄 하나를 UART로 내는 시간(글자마다 crosvm까지 exit 2회), 나머지는 TEE hwcrypto 호출과 VM의 10 ms poll 대기. 부팅이 TEE 구성보다 30~40초 길고, CTS Keystore가 63분에서 9시간 25분으로. 늘어난 CTS 실패 6건 중 5건은 대량 import(4분 제한)와 긴 메시지 서명(50분 제한), 1건은 잠금 해제로 단독 실행 때 통과</li>
-  <li><b>VTS 실패</b>VM 구성: KeyMint AuthTest 2(Gatekeeper verify가 storage 쓰기로 약 5초, 허용 3초), RKP 8(release open-dice의 DICE profile이 vendor API 허용 범위 밖), SecureClock 간헐(왕복 50~170 ms, 허용 100 ms). TEE 구성: KeyMint 3(attestation ID 미설치), RKP default 5(같은 시험, manufacturer 없음), RKP avf는 pvmfw가 없어 동작 안 함. Secretkeeper 없음</li>
+  <li><b>VTS 실패</b>VM 구성: KeyMint AuthTest 2(Gatekeeper verify가 storage 쓰기로 약 5초, 허용 3초), RKP 8(release open-dice의 DICE profile이 vendor API 허용 범위 밖), SecureClock 간헐(왕복 50~170 ms, 허용 100 ms). TEE 구성: KeyMint 3(attestation ID 미설치), RKP default 5(같은 시험, manufacturer 없음), RKP AVF와 TEE KeyMint의 UDS 비교 1(sample hwbcc가 normal world에 chain을 주지 않음)</li>
   <li><b>Android는 사전 빌드 이미지</b>AOSP 빌드 없음. 수정 범위는 vendor module, odm, vendor_boot, vbmeta</li>
 </ul>
 </div>
 <div>
 <h2>다음 단계 (우선순위 제안)</h2>
 <ol class="next">
-  <li><span><b>Security VM 마무리</b> (진행 중): KeyMint 호출 지연 단축, LK가 pvmfw를 적재해 pKVM에 넘기는 표준 경로(P1b)와 Secretkeeper, RoT 값 전달과 provisioning</span></li>
+  <li><span><b>Security VM 마무리</b> (진행 중): KeyMint 호출 지연 단축, TEE 구성의 RoT를 bootloader 세션으로, provisioning(pvmfw 적재·Secretkeeper는 완료)</span></li>
   <li><span><b>RoT 블록 모델</b> (원래 목표): TRNG, key 저장(OTP), crypto engine을 RTL 기준으로 모델링, <code>RNDR</code>과 fake hwkey·hwrng 대체</span></li>
   <li><span><b>BL1·BL2 실제 동작</b>: EPBL load·검증을 BL1로, BL2에 clock·PMIC·DRAM 초기화와 해당 블록 모델</span></li>
   <li><span><b>저장 장치 안의 RPMB 모델</b>: lock state, rollback index를 AVB와 Trusty storage가 공유</span></li>
-  <li><span><b>Attestation key·ID provisioning</b>: CTS 14건. RoT 정보 전달 방식 결정(bootloader는 FF-A 미사용 원칙)</span></li>
+  <li><span><b>Attestation key·ID provisioning</b>: CTS 14건. TEE KeyMint의 RoT도 bootloader의 TEE 세션으로</span></li>
   <li><span><b>기타</b>: <code>trusty-log</code>, test partition과 Trusty 동시 구성, S4 구성(Trusty dispatcher) Android 17 tree로 재빌드 여부</span></li>
 </ol>
 </div>

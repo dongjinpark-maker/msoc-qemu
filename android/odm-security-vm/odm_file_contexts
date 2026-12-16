@@ -7,3 +7,4 @@
 /(odm|vendor/odm)/bin/storageproxyd                                               u:object_r:tee_exec:s0
 /data/vendor/ss(/.*)?                                                             u:object_r:tee_data_file:s0
 /(odm|vendor/odm)/bin/hw/android\.hardware\.trusty\.hwcryptohal-service           u:object_r:hal_hwcrypto_default_exec:s0
+/(odm|vendor/odm)/bin/hw/android\.hardware\.security\.secretkeeper\.trusty         u:object_r:hal_secretkeeper_default_exec:s0

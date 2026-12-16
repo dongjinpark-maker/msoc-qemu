@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write the cargo workspace that builds the Android 17 KeyMint HAL for Trusty.
+"""Write the cargo workspace that builds the Android 17 KeyMint and Secretkeeper HALs for Trusty.
 
 Usage: gen_workspace.py ROOT OUT
   ROOT  the repository (sources in ROOT/src/a17, this directory in ROOT/android/keymint-hal)
@@ -28,6 +28,10 @@ CRATES = A17 / "external/rust/android-crates-io/crates"
 BINDER = A17 / "frameworks/native/libs/binder/rust"
 KM = A17 / "system/keymint"
 HAL = A17 / "system/core/trusty/keymint"
+# Secretkeeper and AuthGraph: not in src/a17; the Trusty tree has them at the same release
+TT = ROOT / "src/trusty"
+AG = TT / "system/authgraph"
+SK = TT / "system/secretkeeper"
 
 # third-party crates: dependency line as cargo wants it (features as Android.bp enables them)
 DEP = {
@@ -85,6 +89,26 @@ LOCAL = {
     "keymint_hal_trusty": ("bin", HAL / "src/keymint_hal_main.rs", ["nonsecure"],
                            ["android_logger", "binder", "clap", "kmr_hal", "kmr_hal_nonsecure", "kmr_wire",
                             "log", "trusty"], False),
+    # Secretkeeper HAL (system/core/trusty/secretkeeper): AIDL secretkeeper V2 over authgraph V1
+    "android_hardware_security_authgraph": ("lib", GEN / "aidl/authgraph/lib.rs", ["std"],
+                                            ["async-trait", "binder", "zerocopy"], False),
+    "android_hardware_security_secretkeeper": ("lib", GEN / "aidl/secretkeeper/lib.rs", ["std"],
+                                               ["async-trait", "binder", "zerocopy",
+                                                "android_hardware_security_authgraph"], False),
+    "authgraph_derive": ("proc-macro", AG / "derive/src/lib.rs", [], ["proc-macro2", "quote", "syn"], False),
+    "authgraph_wire": ("lib", AG / "wire/src/lib.rs", [],
+                       ["authgraph_derive", "ciborium", "ciborium-io", "enumn"], False),
+    "authgraph_hal": ("lib", AG / "hal/src/lib.rs", [],
+                      ["android_hardware_security_authgraph", "authgraph_wire", "binder", "ciborium",
+                       "ciborium-io", "log"], False),
+    "secretkeeper_comm": ("lib", SK / "comm/src/lib.rs", [], ["ciborium", "coset", "enumn", "zeroize"], False),
+    "secretkeeper_hal": ("lib", SK / "hal/src/lib.rs", ["hal_v2"],
+                         ["android_hardware_security_authgraph", "android_hardware_security_secretkeeper",
+                          "authgraph_hal", "binder", "coset", "log", "secretkeeper_comm"], False),
+    "secretkeeper_hal_trusty": ("bin", TT / "system/core/trusty/secretkeeper/src/hal_main.rs", [],
+                                ["android_hardware_security_secretkeeper", "android_logger", "authgraph_hal",
+                                 "authgraph_wire", "binder", "clap", "libc", "log", "secretkeeper_hal",
+                                 "trusty"], False),
 }
 
 

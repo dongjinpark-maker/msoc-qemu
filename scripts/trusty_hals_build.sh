@@ -26,8 +26,7 @@
 #             /odm/etc/selinux/odm_file_contexts            (android/odm-security-vm),
 #             the interface declarations of the VM's services (accessor entries) and the
 #             KeyMint feature file, as Android 17's KeyMint and Gatekeeper packages for the
-#             security VM have them, /odm/etc/pvmfw/pvmfw_msoc.img (scripts/pvmfw_build.sh), and
-#             the device's policy precompiled again from the changed system_ext policy, with its
+#             security VM have them, and the device's policy precompiled again from the changed system_ext policy, with its
 #             hashes (step 2b; build/secilc/secilc of scripts/secilc_build.sh)
 #   system_ext  the stock system_ext (as ext4) plus what Android 17 installs for the security VM
 #             (packages/modules/Virtualization/guest/trusty/security_vm/security_vm.mk):
@@ -36,8 +35,7 @@
 #               /system_ext/etc/init/ for both, /system_ext/etc/avf/{early_vms.xml,vm_profiles.json},
 #               /system_ext/etc/vm/trusty_vm/{trusty_security_vm.elf, security_vm_instance_id,
 #                 security_vm_rpc_services-base.json}
-#             and hypervisor.pvmfw.path in its build.prop (a property only the system side can
-#             set), and the policy rules of Android 17's reference device that Cuttlefish's
+#             and the policy rules of Android 17's reference device that Cuttlefish's
 #             policy lacks, with the property the KeyMint HAL sets when the VM is ready (step 2b). The two programs: scripts/security_vm_android_build.sh; the payload and the
 #             instance ID: scripts/trusty_vm_build.sh security. The stock policy has their
 #             domains and labels.
@@ -63,6 +61,7 @@ AB=${MSOC_ANDROID_OUT:-$ROOT/build/android}
 OUT=${MSOC_TRUSTY_HALS_OUT:-$ROOT/build/android-trusty}
 TT=$ROOT/src/trusty
 KMHAL=$ROOT/build/keymint-hal/android.hardware.security.keymint-service.trusty_tee
+SKHAL=$ROOT/build/keymint-hal/android.hardware.security.secretkeeper.trusty   # same script
 GKHAL=$ROOT/build/gatekeeper-storage/android.hardware.gatekeeper-service.trusty
 SPD=$ROOT/build/gatekeeper-storage/storageproxyd
 SVM=$ROOT/build/security-vm-android
@@ -70,7 +69,6 @@ LAUNCHER=$SVM/trusty_security_vm_launcher
 VMKMHAL=$SVM/android.hardware.security.keymint-service.trusty_system_vm
 HWCRYPTO=$ROOT/build/hwcrypto-hal/android.hardware.trusty.hwcryptohal-service
 PAYLOAD=$ROOT/build/trusty-vm/out/security
-PVMFW=$ROOT/build/pvmfw/pvmfw_msoc.img
 SECILC=$ROOT/build/secilc/secilc   # scripts/secilc_build.sh
 VIRT=$TT/packages/modules/Virtualization/guest/trusty
 KEY=$ROOT/src/avb/test/data/testkey_rsa4096.pem
@@ -83,16 +81,16 @@ die() { echo "$*" >&2; exit 1; }
 # what the set is made from: small files by content, the stock super image by size and time
 inputs() {   # <configuration>
   echo "configuration $1"
-  ( cd $ROOT && sha256sum scripts/trusty_hals_build.sh android/odm-trusty/* \
+  ( cd $ROOT && sha256sum scripts/trusty_hals_build.sh android/odm-trusty/* android/secretkeeper/* \
       ${AB#$ROOT/}/vbmeta.img ${KEY#$ROOT/} )
   stat -c '%s %Y %n' $CF/super.img
-  sha256sum $SPD
+  sha256sum $SPD $SKHAL
   if [ "$1" = tee ]; then
     sha256sum $KMHAL $GKHAL
   else
     ( cd $ROOT && sha256sum android/odm-security-vm/* )
     sha256sum $LAUNCHER $VMKMHAL $HWCRYPTO $PAYLOAD/trusty_security_vm.elf $PAYLOAD/security_vm_instance_id \
-      $PVMFW $CF/vbmeta_system.img $SECILC
+      $CF/vbmeta_system.img $SECILC
   fi
 }
 
@@ -115,14 +113,14 @@ fi
 CFG=${1:-tee}
 case $CFG in tee|vm) ;; *) die "usage: $0 [tee|vm] | --check" ;; esac
 [ $# -le 1 ] || die "usage: $0 [tee|vm] | --check"
-need="$CF/super.img $SPD $KEY $AB/vbmeta.img"
+need="$CF/super.img $SPD $SKHAL $KEY $AB/vbmeta.img"
 if [ $CFG = tee ]; then
   SRC=$ROOT/android/odm-trusty
   need="$need $KMHAL $GKHAL $SRC/init.msoc_trusty.rc"
 else
   SRC=$ROOT/android/odm-security-vm
   need="$need $LAUNCHER $VMKMHAL $HWCRYPTO $PAYLOAD/trusty_security_vm.elf $PAYLOAD/security_vm_instance_id \
-    $PVMFW $CF/vbmeta_system.img $SRC/init.msoc_security_vm.rc"
+    $CF/vbmeta_system.img $SRC/init.msoc_security_vm.rc"
 fi
 for f in $need; do
   [ -e $f ] || die "missing $f"
@@ -250,8 +248,10 @@ odm/bin/hw                                                                  vend
 odm/bin/hw/android.hardware.security.keymint-service.trusty_tee             hal_keymint_default_exec     0 2000 755
 odm/bin/hw/android.hardware.gatekeeper-service.trusty                       hal_gatekeeper_default_exec  0 2000 755
 odm/etc/init/init.msoc_trusty.rc                                            vendor_configs_file          0 0    644
+odm/etc/vintf                                                               vendor_configs_file          0 0    755
+odm/etc/vintf/manifest                                                      vendor_configs_file          0 0    755
 EOF
-  mkdir -p $W/root/odm/bin/hw
+  mkdir -p $W/root/odm/bin/hw $W/root/odm/etc/vintf/manifest
   install -m 755 $KMHAL $W/root/odm/bin/hw/android.hardware.security.keymint-service.trusty_tee
   install -m 755 $GKHAL $W/root/odm/bin/hw/android.hardware.gatekeeper-service.trusty
   cp $SRC/init.msoc_trusty.rc $W/root/odm/etc/init/
@@ -271,10 +271,8 @@ odm/etc/vintf/manifest/android.hardware.security.keymint-service.security_vm.xml
 odm/etc/vintf/manifest/android.hardware.gatekeeper-service.security_vm.xml  vendor_configs_file          0 0    644
 odm/etc/permissions                                                         vendor_configs_file          0 0    755
 odm/etc/permissions/android.hardware.hardware_keystore.xml                  vendor_configs_file          0 0    644
-odm/etc/pvmfw                                                               vendor_configs_file          0 0    755
-odm/etc/pvmfw/pvmfw_msoc.img                                                vendor_configs_file          0 0    644
 EOF
-  mkdir -p $W/root/odm/etc/vintf/manifest $W/root/odm/etc/permissions $W/root/odm/etc/pvmfw
+  mkdir -p $W/root/odm/etc/vintf/manifest $W/root/odm/etc/permissions
   cp $SRC/init.msoc_security_vm.rc $W/root/odm/etc/init/
   mkdir -p $W/root/odm/bin/hw
   install -m 755 $HWCRYPTO $W/root/odm/bin/hw/android.hardware.trusty.hwcryptohal-service
@@ -286,8 +284,21 @@ EOF
      $W/root/odm/etc/vintf/manifest/
   cp $TT/hardware/interfaces/security/keymint/aidl/default/android.hardware.hardware_keystore_V5.xml \
      $W/root/odm/etc/permissions/android.hardware.hardware_keystore.xml
-  cp $PVMFW $W/root/odm/etc/pvmfw/pvmfw_msoc.img
 fi
+# both: the Secretkeeper HAL (scripts/keymint_hal_build.sh) for the Secretkeeper TA of the TEE,
+# declared as ISecretkeeper/default. Its domain, its service and its access to the Trusty device
+# are in the stock policy (hal_secretkeeper_default, hal_secretkeeper_server); Cuttlefish's own
+# Secretkeeper package declares only ISecretkeeper/nonsecure. The bootloader puts the TA's key in
+# pvmfw's reference DT (bootloader/app/exynos_main/boot/pvmfw.c).
+cat >> $W/table <<'EOF'
+odm/bin/hw/android.hardware.security.secretkeeper.trusty                    hal_secretkeeper_default_exec 0 2000 755
+odm/etc/init/android.hardware.security.secretkeeper.trusty.rc               vendor_configs_file          0 0    644
+odm/etc/vintf/manifest/android.hardware.security.secretkeeper.trusty.xml    vendor_configs_file          0 0    644
+EOF
+install -m 755 $SKHAL $W/root/odm/bin/hw/android.hardware.security.secretkeeper.trusty
+cp $ROOT/android/secretkeeper/android.hardware.security.secretkeeper.trusty.rc $W/root/odm/etc/init/
+cp $TT/system/core/trusty/secretkeeper/android.hardware.security.secretkeeper.trusty.xml \
+   $W/root/odm/etc/vintf/manifest/
 
 # 2b. vm: the policy. The security VM needs rules that Cuttlefish's system_ext policy lacks: the
 #     rules of Android 17's reference device (device/generic/trusty, sepolicy/system_ext/private:
@@ -396,9 +407,6 @@ find $W/root -exec touch -h -d @0 {} +
 
 # 3. ext4 image with those owners, modes and labels; hashtree footer as the stock odm has it
 odm_fs=$ODM_FS_SIZE odm_size=$ODM_SIZE
-if [ $CFG = vm ]; then   # room for the pvmfw image
-  odm_fs=$((ODM_FS_SIZE + 2 * 1024 * 1024)) odm_size=$((ODM_SIZE + 2 * 1024 * 1024))
-fi
 mkuserimg_mke2fs --journal_size 0 --timestamp 0 --fs_config $W/fs_config --label odm \
   --reserved_percent 0 --mke2fs_uuid 6d736f63-6f64-6d5f-7472-757374790000 \
   --mke2fs_hash_seed 6d736f63-6f64-6d5f-7472-757374790001 \
@@ -440,8 +448,6 @@ if [ $CFG = vm ]; then
   cp $PAYLOAD/trusty_security_vm.elf $PAYLOAD/security_vm_instance_id $X/etc/vm/trusty_vm/
   cp $VIRT/security_vm/launcher/security_vm_rpc_services.json \
      $X/etc/vm/trusty_vm/security_vm_rpc_services-base.json
-  printf '\n# msoc: pvmfw of the AVF development path (scripts/trusty_hals_build.sh vm)\nhypervisor.pvmfw.path=/odm/etc/pvmfw/pvmfw_msoc.img\n' \
-    >> $X/etc/build.prop
   # policy: the system_ext policy of step 2b (the one the precompiled policy on odm was made
   # from) and the context of the property the KeyMint HAL sets
   cp $SEP/system_ext/system_ext_sepolicy.cil $SEP/system_ext/system_ext_sepolicy_and_mapping.sha256 \

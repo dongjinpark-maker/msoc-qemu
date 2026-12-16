@@ -69,9 +69,16 @@ else
     || bad "the system_ext KeyMint HAL: \"$st\""
   # the VM's console goes to the kernel log through the launcher (stdio_to_kmsg)
   kl=$(sh0 'dmesg' 2>/dev/null; cat "$inst/kernel.log" 2>/dev/null)
-  echo "$kl" | grep -a -q 'km-in-vm:.*Setting hal_info to HalInfo' \
-    && ok "the KeyMint HAL sent the platform values to the VM's KeyMint (boot info, patch levels)" \
+  # (the VM's console interleaves its apps' lines: another app's text can sit between
+  # "Setting hal_info to" and the value)
+  echo "$kl" | grep -a -q 'km-in-vm:.*Setting hal_info to' \
+    && ok "the KeyMint HAL sent the platform values to the VM's KeyMint (patch levels)" \
     || bad "the VM's KeyMint did not get the platform values from the HAL"
+  # the root of trust comes from the bootloader through pvmfw's reference DT (/firmware/android);
+  # the VM's KeyMint logs a warning when it cannot take it from there
+  echo "$kl" | grep -a -q 'km-in-vm:.*failed to set boot info' \
+    && bad "the VM's KeyMint did not take the root of trust from its device tree" \
+    || ok "the VM's KeyMint took the root of trust from its device tree (bootloader, pvmfw)"
 fi
 port=$(sh0 'for p in /sys/class/virtio-ports/*; do [ "$(cat $p/name 2>/dev/null)" = rpmb0 ] && basename $p; done' | tail -1)
 [ -n "$port" ] && ok "the RPMB port \"rpmb0\" is /dev/$port" || bad "no virtio serial port named rpmb0"

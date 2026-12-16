@@ -43,6 +43,8 @@
 #include <target/boot_layout.h>
 #include <target/bootinfo.h>
 
+#include "tee_session.h"
+
 void *fdt_dtb;
 
 static char cmdline[AVB_CMD_MAX_SIZE];
@@ -254,6 +256,12 @@ static int configure_dtb(void) {
         return ret;
     }
 
+    ret = pvmfw_fixup_fdt(fdt_dtb);
+    if (ret) {
+        printf("fdt: pvmfw region: %s\n", fdt_strerror(ret));
+        return ret;
+    }
+
     noff = fdt_path_offset(fdt_dtb, "/chosen");
     ret = fdt_setprop_u64(fdt_dtb, noff, "linux,initrd-start", RAMDISK_BASE);
     if (!ret) {
@@ -410,6 +418,17 @@ int load_boot_images(void) {
             return -1;
     }
 
+    /* pvmfw for pKVM (pvmfw.c); without it the device runs no protected VM */
+    if (board_kernel_at_el2()) {
+        err = load_part_image("pvmfw", PVMFW_IMAGE_BASE, PVMFW_IMAGE_MAX_SIZE, boot_image_size);
+        if (err == 0) {
+            pvmfw_image_loaded();
+        } else {
+            printf("pvmfw: %s, protected VMs will not start\n",
+                   err > 0 ? "no pvmfw partition" : "image not loaded");
+        }
+    }
+
     /* The kernel says where in a 2 MiB aligned block it wants to sit and how much it needs. */
     k_hdr = (const void *)((const uint8_t *)b_hdr + ALIGN(b_hdr->header_size,
                                                            BOOT_IMAGE_HEADER_V4_PAGESIZE));
@@ -479,6 +498,25 @@ int cmd_boot(int argc, const console_cmd_args *argv) {
             printf("AVB failed! Resetting!\n");
             board_reset();
         }
+    }
+
+#if MSOC_TRUSTY_FFA
+    /*
+     * What the TEE gives the bootloader (tee_session.c): the DICE artifacts pvmfw's
+     * certificate is made from, and Secretkeeper's key.
+     */
+    {
+        static struct tee_boot_info tee;
+        const int tee_ret = tee_boot_session(&tee, true);
+
+        pvmfw_set_dice_handover(tee.dice_handover, tee_ret ? 0 : tee.dice_handover_size);
+        pvmfw_set_secretkeeper_key(tee.secretkeeper_key, tee.secretkeeper_key_size);
+    }
+#endif
+
+    if (pvmfw_is_loaded()) {
+        pvmfw_set_root_of_trust(cmdline, verifiedbootstate);
+        pvmfw_prepare(lock_state != 0);
     }
 
     err = configure_dtb();

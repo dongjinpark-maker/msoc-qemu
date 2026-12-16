@@ -26,7 +26,12 @@
  * marker"); pvmfw adds its own when it starts the RKP VM or the Trusty security VM. The RKP
  * HAL VTS wants at least two continuous to the leaf in the chain of the AVF instance.
  *
- * Usage: dice_handover <pvmfw.bin> <out> debug|normal
+ * Usage: dice_handover <pvmfw.bin> <out> debug|normal [<vbmeta digest> <AVB public key>]
+ *
+ * With the two last arguments it makes what the bootloader makes when it loads pvmfw
+ * (bootloader/app/exynos_main/boot/pvmfw.c): code = SHA-512 of pvmfw.bin followed by the
+ * vbmeta digest (hex, as in androidboot.vbmeta.digest), authority = SHA-512 of the AVB public
+ * key (a file in libavb's format). scripts/pvmfw_dice_check.sh compares the two.
  */
 
 #include <stdio.h>
@@ -73,8 +78,9 @@ int main(int argc, char **argv) {
     DiceInputValues in;
     struct CborOut out;
 
-    if (argc != 4 || (strcmp(argv[3], "debug") && strcmp(argv[3], "normal"))) {
-        fprintf(stderr, "usage: %s <pvmfw.bin> <out> debug|normal\n", argv[0]);
+    if ((argc != 4 && argc != 6) || (strcmp(argv[3], "debug") && strcmp(argv[3], "normal"))) {
+        fprintf(stderr, "usage: %s <pvmfw.bin> <out> debug|normal [<vbmeta digest> <AVB key>]\n",
+                argv[0]);
         return 2;
     }
     if (read_file(argv[1], &image, &image_size)) {
@@ -115,7 +121,30 @@ int main(int argc, char **argv) {
         return 1;
     }
     memset(&in, 0, sizeof(in));
-    SHA512(image, image_size, in.code_hash);
+    if (argc == 6) {
+        uint8_t vbmeta_digest[32];
+        uint8_t *key;
+        size_t key_size;
+        SHA512_CTX ctx;
+
+        for (int i = 0; i < 32; i++) {
+            if (strlen(argv[4]) != 64 || sscanf(argv[4] + 2 * i, "%2hhx", &vbmeta_digest[i]) != 1) {
+                fprintf(stderr, "vbmeta digest: 64 hex digits\n");
+                return 2;
+            }
+        }
+        if (read_file(argv[5], &key, &key_size)) {
+            fprintf(stderr, "cannot read %s\n", argv[5]);
+            return 1;
+        }
+        SHA512_Init(&ctx);
+        SHA512_Update(&ctx, image, image_size);
+        SHA512_Update(&ctx, vbmeta_digest, sizeof(vbmeta_digest));
+        SHA512_Final(in.code_hash, &ctx);
+        SHA512(key, key_size, in.authority_hash);
+    } else {
+        SHA512(image, image_size, in.code_hash);
+    }
     in.config_type = kDiceConfigTypeDescriptor;
     in.config_descriptor = config;
     in.config_descriptor_size = config_size;

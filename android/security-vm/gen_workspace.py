@@ -116,10 +116,12 @@ LOCAL = {
                  "log", "regex", "rustutils", "thiserror"], None),
     "kmr_hal_nonsecure": ("lib", TT / "hardware/interfaces/security/keymint/aidl/default/hal/lib.rs", [],
                           ["binder", "hex", "kmr_hal", "kmr_wire", "libc", "log"], None),
-    # userdebug build with keymint_rot_nonsecure and keymint_reprovisioning_via_hal
-    # (porting_guide.md, stage 2: TEE trusted HALs)
+    # userdebug build with keymint_reprovisioning_via_hal (porting_guide.md, stage 2: TEE trusted
+    # HALs). Not keymint_rot_nonsecure: the bootloader passes the root of trust to the VM through
+    # pvmfw's reference DT (/firmware/android), the VM's KeyMint takes it from there and refuses
+    # other values from the HAL (bootloader/app/exynos_main/boot/pvmfw.c, 2026-12-17).
     "keymint_hal_system_vm": ("bin", HAL / "src/keymint_hal_system_vm_main.rs",
-                              ["vm_rot_nonsecure", "vm_reprovisioning_via_hal"],
+                              ["vm_reprovisioning_via_hal"],
                               ["android_logger", "android_trusty_commservice", "android_trusty_provisioning",
                                "anyhow", "binder", "clap", "kmr_hal", "kmr_hal_nonsecure", "kmr_wire", "log",
                                "rustutils"], None),

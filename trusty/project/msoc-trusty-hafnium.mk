@@ -52,8 +52,24 @@ GLOBAL_DEFINES += MMU_IDENT_SIZE_SHIFT=29
 # device that has none yet. Provisioning (attestation keys) stays allowed.
 WITH_HKDF_RPMB_KEY := true
 STATIC_SYSTEM_STATE_FLAG_PROVISIONING_ALLOWED := 1
+# Secretkeeper TA: secrets of protected VMs (Microdroid) with rollback protection. Its key is
+# new at every boot; the bootloader asks for it on the TA's bootloader port and puts it in
+# pvmfw's VM reference DT (bootloader/app/exynos_main/boot/tee_session.c, pvmfw.c). Its data is
+# in tamper-detect storage (RPMB).
+SECRETKEEPER_ENABLED := true
 
 include project/generic-arm-tz-inc.mk
+# Not on this platform, and the secure OS slot of the boot storage (12.5 MiB,
+# tfa/plat/msoc/include/msoc_boot0.h) has no room for them next to Secretkeeper: the samples and
+# mocks of Trusty's reference project (hello-world trusted HAL, ConfirmationUI with its mock
+# secure display, Cast authentication). Nothing here uses them; Cuttlefish's ConfirmationUI is
+# its own.
+TRUSTY_BUILTIN_USER_TASKS := $(filter-out \
+	trusty/user/app/sample/rust-hello-world-trusted-hal/app \
+	trusty/user/app/confirmationui \
+	trusty/user/app/sample/secure_fb_mock_impl \
+	trusty/user/app/cast-auth/app, \
+	$(TRUSTY_BUILTIN_USER_TASKS))
 
 # The RPMB device is a program on the host for now (host_tools/rpmb_dev); Android's
 # storageproxyd passes the frames on (scripts/qemu-wrap, architecture.md).

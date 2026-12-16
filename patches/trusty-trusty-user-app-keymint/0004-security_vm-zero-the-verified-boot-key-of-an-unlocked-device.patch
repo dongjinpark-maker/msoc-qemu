@@ -1,0 +1,28 @@
+security_vm: zero the Verified Boot key of an unlocked device in the boot info from the DT.
+
+With the root of trust forwarded through pvmfw's reference DT (/firmware/android), the VM's
+KeyMint takes the boot info from its device tree and refuses the HAL's. The HAL's version
+(hardware/interfaces/security/keymint/aidl/default/hal, get_boot_info) gives 32 zero bytes as
+the Verified Boot key when the device is unlocked, as VTS 16 and later require of the attested
+key; this one passed the key digest through, and the KeyMint VTS attestation tests failed on an
+unlocked device ("Verified Boot key should be all zeroes if the boot state is orange"). It now
+does what the HAL does. The AOSP 26Q4 snapshot (upstream not checked) has the same code.
+
+--- a/security_vm/ipc_manager.rs
++++ b/security_vm/ipc_manager.rs
+@@ -109,7 +109,14 @@
+     let verified_boot_hash = parse_hex_cstr(vb_hash_cstr, "vbmeta_digest")?;
+ 
+     let vb_key_cstr = get_field(af.vbmeta_public_key_digest(), "vbmeta_public_key_digest")?;
+-    let verified_boot_key = parse_hex_cstr(vb_key_cstr, "vbmeta_public_key_digest")?;
++    // As the HAL does when it sends the boot info (hardware/interfaces/security/keymint/aidl/
++    // default/hal): VTS 16 and later want the attested Verified Boot key to be 32 zero bytes
++    // when the bootloader is unlocked, whatever key the bootloader reports.
++    let verified_boot_key = if device_boot_locked {
++        parse_hex_cstr(vb_key_cstr, "vbmeta_public_key_digest")?
++    } else {
++        vec_try![0u8; 32]?
++    };
+ 
+     // Note: The AndroidFirmwareInfo struct provided does NOT expose a patchlevel field.
+     // TODO(b/461481417): Investigate and ensure a valid boot_patchlevel is provided to meet

@@ -23,7 +23,7 @@ static struct preloaded {
     unsigned long base;         /* physical */
     uint64_t loaded;
     uint64_t max;
-} preloaded[4];
+} preloaded[6];
 static unsigned int preloaded_count;
 
 void avb_preload_reset(void) {

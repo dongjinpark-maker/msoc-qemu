@@ -1,0 +1,127 @@
+ql-tipc: FF-A version 1.2 and its memory transaction descriptor.
+
+ql-tipc asks for FF-A 1.0. The FF-A version is negotiated once for the whole normal world: the
+SPMC (Hafnium) refuses another version after the first call. On this platform the kernel's pKVM
+asks for 1.2 when it initialises, so a bootloader that has talked FF-A 1.0 leaves the kernel
+without FF-A (pKVM fails to initialise memory protection, plan.md section 4, S5). The bootloader
+now asks for 1.2 and shares memory with the v1.1 memory transaction descriptor (endpoint
+descriptor size and offset fields) and the v1.2 endpoint descriptor (32 bytes, with the
+implementation defined field). The partition's direct-request property is read from its
+properties word, not its ID.
+
+diff --git a/ql-tipc/include/trusty/arm_ffa.h b/ql-tipc/include/trusty/arm_ffa.h
+index 1e0ffc4..b93e016 100644
+--- a/ql-tipc/include/trusty/arm_ffa.h
++++ b/ql-tipc/include/trusty/arm_ffa.h
+@@ -37,8 +37,14 @@
+ #define STATIC_ASSERT(e) _Static_assert(e, #e)
+ #endif
+ 
++/*
++ * Version 1.2: the FF-A version is negotiated once for the whole normal world. An SPMC such
++ * as Hafnium refuses a different version after the first call, so the bootloader asks for
++ * the version the kernel's hypervisor (pKVM) and FF-A driver use later. The structures below
++ * are the v1.2 ones.
++ */
+ #define FFA_CURRENT_VERSION_MAJOR (1U)
+-#define FFA_CURRENT_VERSION_MINOR (0U)
++#define FFA_CURRENT_VERSION_MINOR (2U)
+ 
+ #define FFA_VERSION_TO_MAJOR(version) ((version) >> 16)
+ #define FFA_VERSION_TO_MINOR(version) ((version) & (0xffff))
+@@ -217,19 +223,22 @@ struct ffa_mapd {
+ STATIC_ASSERT(sizeof(struct ffa_mapd) == 4);
+ 
+ /**
+- * struct ffa_emad - Endpoint memory access descriptor.
++ * struct ffa_emad - Endpoint memory access descriptor (FF-A v1.2).
+  * @mapd:  &struct ffa_mapd.
+  * @comp_mrd_offset:
+  *         Offset of &struct ffa_comp_mrd form start of &struct ffa_mtd.
+- * @reserved_8_15:
+- *         Reserved bytes 8-15. Must be 0.
++ * @impdef_8_23:
++ *         Implementation defined value (v1.2). 0 here.
++ * @reserved_24_31:
++ *         Reserved bytes 24-31. Must be 0.
+  */
+ struct ffa_emad {
+     struct ffa_mapd mapd;
+     uint32_t comp_mrd_offset;
+-    uint64_t reserved_8_15;
++    uint64_t impdef_8_23[2];
++    uint64_t reserved_24_31;
+ };
+-STATIC_ASSERT(sizeof(struct ffa_emad) == 16);
++STATIC_ASSERT(sizeof(struct ffa_emad) == 32);
+ 
+ /**
+  * struct ffa_mtd - Memory transaction descriptor.
+@@ -237,33 +246,36 @@ STATIC_ASSERT(sizeof(struct ffa_emad) == 16);
+  *         Sender endpoint id.
+  * @memory_region_attributes:
+  *         FFA_MEM_ATTR_* values or'ed together (&typedef ffa_mem_attr8_t).
+- * @reserved_3:
+- *         Reserved bytes 3. Must be 0.
+  * @flags:
+  *         FFA_MTD_FLAG_* values or'ed together (&typedef ffa_mtd_flag32_t).
+  * @handle:
+  *         Id of shared memory object. Most be 0 for MEM_SHARE.
+  * @tag:   Client allocated tag. Must match original value.
+- * @reserved_24_27:
+- *         Reserved bytes 24-27. Must be 0.
++ * @emad_size:
++ *         Size of one entry of @emad (v1.1 and later).
+  * @emad_count:
+  *         Number of entries in @emad. Must be 1 in current implementation.
+  *         FFA spec allows more entries.
++ * @emad_offset:
++ *         Offset of @emad from the start of this structure (v1.1 and later).
++ * @reserved_36_47:
++ *         Reserved bytes 36-47. Must be 0.
+  * @emad:
+  *         Endpoint memory access descriptor array (see @struct ffa_emad).
+  */
+ struct ffa_mtd {
+     ffa_endpoint_id16_t sender_id;
+-    ffa_mem_attr8_t memory_region_attributes;
+-    uint8_t reserved_3;
++    uint16_t memory_region_attributes;
+     ffa_mtd_flag32_t flags;
+     uint64_t handle;
+     uint64_t tag;
+-    uint32_t reserved_24_27;
++    uint32_t emad_size;
+     uint32_t emad_count;
++    uint32_t emad_offset;
++    uint32_t reserved_36_47[3];
+     struct ffa_emad emad[];
+ };
+-STATIC_ASSERT(sizeof(struct ffa_mtd) == 32);
++STATIC_ASSERT(sizeof(struct ffa_mtd) == 48);
+ 
+ /**
+  * struct ffa_mem_relinquish_descriptor - Relinquish request descriptor.
+diff --git a/ql-tipc/trusty_dev_common.c b/ql-tipc/trusty_dev_common.c
+index 3abde18..b9fed9b 100644
+--- a/ql-tipc/trusty_dev_common.c
++++ b/ql-tipc/trusty_dev_common.c
+@@ -469,7 +469,7 @@ static bool trusty_dev_ffa_init(struct trusty_dev* dev) {
+ 
+         dev->ffa_remote_id = part_info->id;
+         dev->ffa_supports_direct_recv =
+-                !!(part_info->id & FFA_PARTITION_DIRECT_REQ_RECV);
++                !!(part_info->properties & FFA_PARTITION_DIRECT_REQ_RECV);
+ 
+         /* release ownership of the receive buffer */
+         smc_ret = smc8(SMC_FC_FFA_RX_RELEASE, 0, 0, 0, 0, 0, 0, 0);
+@@ -589,7 +589,9 @@ int trusty_dev_share_memory(struct trusty_dev* dev,
+     trusty_memset(mtd, 0, tx_size);
+     mtd->sender_id = dev->ffa_local_id;
+     mtd->memory_region_attributes = pinfo->ffa_mem_attr;
++    mtd->emad_size = sizeof(mtd->emad[0]);
+     mtd->emad_count = 1;
++    mtd->emad_offset = offsetof(struct ffa_mtd, emad);
+     mtd->emad[0].mapd.endpoint_id = dev->ffa_remote_id;
+     mtd->emad[0].mapd.memory_access_permissions = pinfo->ffa_mem_perm;
+     mtd->emad[0].comp_mrd_offset = comp_mrd_offset;

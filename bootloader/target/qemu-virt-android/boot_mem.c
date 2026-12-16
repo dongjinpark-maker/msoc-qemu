@@ -16,6 +16,8 @@ static const struct {
     { "kernel",      LINUX_KERNEL_BASE, LINUX_KERNEL_MAX_SIZE },
     { "ramdisk",     RAMDISK_BASE,      RAMDISK_MAX_SIZE },
     { "dtb",         DT_BASE,           DT_MAX_SIZE },
+    { "pvmfw image", PVMFW_IMAGE_BASE,  PVMFW_IMAGE_MAX_SIZE },
+    { "pvmfw",       PVMFW_BASE,        PVMFW_SIZE },
     { "init_boot",   INIT_BOOT_BASE,    INIT_BOOT_MAX_SIZE },
     { "boot",        BOOT_BASE,         BOOT_MAX_SIZE },
     { "vendor_boot", VENDOR_BOOT_BASE,  VENDOR_BOOT_MAX_SIZE },

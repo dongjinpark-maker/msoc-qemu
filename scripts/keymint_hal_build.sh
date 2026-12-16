@@ -1,5 +1,6 @@
 #!/bin/bash
-# Build the Android 17 KeyMint HAL for Trusty without an Android build.
+# Build the Android 17 KeyMint HAL for Trusty without an Android build, and with it the
+# Secretkeeper HAL for Trusty (system/core/trusty/secretkeeper, same workspace).
 #
 # The program is android.hardware.security.keymint-service.trusty_tee.nonsecure of the Android 17
 # release (system/core/trusty/keymint, feature "nonsecure": the HAL reads the root-of-trust
@@ -17,6 +18,9 @@
 #
 # Usage: scripts/keymint_hal_build.sh
 #   -> build/keymint-hal/android.hardware.security.keymint-service.trusty_tee
+#      build/keymint-hal/android.hardware.security.secretkeeper.trusty
+#         (the Secretkeeper HAL: AIDL secretkeeper V2 / authgraph V1 and the AuthGraph and
+#         Secretkeeper libraries come from the Trusty tree, src/trusty, which has the release)
 # Inputs: scripts/keymint_hal_fetch.sh (src/a17, src/ndk), scripts/trusty_fetch.sh (toolchains).
 set -euo pipefail
 ROOT=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
@@ -37,6 +41,7 @@ BINDER=$A17/frameworks/native/libs/binder
 IFACES=$A17/hardware/interfaces/security
 GEN=$OUT/gen
 NAME=android.hardware.security.keymint-service.trusty_tee
+SKNAME=android.hardware.security.secretkeeper.trusty
 for f in $CLANG_DIR/bin/clang $RUST_DIR/bin/cargo $AIDL $BINDGEN $GLUE $SYSROOT/usr/include/stdio.h \
          $DEVLIBS/libbinder_ndk.so $A17/system/core/trusty/keymint/src/keymint_hal_main.rs; do
   [ -e $f ] || { echo "missing $f (scripts/keymint_hal_fetch.sh, scripts/trusty_fetch.sh)" >&2; exit 1; }
@@ -47,11 +52,12 @@ mkdir -p $GEN/aidl
 # 1. AIDL. aidl_crate <dir> <package> <version> <import package/version>...
 aidl_crate() {
   local dir=$1 pkg=$2 ver=$3; shift 3
-  local api=$IFACES/$dir/aidl/aidl_api/$pkg/$ver imports="-I $IFACES/$dir/aidl/aidl_api/$pkg/$ver" crates=""
+  local ifaces=${AIDL_IFACES:-$IFACES}
+  local api=$ifaces/$dir/aidl/aidl_api/$pkg/$ver imports="-I $ifaces/$dir/aidl/aidl_api/$pkg/$ver" crates=""
   for imp in "$@"; do
     local ipkg=${imp%/*} iver=${imp#*/} idir
     idir=$(echo "$ipkg" | sed 's/^android\.hardware\.security\.//')
-    imports="$imports -I $IFACES/$idir/aidl/aidl_api/$ipkg/$iver"
+    imports="$imports -I $ifaces/$idir/aidl/aidl_api/$ipkg/$iver"
     crates="$crates -I $(echo "$ipkg" | tr . _)"
   done
   local out=$GEN/aidl/$dir/src
@@ -66,6 +72,9 @@ aidl_crate secureclock android.hardware.security.secureclock 1
 aidl_crate sharedsecret android.hardware.security.sharedsecret 1
 aidl_crate rkp android.hardware.security.rkp 3
 aidl_crate keymint android.hardware.security.keymint 5 android.hardware.security.secureclock/1
+AIDL_IFACES=$TT/hardware/interfaces/security aidl_crate authgraph android.hardware.security.authgraph 1
+AIDL_IFACES=$TT/hardware/interfaces/security aidl_crate secretkeeper android.hardware.security.secretkeeper 2 \
+  android.hardware.security.authgraph/1
 echo "aidl: $(find $GEN/aidl -name '*.rs' | wc -l) files"
 
 # 2. binder: bindings and the compat shims
@@ -122,7 +131,9 @@ export KMHAL_GEN=$GEN KMHAL_DEVICE_LIBS=$DEVLIBS KMHAL_NDK_LIB=$NDKLIB
 export CARGO_HOME=$OUT/cargo-home
 export RUSTC_BOOTSTRAP=1   # -Z flags on the release toolchain, as Soong does
 cd $OUT/ws
-cargo build --offline --release --bin keymint_hal_trusty
+cargo build --offline --release --bin keymint_hal_trusty --bin secretkeeper_hal_trusty
 $CLANG_DIR/bin/llvm-strip -o $OUT/$NAME $OUT/target/$TARGET/release/keymint_hal_trusty
-ls -la $OUT/$NAME
-$CLANG_DIR/bin/llvm-readelf -d $OUT/$NAME | grep NEEDED
+$CLANG_DIR/bin/llvm-strip -o $OUT/$SKNAME $OUT/target/$TARGET/release/secretkeeper_hal_trusty
+for p in $NAME $SKNAME; do
+  echo "$p: $(stat -c %s $OUT/$p) bytes, needs: $($CLANG_DIR/bin/llvm-readelf -d $OUT/$p | awk '/NEEDED/ {gsub(/[][]/, "", $5); printf "%s ", $5}')"
+done
