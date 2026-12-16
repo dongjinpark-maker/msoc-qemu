@@ -10,6 +10,7 @@
 - **시험**: 속성만 runtime에 넣고 AVF APEX의 u-boot를 일반 VM, pVM(pvmfw 없이), pVM + guest FF-A로 띄웠다. 셋 다 3초 안에 u-boot 출력까지 나오고 정상 종료.
 - **계획**: AOSP porting guide의 4단계(placeholder trusted HAL → TEE trusted HAL → RoT → provisioning) 앞에 이 플랫폼 고유의 3단계(부팅 속성, pvmfw, VM↔TEE 통로)를 둔다. 위험이 큰 곳은 pKVM guest FF-A와 Hafnium SPMC의 조합(P2)이다.
 - **진행 (2026-12-15 저녁)**: P0, P1a, P2, P3 완료. KeyMint·Gatekeeper가 security VM에서 동작하고(TEE trusted HAL 사용, porting guide 2단계), 동시 사용과 재부팅 뒤 PIN 해제까지 시험을 통과한다. 동시 사용 멈춤의 원인은 Trusty virtio crate의 PCI 알림 경쟁이었다. 조사 중에 QEMU가 Arm의 store-release → load-acquire 순서를 x86 host에서 지키지 않는 것도 찾아 고쳤다(5절 P3, 6절).
+- **P4 (2026-12-17)**: VTS와 CTS Keystore를 TEE 구성과 같은 binary로 비교. 기능상 실패는 두 구성이 같고, VM 구성에만 있는 실패는 시간 제한이다(CTS 실패 21 대 15, 그중 고정 5건). 원인은 key blob을 여는 KeyMint 호출의 고정 비용 0.25 ~ 0.3초다. 그중 0.1초는 userdebug payload의 DEBUG 줄을 UART로 내는 시간이다(5절 P4 결과, 6절).
 
 ## 2. AOSP 구성 (Android 17)
 
@@ -142,7 +143,12 @@ AVF APEX의 `etc/u-boot.bin`을 bootloader로, 메모리 64 MiB로 띄웠다.
 - **P3d (같은 날)**: VM 구성이 부팅하고 KeyMint·Gatekeeper가 VM에서 동작한다(`logs/345_security_vm_device.log`, plan.md 4절 "security VM P3"). 고친 것: LK의 bootconfig 덮어쓰기 처리, `system_ext` 정책 규칙(참조 기기의 것), launcher를 `/data` 전에 시작, VM KeyMint의 `deleteAllKeys`, TEE hwcrypto HAL.
 - **동시 사용 멈춤 (같은 날)**: KeyMint·PIN을 여러 줄 함께 돌리면 VM의 vCPU가 계속 돌고 요청이 멈췄다. 처음에는 VM↔TEE의 FF-A notification 부재(poll)를 의심했으나 아니었다. QEMU gdb stub으로 VM의 thread와 virtqueue, host의 vhost-vsock 상태를 읽어 보니 **VM↔Android의 vsock(virtio PCI)에서 TX 알림(kick)이 사라졌다**: Trusty의 virtio crate(`virtio-drivers-and-devices`)가 `notify`를 공유 참조(`&self`)로 받아 RX·TX thread가 함께 부르는데, 매번 공유 register(`queue_select`)로 queue를 고르고 `queue_notify_off`를 읽는다. 그 사이에 다른 thread가 끼면 TX 알림이 RX queue 주소로 간다. Linux처럼 queue를 설정할 때 offset을 한 번 읽어 두게 고쳤다(`patches/trusty-external-rust-android-crates-io`, `logs/346_security_vm_concurrent_hang.log`). 재현 부하(KeyMint 다섯 줄 + PIN 두 줄)가 고치기 전에는 첫 회에 멈췄고, 고친 뒤에는 10회 모두 통과했다.
 - **P3 시험 (같은 날 저녁)**: `trusty_hals_test.sh`(VM 구성: launcher, VM, accessor 여섯, KeyMint, Gatekeeper, 동시 사용)와 `--reboot`(재시작 뒤 PIN으로 사용자 저장소 해제) 통과. 처음 목록의 hwcrypto HAL과 이미지 작업은 P3d에서 끝났다.
-- **CTS Keystore (VM 구성)**: 끝까지 돌리지 않았다. 처음 46분은 분당 15개쯤 지나갔고 logcat에 남은 마지막 약 400개(AES cipher test)에 실패가 없었다. 그 뒤 `AESCipherNistCavpKatTest`가 test 하나에 3~7분 걸려, 모듈 전체가 몇 시간 걸릴 것으로 보고 81분에서 멈췄다. VM KeyMint 연산 하나가 0.25초쯤이다. userdebug payload는 연산마다 DEBUG 줄을 VM console(UART, 글자마다 trap)로 내고 UBSAN도 켜져 있다. 연산 지연을 줄인 뒤 다시 돈다(6절).
+- **CTS Keystore (VM 구성, 2026-12-16 ~ 17, `logs/353`)**: 9시간 25분(TEE 구성 63분). 통과 1,344, 실패 21, 해당 없음 603. 실패 중 15건은 TEE 구성과 같다(attestation 14, `CipherTest#testEmptyPlaintextEncryptsAndDecryptsWhenUnlockedRequired`). 나머지 6건은 시간 제한이다: `AndroidKeyStoreTest#importLargeNumberOfKeys_*` 4건(4분에 1,200개 중 260 ~ 325개), `CipherTest#testKeyguardLockAndUnlock`(해제가 제때 안 됨, 끝난 뒤 혼자 돌리면 통과), `SignatureTest#testLongMsgKat`(50분 제한 초과). 앞선 두 번은 TEE가 멈춰 중간에 끊겼다. Hafnium이 vCPU를 Linux에 다시 보고하지 않아서였고, `patches/trusty-external-hafnium/0004`로 고쳤다.
+- **VM KeyMint 호출 시간 (`logs/354`)**: key blob을 여는 호출(`begin`, `deleteKey`)이 250 ~ 300 ms, 나머지는 5 ~ 17 ms다. `begin` 266 ms의 내역은 다음과 같다.
+  - DEBUG 줄 하나(111자)를 crosvm의 16550 UART로 내는 데 107 ms. 글자마다 crosvm userspace까지 exit가 두 번이다.
+  - TEE hwcrypto 호출 두 번(`root_kek`)에 TEE 실행 50 ms, VM의 10 ms poll 대기 53 ms.
+  - VM 계산 42 ms.
+  - userdebug payload가 내는 이 줄은 CTS 동안 40,115번 나왔다(약 72분).
 - **부팅 시간 (TEE ↔ VM 번갈아, `logs/348_security_vm_boot_time.log`)**: 재부팅 → `sys.boot_completed`가 TEE 109.3·109.0초, VM 138.3·152.7초(+29 ~ 44초). 차이의 대부분은 zygote 전(+25초)이다: 부팅 때 SELinux 정책 compile(+6초, `system_ext` CIL이 바뀌어 precompiled 정책의 hash가 안 맞는다)과, launcher가 VM을 띄우고 `/data`(vold)가 VM KeyMint를 기다리는 시간(+17초). KeyMint 5회(생성, 서명·검증, 삭제)는 TEE 5.7초, VM 9.3 ~ 11.0초. 쉬는 VM의 vCPU는 host core의 2.6 %(virtio-msg 10 ms poll).
 
 - **payload**: `vm-arm64-security-placeholder-trusted-hal-userdebug`. VM 이름 `security_vm`, 메모리 12 MiB.
@@ -171,6 +177,26 @@ AVF APEX의 `etc/u-boot.bin`을 bootloader로, 메모리 64 MiB로 띄웠다.
   - VTS(KeyMint, SharedSecret, SecureClock, Gatekeeper, RKP). 공개 배포본이 없어(plan.md 4절 "CTS의 Keystore module") AOSP의 test source를 AOSP 빌드 없이 빌드하는 경로가 필요하다.
   - KeyMint version: VM의 TA는 V6, release의 HAL library는 V5까지, AOSP VINTF는 V4로 선언한다. CTS 결과를 보고 맞춘다.
 - 완료 기준: VTS 통과, CTS Keystore가 TEE 구성(통과 1,350, 실패 15)보다 나쁘지 않음.
+- **결과 (2026-12-17)**: 같은 binary로 두 구성을 비교했다(VTS `logs/350` 끝, CTS `logs/353` 6절, 호출 시간 `logs/354`).
+
+  | 시험 | TEE 구성 | VM 구성 |
+  |---|---|---|
+  | SharedSecret | 7/7 (+1 skip) | 7/7 (+1 skip) |
+  | Gatekeeper | 14/14 | 14/14 |
+  | SecureClock | 2/2. 21회 중 1회 실패(부팅 직후) | 2/2. 21회 중 5회 실패(왕복 50 ~ 170 ms, 허용 100 ms) |
+  | KeyMint (355) | 7분. 실패 3: attestation ID 미설치(`CANNOT_ATTEST_IDS`) | 2시간 2분. 실패 2: AuthTest(Gatekeeper verify 약 5초, 허용 3초) |
+  | RKP default | CSR 시험 5건 실패(manufacturer 비어 있음) | 같은 5건 실패(release open-dice의 profile "android.18") |
+  | RKP avf | RKP VM이 뜨지 않아 멈춤: TEE 셋에는 pvmfw 경로가 없다(P1a는 VM 셋의 `system_ext`에만) | 실패 3(VM DICE chain의 같은 profile) |
+  | CTS Keystore | 63분. 1,350 / 15 | 9시간 25분. 1,344 / 21 |
+
+  - 기능으로는 VM 구성이 TEE 구성보다 나쁘지 않다. CTS의 실패 15건과 RKP default 5건은 두 구성에서 같다. VM 구성에만 있는 실패는 모두 시간 제한이다.
+  - 수치로는 CTS가 기준보다 6건 많다. 5건은 고정이다: 대량 import 4건, 긴 메시지 서명 1건. 잠금 해제 1건은 혼자 돌리면 통과한다. 원인은 key blob을 여는 호출의 고정 비용(0.25 ~ 0.3초)이다. 줄이는 방법은 6절에 둔다.
+  - 그 사이에 고친 것:
+    - TEE 영구 정지(Hafnium patch 0004, `logs/353`)
+    - TA 연결 한도(`logs/352`)
+    - Hafnium IPI 목록 경쟁 panic(`logs/351`)
+    - KeyMint version은 release처럼 V5로 맞췄다.
+  - Secretkeeper는 bootloader가 TA에 키를 물어야 해서 P1b와 함께 한다(plan.md 4절).
 
 ### P5. RoT와 provisioning (중간, RoT 블록 모델에 종속) — porting guide 3·4단계
 
@@ -186,13 +212,17 @@ AVF APEX의 `etc/u-boot.bin`을 bootloader로, 메모리 64 MiB로 띄웠다.
      - **부팅 때 정책 compile(6초)**: Android build처럼 정책을 odm에 미리 compile해 넣는다(`scripts/secilc_build.sh`로 host `secilc`, 같은 인자로 stock 정책이 바이트까지 같게 나옴을 빌드마다 확인). init 1→2단계가 9초에서 2.5초.
      - **virtqueue 순서**: Linux처럼 full barrier(`virtio_mb`, `virtio_store_mb`)와 wrap을 고려한 `vring_need_event`(`patches/trusty-external-rust-android-crates-io/0002`). 동시 부하 5회 통과.
      - **crate 복사본**: 복사 대신 link로(687 MB → vendor 38 MB).
-     - **VM KeyMint 연산 지연(약 0.25초)**: 표본으로 보니 VM이 쓰는 CPU는 한 core의 4분의 1이고 DEBUG log·UBSAN은 드러나지 않는다. 시간은 왕복(vsock 알림, pVM으로의 interrupt 주입, vCPU 깨우기)이 emulator의 hypervisor 경로를 지나는 데 든다. 줄이려면 QEMU 쪽(가상화 exit 비용) 일이다.
+     - **VM KeyMint 연산 지연(약 0.25초)**: 표본으로 보니 VM이 쓰는 CPU는 한 core의 4분의 1이었다. 처음에는 DEBUG log·UBSAN이 드러나지 않는다고 봤으나 틀렸다. 2026-12-17 trace로 다시 보니 key blob을 여는 호출마다 DEBUG 줄 하나가 UART로 나가며 약 0.1초를 쓴다(`logs/354`, 5절 P3의 CTS 항목). 나머지는 TEE hwcrypto 호출과 VM의 10 ms poll 대기다.
      - **남긴 것**: `trusty_sleep`(busy-wait 대신 10 ms 잠)은 AOSP 빌드도 켜지 않아 그대로 둔다. VM↔TEE의 FF-A notification(pKVM이 guest에 알리지 않음)은 GKI의 동작이라 그대로.
      - 부팅 시간은 여전히 TEE 구성보다 30 ~ 40초 길다: VM이 KeyMint를 준비하기까지 약 12초(VM 생성 1.2, pvmfw 1.8, Trusty 부팅 2.4, TA 1.5, AuthMgr 1, hwcrypto 연결 2.7, HAL 1.4)와 부팅 후반(KeyMint 연산).
-  2. **P4**: Secretkeeper, VTS.
-  3. **P1b**: LK가 pvmfw를 적재해 reserved-memory로 pKVM에 넘긴다(Android 표준). 개발용 `hypervisor.pvmfw.path`를 뺀다.
-  4. **P5**: RoT 값을 bootloader가 pvmfw·host DT에 넣고 `keymint_rot_nonsecure`를 끈다. provisioning, RKP.
-  5. QEMU `0011`: upstream에 merge되면 그 commit으로 바꾼다.
+  2. **P4 (2026-12-17에 끝냄, 5절 P4 결과)**: VTS·CTS를 TEE 구성과 비교. Secretkeeper는 P1b로.
+  3. **KeyMint 호출 지연 (제안)**: key blob을 여는 호출 266 ms의 내역(`logs/354`)에서 줄일 수 있는 것.
+     - (가) DEBUG 줄 107 ms: payload의 log level. AOSP는 userdebug 기기에 userdebug payload를 쓰고(`trusty/vendor/google/aosp/scripts/Android.bp`), 이 줄은 하드웨어에서는 1 ms도 안 걸린다. user payload로 바꾸면 Android 표준의 짝이 어긋난다. 시간 측정용 선택지로만 둔다.
+     - (나) VM의 10 ms poll 대기 53 ms: pKVM이 FF-A notification을 guest에 넘기지 않아서다(GKI).
+     - (다) exit 한 번 약 0.5 ms: QEMU에서 EL2 world switch와 crosvm까지의 경로 비용. QEMU 쪽 일이고 VM 구성 전체에 듣는다.
+  4. **P1b**: LK가 pvmfw를 적재해 reserved-memory로 pKVM에 넘긴다(Android 표준). 개발용 `hypervisor.pvmfw.path`를 뺀다. TEE 구성에서도 pvmfw가 생겨 RKP VM(avf instance)이 뜬다. Secretkeeper도 함께.
+  5. **P5**: RoT 값을 bootloader가 pvmfw·host DT에 넣고 `keymint_rot_nonsecure`를 끈다. provisioning, RKP.
+  6. QEMU `0011`: upstream에 merge되면 그 commit으로 바꾼다.
 - 플랫폼 고유의 일은 P0~P2와 P1b(bootloader, pKVM–Hafnium FF-A)다. P3 이후는 AOSP 구성 요소를 AOSP 없이 빌드하고 넣는 일로, 지금까지 HAL 셋을 넣은 방식의 연장이다.
 - 규모는 추정이다.
   - P0: 작음.

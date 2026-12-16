@@ -1,0 +1,45 @@
+# 2026-12-17 P4: where a VM KeyMint call spends its time (after CTS run 3, logs/353 section 6)
+# device: the VM configuration of logs/353 (scripts/trusty_hals_build.sh vm, Hafnium 0004),
+# uptime 34,370 s, nothing else running
+# trace: scripts/security_vm_lat_trace.sh (sched, binder, vsock, kvm, ipi, irq, trusty events;
+# 3 x keystore_cli_v2 generate / sign-verify / delete), read with scripts/vcpu_time.py
+
+## 1. calls (keystore2 -> VM over vsock CID 200, request packet to reply packet)
+call                         request   reply after
+generateKey                  544 B     570 - 730 ms   key generation inside the VM
+getKeyCharacteristics        228 B     7 - 11 ms
+begin (sign)                 2600 B    250 - 280 ms   opens the key blob
+update                       56 B      5 - 9 ms
+finish                       196 B     12 - 17 ms
+deleteKey                    2550 B    270 - 300 ms   opens the key blob
+A call that does not open a key blob takes 5 - 17 ms. The fixed cost is in the calls that open one.
+
+## 2. one begin, 266 ms, vCPU 0 of crosvm_security_vm (the only vCPU that ran)
+part                                       time     vCPU thread
+before the log line   152.9 ms             WFI 53.2 (waits for the TEE; the VM polls every 10 ms)
+                                           off CPU 50.5 (kworker/0 handling ARM-FFA-SRI and
+                                           trusty-nop-0 running the TEE on the same CPU: hwcrypto)
+                                           guest 42.3, host 6.9
+log line              107.0 ms             host 65.5, guest 39.5; 220 exits to crosvm
+reply                   6 ms
+The log line is one DEBUG line of the payload, 111 characters through the 16550 UART of crosvm:
+  DEBUG: km-in-vm:trusty/user/app/keymint/security_vm/secure_deletion_secret_manager.rs:67 Returning cached FRS.
+Each character is an LSR read and a THR write, both exits to crosvm userspace through pKVM:
+about 0.5 ms an exit round trip on this emulator, about 1 ms a character.
+The key blob needs two hwcrypto calls in the TEE (retrieve_key_material.rs root_kek:
+derive_dice_policy_bound_key, derive_clear_key).
+
+The earlier conclusion (logs/349: "neither its DEBUG log (UART) nor UBSAN shows") was wrong: CPU
+samples spread the line over exits and host time, and the time is mostly waiting, not work.
+
+## 3. over CTS run 3
+VM console lines in the kernel log: 45,704; 40,115 of them the line above (one for each begin and
+deleteKey). 40,115 x 107 ms = about 72 min of the 9 h 25 min.
+
+## 4. what decides the time
+- The payload: AOSP builds vm-arm64-security-userdebug for a userdebug device
+  (trusty/vendor/google/aosp/scripts/Android.bp, trusty_system_vm buildtype): DEBUG 2,
+  LOG_LEVEL_USER_RUST 4 (debug lines), UBSAN. The user project has none of them.
+- The VM -> TEE calls: answers are seen by the VM's 10 ms poll (pKVM does not pass FF-A
+  notifications to the guest), and the TEE runs on the CPU of the VM's vCPU.
+- An exit to crosvm costs about 0.5 ms here (microseconds on hardware).

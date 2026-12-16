@@ -401,6 +401,12 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
 - **KeyMint VTS 멈춤**(`logs/352`): VM KeyMint TA의 연결 한도 5(포트 5개 공용)에 걸려 RkpAttestation 테스트가 RKP 연결을 기다렸고, Linux가 timeout 뒤 RST 없이 다시 시도한 요청이 VM vsock에 쌓여 30분 뒤 VM kernel heap이 바닥나 panic. 한도 16(`patches/trusty-trusty-user-app-keymint/0003`), TIPC가 10초 안에 받지 않은 요청은 VM과 TEE의 vsock이 정리한다(`patches/trusty-external-trusty-lk/0001`).
 - **Secretkeeper**: 선언하면 virtmgr가 Microdroid VM에 rollback 보호를 넘기고 VM은 bootloader가 pvmfw reference DT에 넣은 Secretkeeper 키를 요구한다. TA 키는 부팅마다 새로 만들어지므로 bootloader가 TA에 물어야 하는데, 이 플랫폼의 bootloader는 FF-A를 부르지 않는다(4절 S5의 5번). 그래서 P1b(bootloader의 pvmfw 적재)와 함께 한다.
 
+### 2026-12-17 — security VM P4 마무리: TEE 정지, CTS·VTS 비교, 호출 시간
+
+- **TEE 영구 정지**(`logs/353`): VM 구성 CTS가 두 번, 부팅 후 약 1.8시간에 멈췄다. Hafnium이 FFA_NOTIFICATION_INFO_GET으로 보고한 vCPU는 그 vCPU가 interrupt를 받기 전에는 다시 보고하지 않는데, Trusty는 interrupt를 받지 않고 대기로 돌아갈 수 있다. 대기에 들어갈 때 다시 보고하게 고쳤다(`patches/trusty-external-hafnium/0004`). 그 뒤 CTS 9시간 25분 동안 정지 없음.
+- **비교**(`reports/pkvm_security_vm.md` 5절 P4 결과): CTS Keystore VM 1,344 / 21, TEE 1,350 / 15. 같은 15건에 더해 시간 제한 6건(고정 5). VTS는 기능상 실패가 두 구성이 같거나 각자의 미설치 항목(TEE: attestation ID, VM: AuthTest 시간)이다. TEE 구성의 RKP avf는 pvmfw가 없어 멈춘다(P1b에서 해결).
+- **호출 시간**(`logs/354`, `scripts/security_vm_lat_trace.sh`, `vcpu_time.py`): key blob을 여는 호출 266 ms 중 107 ms가 userdebug payload의 DEBUG 줄 하나(UART, 글자마다 crosvm까지 exit 2회), 103 ms가 TEE hwcrypto와 VM의 10 ms poll 대기. 12-16 기록의 "DEBUG log는 드러나지 않는다"는 틀렸다.
+
 ### 2026-12-15 — QEMU: store-release 뒤의 load-acquire 순서 (`patches/qemu/0011`)
 
 위 조사에서 VM의 virtqueue code가 Release store 뒤 Acquire load에 기대는 것을 보고 시험했다. Arm은 `STLR` 뒤의 `LDAR`을 순서대로 보이게 한다(RCsc). QEMU translator는 store 앞에만 barrier를 두어, x86 host에서 C11 `seq_cst` store buffering 시험(`scripts/sb_litmus.c`)의 금지된 결과가 200,000회 중 114,336회 나왔다. upstream에 같은 보고(issue #4872)와 수정 series(2026-11 target-arm.next)가 있어 그 방식대로 store 뒤에 full barrier를 더했다. 고친 뒤 0회(`logs/347_qemu_store_release_ordering.log`). C·C++·Rust의 `seq_cst` atomic과 unlock 뒤 lock 순서가 이것에 기댄다.
@@ -418,7 +424,7 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
   | (없음) | EL3_Monitor만 | S3f까지의 구성 |
 
   값을 바꾸면 기기를 내린 뒤 다시 빌드하고 다시 띄운다. `MACHINE_SELECT=virt`로 바꾸면 S3d 구성이다.
-- **기기 상태** (2026-12-15 22:15): 기기가 떠 있다(21:58 새로 만듦, security VM 구성: `MSOC_TRUSTY_HALS_OUT=build/android-secvm scripts/s1_launch.sh`, QEMU `0011`까지, vCPU 8개). 기본 구성(TEE의 KeyMint·Gatekeeper)은 `scripts/s1_launch.sh`. 내릴 때 상태를 남기려면 `cvd stop`, 올릴 때는 만들 때와 같은 flag를 준 `cvd start`(4절 "부팅 시간 확인과 `cvd start`").
+- **기기 상태** (2026-12-17 01:40): 기기가 떠 있다(00:36 새로 만듦, TEE 구성: `scripts/trusty_hals_build.sh tee` 뒤 `scripts/s1_launch.sh`, Hafnium `0004`까지, vCPU 8개). VM 구성은 `scripts/trusty_hals_build.sh vm` 뒤 같은 명령. 기본 구성(TEE의 KeyMint·Gatekeeper)은 `scripts/s1_launch.sh`. 내릴 때 상태를 남기려면 `cvd stop`, 올릴 때는 만들 때와 같은 flag를 준 `cvd start`(4절 "부팅 시간 확인과 `cvd start`").
 - **동작 시간** (2026-12-13): reset → 홈 화면이 약 414초에서 234 ~ 266초가 됐다. 더 줄일 후보와 예상은 다음과 같다. 1 ~ 4는 guest가 보는 구성이 바뀌므로 사용자가 정한다. **사용자 결정(2026-12-13): 3은 나빠지는 것이 없으면 진행, 1·2·4는 기존 동작이 달라지므로 하지 않는다.** 그 뒤의 값은 `sys.boot_completed`까지 104 ~ 116초, 홈 화면까지 177 ~ 187초다(처음 268.6초, 413.6초).
   1. guest 그래픽을 host에서 그리기(`--gpu_mode=gfxstream_guest_angle_host_swiftshader` 계열). 지금은 guest 안의 SwiftShader가 TCG 위에서 화면을 그린다. `sys.boot_completed` 뒤 launcher가 뜰 때까지의 110초가 대부분 SystemUI와 launcher의 시작이고, composer와 SurfaceFlinger도 부팅 동안 CPU 100초를 쓴다. 우리 QEMU 빌드에 rutabaga(gfxstream) 지원을 넣어야 하고(Cuttlefish 호스트 패키지에 library는 있다) 동작 여부는 해 봐야 안다. 가장 큰 폭이 기대되는 항목이다.
   2. boot animation 끄기(`--enable_bootanimation=false`). 부팅 동안 animation을 그리는 CPU가 빠진다.

@@ -1,0 +1,32 @@
+src/ffa/spmc/interrupts.c: a vCPU of an MP partition with sri-interrupts-policy "pending entry
+wait" could stay in WAITING with an interrupt pending for good. FFA_NOTIFICATION_INFO_GET reports
+such a vCPU once and sets interrupts_info_get_retrieved; the flag is cleared only when the vCPU
+takes an interrupt (HF_INTERRUPT_GET). When the scheduler then runs the vCPU and the partition goes
+back to waiting with interrupts still masked (Trusty does, from its NS-interrupt and idle threads),
+ffa_interrupts_intercept_call() pends an SRI, but INFO_GET skips the vCPU because the flag is still
+set. Linux is never told again, so the vCPU never runs, and Trusty threads that need that CPU
+stop: with the security VM, the TEE stopped using the VM's vsock queue (logs/353). The vCPU is now
+reported again each time it enters waiting with interrupts pending. The AOSP 26Q4 snapshot
+(upstream not checked) has the same code.
+
+diff --git a/src/ffa/spmc/interrupts.c b/src/ffa/spmc/interrupts.c
+index d731e5b..8928cd5 100644
+--- a/src/ffa/spmc/interrupts.c
++++ b/src/ffa/spmc/interrupts.c
+@@ -774,6 +774,16 @@ bool ffa_interrupts_intercept_call(struct vcpu_locked current_locked,
+ 		dlog_verbose(
+ 			"Partition entry to wait. Interrupts pending. Send "
+ 			"SRI.\n");
++		/*
++		 * The scheduler may have been told about these interrupts
++		 * already (FFA_NOTIFICATION_INFO_GET) and have run the vCPU
++		 * since, without the vCPU taking them: it can go back to
++		 * waiting with interrupts masked. The flag is otherwise only
++		 * cleared when the vCPU takes an interrupt, so the SRI would
++		 * find nothing to report and the vCPU would never be run
++		 * again. Report it again.
++		 */
++		current_locked.vcpu->interrupts_info_get_retrieved = false;
+ 		ffa_notifications_sri_set_delayed(current_locked.vcpu->cpu);
+ 		return false;
+ 	}

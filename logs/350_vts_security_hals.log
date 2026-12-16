@@ -49,3 +49,34 @@ seconds, a verify about 5 s, more than the test's 3 s auth timeout window.
 ## final images (crate patch 0003, Hafnium patch 0003, version and DICE changes above)
 SecureClock 2/2; SharedSecret 7/7 (+1 skip); Gatekeeper 14/14; RKP 31 passed, 24 skipped,
 8 failed (the profile above)
+
+## KeyMint, full run (images of commit c068014: TA connection limit, logs/352)
+355 tests in 2 h 02 min: 311 passed, 42 skipped, 2 failed (AuthTest.TimeoutAuthentication and
+TimeoutAuthenticationMultiSid, KEY_USER_NOT_AUTHENTICATED in EncryptMessage right after the
+verify: the token was older than the key's 3 s timeout, see above).
+Skipped: ML-KEM 20 ("support not required"), StrongBox-only 13, no IMEI 3, KeyBlobUpgrade 4 (need
+--keyblob_dir), 2 others.
+Slowest: SigningOperationsTest.HmacMessageDigestUnique 29 min, the 8 AES *Incremental tests about
+6 min each (one call to the VM per small update).
+VM kernel log during the run: no "dropping vsock connection request", no "has not used buffer".
+
+## TEE configuration, the same VTS binaries (2026-12-17 00:41, scripts/trusty_hals_build.sh tee,
+## firmware with Hafnium 0004; VM results kept in build/vts/results-vm-2026-12-16)
+test          TEE configuration                              VM configuration (above)
+SecureClock   2/2; 1 of 21 runs failed (the first, just      5 of 21 runs failed (latency
+              after boot: "leading host clock", 265/287 ms)  50 - 170 ms)
+SharedSecret  7/7 (+1 skip)                                  7/7 (+1 skip)
+Gatekeeper    14/14                                          14/14
+KeyMint       355 in 7 min: 310 passed, 42 skipped,          355 in 2 h 02 min: 311 passed,
+              3 failed: AttestKeyTest.EcdsaAttestationID,    42 skipped, 2 failed: AuthTest
+              NewKeyGenerationTest.EcdsaAttestationIdTags,   timeouts (Gatekeeper verify 5 s)
+              EcdsaAttestationIdAllTags: CANNOT_ATTEST_IDS
+              (no attestation IDs; the VM's HAL sends them)
+RKP default   5 failed (verifyDiceIsImplementedWhenRequired  the same 5 failed: DICE profile
+              and 4 CertificateRequestV2Test): "Unable to    "android.18"; 3 more on the AVF /
+              parse CsrPayload: manufacturer must not be     KeyMint-in-VM chains
+              empty"
+RKP avf       hangs: the RKP VM (service_vm) does not start, crosvm: "pVM firmware could not be
+              loaded" (the TEE set has no hypervisor.pvmfw.path, only the VM set's system_ext
+              has it, P1a). Run with --gtest_filter=-*Avf*:*_avf: 13 passed, 15 skipped, 5 failed.
+With P1b (LK loads pvmfw) both configurations have it.

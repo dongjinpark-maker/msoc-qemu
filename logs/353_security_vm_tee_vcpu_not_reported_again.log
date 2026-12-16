@@ -1,0 +1,66 @@
+# 2026-12-16 P4: CTS Keystore on the VM configuration - the TEE stopped for good after ~1.5 h;
+# a Trusty vCPU waiting with an IPI pending was not reported to Linux again (Hafnium)
+# device: scripts/s1_launch.sh with the set of scripts/trusty_hals_build.sh vm (commit c068014 images)
+
+## 1. what happened
+scripts/cts_run.sh (CtsKeystoreTestCases), twice on fresh devices:
+  run 1 10:31: at uptime 6383 s the VM's virtqueue 1 (requests to the TEE) buffer was not used any
+    more: "the device has not used buffer 0 (8000 ms) ... notifying it again", up to 1024 s.
+    Tradefed ended with DeviceNotAvailable (467 passed, 1 failed of 1969 in 2 h 15 min; adb broke
+    after gdb sampling of the stalled device).
+  run 2 13:01 (trusty driver tracepoints on, 8 MB ring buffer per CPU): the same at 6448 s.
+The TEE console ([8001 n] lines) stopped at the same time. Before: all CPUs printing
+"RpcState has no binders left, so triggering shutdown..." (one per VM connection, normal).
+
+## 2. Hafnium's state (gdb stub, breakpoint on smc_handler_from_nwd: the S-EL2 view)
+All 8 Trusty vCPUs WAITING, no CPU with a delayed SRI, timer and IPI lists empty.
+  run 1: vCPUs 0 and 4 with INTIDs 3 (timer) and 9 (IPI) pending, vCPU 2 with 9
+  run 2: vCPUs 0 and 3 with 9 pending
+each of them with interrupts_info_get_retrieved 1, the others with nothing pending.
+
+## 3. Linux's side (run 2 trace)
+CPU 3: no trusty event after 4622.6 s; CPU 0: none after 6442.7 s. For both, the same order:
+  4622.5938  trusty-nop-3   std_call32 SC_NOP                  (FFA_RUN of vCPU 3)
+  4622.5998  kworker/5:0    trusty_enqueue_nop cpu=3           (INFO_GET on CPU 5 reports vCPU 3:
+                                                                it is WAITING between Trusty's
+                                                                FFA_MSG_WAIT and the driver's
+                                                                idle check)
+  4622.6019  trusty-nop-3   std_call32_done -14, dequeue_nop
+  4622.6058  trusty-nop-3   std_call32 SC_NOP -> -15 (NOP_DONE) at 4622.6082
+  then no trusty_enqueue_nop for cpu=3 from any CPU (CPU 0: 6442.6968 enqueue, 6442.7035 run,
+  -15 at 6442.7047).
+So the vCPU was reported, run once, went back to waiting without taking the IPI, and was not
+reported again.
+
+## 4. cause
+Hafnium sets interrupts_info_get_retrieved when FFA_NOTIFICATION_INFO_GET reports a vCPU and
+clears it only when the vCPU takes an interrupt (HF_INTERRUPT_GET, vcpu.c). Trusty can go back
+to waiting without unmasking interrupts: by lib/sm/sm.c, FFA_RUN that resumes its NS-interrupt
+thread (sm_irq_loop, interrupts masked) can switch to the idle thread inside
+enter_smcall_critical_section, which calls FFA_MSG_WAIT at once. The IPI stays pending. Hafnium then pends an SRI (ffa_interrupts_intercept_call, sri-interrupts-policy
+"pending entry wait"), but INFO_GET skips the vCPU because the flag is still set. Linux never runs
+that vCPU again; Trusty threads that need the CPU wait for good, and with them the vsock queue.
+
+Live check on the stalled device of run 2 (14:54): through the gdb stub, the flag of vCPUs 0 and
+3 cleared and is_sri_delayed set on all CPUs. The TEE ran at once:
+  [7136.049] virtqueue 1: the device used buffer 0 after 1376 more notifications
+and the TEE console printed again.
+
+## 5. fix
+patches/trusty-external-hafnium/0004: when a vCPU enters waiting with interrupts pending, the
+flag is cleared before the SRI is pended, so INFO_GET reports the vCPU again. Both ways into
+waiting go through that function (FFA_MSG_WAIT, cpu_cycles.c; direct response, api.c).
+
+## 6. result
+CTS CtsKeystoreTestCases, VM configuration with 0004 (run 3, 2026-12-16 15:01:25 - 12-17 00:27:01,
+9 h 25 m): pass 1344, fail 21, not applicable 603, ignored 1. No TEE stall: the kernel log has no
+"has not used buffer 0 (8000 ms)"; twice a 500 ms wait (uptime 22754, 22782), each over after one
+more notification. Device uptime at the end about 34,000 s (runs 1 and 2 stopped at 6383 and
+6448 s).
+Failures: the 15 of the TEE configuration (logs/339: attestation 14,
+CipherTest#testEmptyPlaintextEncryptsAndDecryptsWhenUnlockedRequired) and 6 time limits:
+  AndroidKeyStoreTest#importLargeNumberOfKeys_{AES,HMAC,EC,RSA}   1200 keys in 4 min: 325, 269, 265, 260
+  CipherTest#testKeyguardLockAndUnlock                           device not unlocked in time
+  SignatureTest#testLongMsgKat                                   over the 50 min test limit
+CipherTest#testKeyguardLockAndUnlock alone afterwards (00:33, same device): passed (1 m 53 s).
+The other 5 are rates: an import or a begin opens a key blob, 250 - 300 ms in the VM (logs/354).

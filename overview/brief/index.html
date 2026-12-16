@@ -62,7 +62,7 @@ footer{color:var(--mute);font-size:14px}
 
 <header class="band">
 <div class="wrap">
-<p class="meta">msoc · 2026-12-10 ~ 12-16 · 비공개 저장소, 2026-12-16 기준</p>
+<p class="meta">msoc · 2026-12-10 ~ 12-17 · 비공개 저장소, 2026-12-17 기준</p>
 <h1>자체 QEMU SoC에서 Exynos식 boot chain으로 Android 17까지</h1>
 <p class="lead">QEMU에 자체 머신 <code>msoc</code>를 만들고, 단계마다 서명을 검증하는 firmware와 FF-A로 묶은 Hafnium + Trusty, LK, pKVM kernel을 거쳐 Android 17(Cuttlefish 사전 빌드)을 부팅합니다. KeyMint와 Gatekeeper는 두 구성으로 돌립니다. TEE 구성은 TrustZone의 Trusty에서, VM 구성은 AOSP security VM 방식대로 pKVM protected VM 안의 Trusty에서 돌고 TEE의 storage와 hwcrypto를 AuthMgr로 씁니다. x86_64 host에서 arm64 guest를 TCG로 실행합니다.</p>
 
@@ -120,6 +120,7 @@ footer{color:var(--mute);font-size:14px}
   <div><b>0.50 s</b><span>firmware, iROM → LK (처음 3.55 s)</span></div>
   <div><b>100~106 s</b><span>reboot → <code>sys.boot_completed</code>, vCPU 8 (처음 268.6 s)</span></div>
   <div><b>1,350 / 15</b><span>CTS Keystore 통과 / 실패, TEE 구성 (전 1,302 / 63)</span></div>
+  <div><b>1,344 / 21</b><span>같은 시험, VM 구성. 실패 15건은 TEE 구성과 같고 6건은 시간 제한</span></div>
   <div><b>7.8 ms</b><span>Android ↔ Trusty TIPC 왕복</span></div>
 </div>
 </div>
@@ -190,15 +191,15 @@ footer{color:var(--mute);font-size:14px}
   <li><b>RPMB는 host file</b>저장 장치 안의 RPMB 모델 아님. lock state, rollback index 저장 없음</li>
   <li><b>BL1·BL2는 단계 자리만</b>jump와 출력 한 줄. clock·PMIC·DRAM 초기화 없음</li>
   <li><b>CTS 실패 15건 (TEE 구성)</b>attestation key 미설치 14, 잠금 해제 시험 1(TCG에서 SystemUI frame 2~4초, 시험 대기 5초)</li>
-  <li><b>VM 구성의 왕복 지연</b>KeyMint 연산 1회 약 0.25초. vsock 알림, pVM interrupt 주입, vCPU 깨우기가 TCG의 hypervisor 경로를 지나는 비용. 부팅이 TEE 구성보다 30~40초 길고, CTS Keystore 한 번이 63분에서 몇 시간으로</li>
-  <li><b>VM 구성 VTS 실패</b>KeyMint AuthTest 2(Gatekeeper verify가 storage 쓰기로 약 5초, 허용 3초), RKP 8(release open-dice의 DICE profile이 vendor API 허용 범위 밖), SecureClock 간헐(왕복 50~130 ms, 허용 100 ms). Secretkeeper 없음</li>
+  <li><b>VM 구성의 호출 지연</b>key blob을 여는 KeyMint 호출(<code>begin</code>, <code>deleteKey</code>)이 0.25~0.3초, 나머지는 5~17 ms. 0.1초는 userdebug payload가 DEBUG 줄 하나를 UART로 내는 시간(글자마다 crosvm까지 exit 2회), 나머지는 TEE hwcrypto 호출과 VM의 10 ms poll 대기. 부팅이 TEE 구성보다 30~40초 길고, CTS Keystore가 63분에서 9시간 25분으로. 늘어난 CTS 실패 6건 중 5건은 대량 import(4분 제한)와 긴 메시지 서명(50분 제한), 1건은 잠금 해제로 단독 실행 때 통과</li>
+  <li><b>VTS 실패</b>VM 구성: KeyMint AuthTest 2(Gatekeeper verify가 storage 쓰기로 약 5초, 허용 3초), RKP 8(release open-dice의 DICE profile이 vendor API 허용 범위 밖), SecureClock 간헐(왕복 50~170 ms, 허용 100 ms). TEE 구성: KeyMint 3(attestation ID 미설치), RKP default 5(같은 시험, manufacturer 없음), RKP avf는 pvmfw가 없어 동작 안 함. Secretkeeper 없음</li>
   <li><b>Android는 사전 빌드 이미지</b>AOSP 빌드 없음. 수정 범위는 vendor module, odm, vendor_boot, vbmeta</li>
 </ul>
 </div>
 <div>
 <h2>다음 단계 (우선순위 제안)</h2>
 <ol class="next">
-  <li><span><b>Security VM 마무리</b> (진행 중): VM 구성 CTS Keystore를 TEE 구성과 비교, LK가 pvmfw를 적재해 pKVM에 넘기는 표준 경로(P1b)와 Secretkeeper, RoT 값 전달과 provisioning</span></li>
+  <li><span><b>Security VM 마무리</b> (진행 중): KeyMint 호출 지연 단축, LK가 pvmfw를 적재해 pKVM에 넘기는 표준 경로(P1b)와 Secretkeeper, RoT 값 전달과 provisioning</span></li>
   <li><span><b>RoT 블록 모델</b> (원래 목표): TRNG, key 저장(OTP), crypto engine을 RTL 기준으로 모델링, <code>RNDR</code>과 fake hwkey·hwrng 대체</span></li>
   <li><span><b>BL1·BL2 실제 동작</b>: EPBL load·검증을 BL1로, BL2에 clock·PMIC·DRAM 초기화와 해당 블록 모델</span></li>
   <li><span><b>저장 장치 안의 RPMB 모델</b>: lock state, rollback index를 AVB와 Trusty storage가 공유</span></li>
