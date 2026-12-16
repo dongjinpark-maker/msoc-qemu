@@ -424,7 +424,7 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
   | (없음) | EL3_Monitor만 | S3f까지의 구성 |
 
   값을 바꾸면 기기를 내린 뒤 다시 빌드하고 다시 띄운다. `MACHINE_SELECT=virt`로 바꾸면 S3d 구성이다.
-- **기기 상태** (2026-12-17 01:40): 기기가 떠 있다(00:36 새로 만듦, TEE 구성: `scripts/trusty_hals_build.sh tee` 뒤 `scripts/s1_launch.sh`, Hafnium `0004`까지, vCPU 8개). VM 구성은 `scripts/trusty_hals_build.sh vm` 뒤 같은 명령. 기본 구성(TEE의 KeyMint·Gatekeeper)은 `scripts/s1_launch.sh`. 내릴 때 상태를 남기려면 `cvd stop`, 올릴 때는 만들 때와 같은 flag를 준 `cvd start`(4절 "부팅 시간 확인과 `cvd start`").
+- **기기 상태** (2026-12-17 01:30): 기기가 떠 있다(01:24 새로 만듦, security VM 구성: `scripts/trusty_hals_build.sh vm` 뒤 `scripts/s1_launch.sh`, Hafnium `0004`까지, vCPU 8개). TEE 구성은 `scripts/trusty_hals_build.sh tee` 뒤 같은 명령. 기본 구성(TEE의 KeyMint·Gatekeeper)은 `scripts/s1_launch.sh`. 내릴 때 상태를 남기려면 `cvd stop`, 올릴 때는 만들 때와 같은 flag를 준 `cvd start`(4절 "부팅 시간 확인과 `cvd start`").
 - **동작 시간** (2026-12-13): reset → 홈 화면이 약 414초에서 234 ~ 266초가 됐다. 더 줄일 후보와 예상은 다음과 같다. 1 ~ 4는 guest가 보는 구성이 바뀌므로 사용자가 정한다. **사용자 결정(2026-12-13): 3은 나빠지는 것이 없으면 진행, 1·2·4는 기존 동작이 달라지므로 하지 않는다.** 그 뒤의 값은 `sys.boot_completed`까지 104 ~ 116초, 홈 화면까지 177 ~ 187초다(처음 268.6초, 413.6초).
   1. guest 그래픽을 host에서 그리기(`--gpu_mode=gfxstream_guest_angle_host_swiftshader` 계열). 지금은 guest 안의 SwiftShader가 TCG 위에서 화면을 그린다. `sys.boot_completed` 뒤 launcher가 뜰 때까지의 110초가 대부분 SystemUI와 launcher의 시작이고, composer와 SurfaceFlinger도 부팅 동안 CPU 100초를 쓴다. 우리 QEMU 빌드에 rutabaga(gfxstream) 지원을 넣어야 하고(Cuttlefish 호스트 패키지에 library는 있다) 동작 여부는 해 봐야 안다. 가장 큰 폭이 기대되는 항목이다.
   2. boot animation 끄기(`--enable_bootanimation=false`). 부팅 동안 animation을 그리는 CPU가 빠진다.
