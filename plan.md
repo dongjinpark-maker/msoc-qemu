@@ -427,7 +427,7 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
   5. QEMU 쪽 추가 작업(동작은 그대로): ASID별로 TLB를 보관해 address space 전환 뒤 다시 채우지 않기, pointer authentication 계산값 cache, QEMU의 PGO/LTO 빌드. 각각 몇 %로 본다.
   6. firmware 0.5초를 더 줄이기: `tzsw` hash에 SHA-512 명령 쓰기, base point의 table을 미리 만들어 두기, Hafnium·Trusty가 내는 broadcast TLBI에서 잠든 CPU를 깨우지 않게 QEMU 고치기. 0.35초쯤이 한계로 보이고 전체 시간에는 영향이 없다.
 - **실리콘 이식 준비**: `python3 overview/lab/probe.py`로 현재 모델을 확인한다(기록은 같은 곳의 `observed.txt`, `firmware.txt`). 목표 RTL과 비교할 때는 레지스터가 응답해도 클록·리셋과 실제 출력의 선행 조건을 따로 확인한다.
-- **요약**: [프로젝트 요약](overview/brief/index.html)(2026-12-15). 전문가가 한 장으로 볼 수 있게 구성, 주요 성과, 해결한 이슈, 현재 한계, 다음 단계만 담았다. 사용자 지시: "Overview의 자료는 너무 장황하다". claude.ai에는 따로 artifact로 게시했다(아래 6절 `overview/`). 예전 자료(Boot Explorer, 발표 자료 `briefing/`, SoC 실습 페이지, 그 게시 script와 artifact)는 같은 날 지웠다(사용자 지시: "기존 자료는 삭제하자"). git의 `dfde1f1`까지 남아 있다.
+- **요약**: [프로젝트 요약](overview/brief/index.html)(2026-12-15, 12-16에 security VM 구성 추가). 전문가가 한 장으로 볼 수 있게 구성, 주요 성과, 해결한 이슈, 현재 한계, 다음 단계만 담았다. 사용자 지시: "Overview의 자료는 너무 장황하다". claude.ai에는 따로 artifact로 게시했다(아래 6절 `overview/`). 예전 자료(Boot Explorer, 발표 자료 `briefing/`, SoC 실습 페이지, 그 게시 script와 artifact)는 같은 날 지웠다(사용자 지시: "기존 자료는 삭제하자"). git의 `dfde1f1`까지 남아 있다.
 - **다음에 할 수 있는 일** (순서는 사용자와 정한다):
   1. Trusty driver 위의 다음 단계: `trusty-log`(Trusty log를 kernel log로), 여러 client 동시 사용에서의 응답 유실 원인 확인(4절. KeyMint·Gatekeeper·storage를 함께 쓰는 시험에서는 나오지 않았다). KeyMint / Gatekeeper는 2026-12-13에 Trusty로 옮겼다. 그 위의 다음 단계: attestation key와 ID의 provisioning, RoT 정보를 bootloader 쪽에서 넘기는 방법(bootloader는 FF-A를 부르지 않는다는 결정과 함께 정해야 한다).
   2. RoT placeholder: RPMB 모델로 lock state와 rollback index 저장. Trusty의 secure storage는 지금 host의 RPMB mock 위에 서 있다(저장 장치 모델 안의 RPMB가 아니다).

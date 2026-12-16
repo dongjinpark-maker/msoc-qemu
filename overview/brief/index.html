@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>msoc 프로젝트 요약</title>
-<meta name="claude:search" content="자체 QEMU SoC 머신 msoc에서 Exynos식 서명 검증 boot chain, Hafnium과 Trusty secure world, pKVM kernel을 거쳐 Android 17을 부팅하는 프로젝트의 한 장 요약입니다. 부팅 단계를 지하철 노선도처럼 그린 그림, 핵심 수치, 구성, 주요 성과, 해결한 이슈, 현재 한계, 다음 단계를 담았습니다. 흰 바탕에 빨강, 노랑, 파랑 노선 색을 쓴 기술 브리핑 페이지입니다.">
+<meta name="claude:search" content="자체 QEMU SoC 머신 msoc에서 Exynos식 서명 검증 boot chain, Hafnium과 Trusty secure world, pKVM kernel을 거쳐 Android 17을 부팅하고, KeyMint와 Gatekeeper를 TrustZone TEE 또는 pKVM protected VM(security VM)에서 돌리는 프로젝트의 한 장 요약입니다. 부팅 단계를 지하철 노선도처럼 그린 그림, 핵심 수치, 구성, 주요 성과, 해결한 이슈, 현재 한계, 다음 단계를 담았습니다. 흰 바탕에 빨강, 노랑, 파랑, 보라 노선 색을 쓴 기술 브리핑 페이지입니다.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
 <style>
@@ -14,7 +14,7 @@
 :root{color-scheme:light dark;
   --bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#111418,#eef1f5);--mute:light-dark(#4d5562,#a6aebb);
   --rule:light-dark(#e2e5e9,#272c35);--soft:light-dark(#f4f6f8,#161a21);
-  --el3:#e6261f;--sec:#ffb400;--ns:light-dark(#0a5cff,#4b8bff)}
+  --el3:#e6261f;--sec:#ffb400;--ns:light-dark(#0a5cff,#4b8bff);--vm:light-dark(#7a3ff0,#a07bff)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:24px}
@@ -62,25 +62,27 @@ footer{color:var(--mute);font-size:14px}
 
 <header class="band">
 <div class="wrap">
-<p class="meta">msoc · 2026-12-10 ~ 12-15 · 비공개 저장소, 2026-12-15 기준</p>
+<p class="meta">msoc · 2026-12-10 ~ 12-16 · 비공개 저장소, 2026-12-16 기준</p>
 <h1>자체 QEMU SoC에서 Exynos식 boot chain으로 Android 17까지</h1>
-<p class="lead">QEMU에 자체 머신 <code>msoc</code>를 만들고, 단계마다 서명을 검증하는 firmware와 FF-A로 묶은 Hafnium + Trusty, LK, pKVM kernel을 거쳐 Android 17(Cuttlefish 사전 빌드)을 부팅합니다. Android의 KeyMint, Gatekeeper, secure storage는 Trusty에서 동작합니다. x86_64 host에서 arm64 guest를 TCG로 실행합니다.</p>
+<p class="lead">QEMU에 자체 머신 <code>msoc</code>를 만들고, 단계마다 서명을 검증하는 firmware와 FF-A로 묶은 Hafnium + Trusty, LK, pKVM kernel을 거쳐 Android 17(Cuttlefish 사전 빌드)을 부팅합니다. KeyMint와 Gatekeeper는 두 구성으로 돌립니다. TEE 구성은 TrustZone의 Trusty에서, VM 구성은 AOSP security VM 방식대로 pKVM protected VM 안의 Trusty에서 돌고 TEE의 storage와 hwcrypto를 AuthMgr로 씁니다. x86_64 host에서 arm64 guest를 TCG로 실행합니다.</p>
 
 <figure>
 <div class="scroll">
-<svg class="map" viewBox="0 0 1040 340" role="img" aria-label="부팅 순서: iROM, BL1, EPBL이 EL3에서 실행되고 EPBL이 BL2를 non-secure EL1로 내려보냈다가 SMC로 돌아온 뒤 EL3_Monitor로 넘어갑니다. EL3_Monitor에서 secure world(Hafnium, Trusty)와 normal world(LK, pKVM kernel, Android)로 갈라지고, kernel과 Trusty는 FF-A와 TIPC로 통신합니다.">
+<svg class="map" viewBox="0 0 1120 340" role="img" aria-label="부팅 순서: iROM, BL1, EPBL이 EL3에서 실행되고 EPBL이 BL2를 non-secure EL1로 내려보냈다가 SMC로 돌아온 뒤 EL3_Monitor로 넘어갑니다. EL3_Monitor에서 secure world(Hafnium, Trusty)와 normal world(LK, pKVM kernel, Android)로 갈라지고, kernel과 Trusty는 FF-A와 TIPC로 통신합니다. pKVM kernel에서 security VM(protected VM)이 갈라져 나오고, VM은 Android와 vsock, TEE와 FF-A로 통신합니다.">
   <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="11">
     <path d="M50 165H430" stroke="var(--el3)"/>
-    <path d="M430 165L500 95H790" stroke="var(--sec)"/>
+    <path d="M430 165L500 95H900" stroke="var(--sec)"/>
     <path d="M430 165L500 235H900" stroke="var(--ns)"/>
     <path d="M270 165V250" stroke="var(--ns)"/>
+    <path d="M740 235L810 165H900" stroke="var(--vm)"/>
   </g>
-  <path d="M740 112V218" fill="none" stroke="currentColor" stroke-width="2.5" stroke-dasharray="6 6"/>
+  <path d="M740 112V218M900 108V150M900 180V218" fill="none" stroke="currentColor" stroke-width="2.5" stroke-dasharray="6 6"/>
   <g fill="var(--bg)" stroke="currentColor" stroke-width="4">
     <circle cx="50" cy="165" r="11"/><circle cx="160" cy="165" r="11"/><circle cx="270" cy="165" r="11"/>
     <circle cx="430" cy="165" r="14"/><circle cx="270" cy="252" r="9"/>
     <circle cx="590" cy="95" r="11"/><circle cx="740" cy="95" r="11"/>
     <circle cx="590" cy="235" r="11"/><circle cx="740" cy="235" r="11"/><circle cx="900" cy="235" r="14"/>
+    <circle cx="900" cy="165" r="11"/>
   </g>
   <g fill="currentColor" font-size="17" font-weight="800" text-anchor="middle">
     <text x="50" y="140">iROM</text><text x="160" y="140">BL1</text><text x="270" y="140">EPBL</text>
@@ -88,6 +90,7 @@ footer{color:var(--mute);font-size:14px}
     <text x="590" y="68">Hafnium</text><text x="740" y="68">Trusty</text>
     <text x="590" y="272">LK</text><text x="740" y="272">Linux kernel</text><text x="900" y="272">Android 17</text>
     <text x="288" y="258" text-anchor="start">BL2</text>
+    <text x="918" y="160" text-anchor="start">security VM</text>
   </g>
   <g fill="currentColor" font-size="13" text-anchor="middle" opacity=".78">
     <text x="50" y="195">EL3 · boot ROM</text><text x="160" y="195">EL3</text><text x="258" y="200" text-anchor="end">EL3 · 검증</text>
@@ -95,24 +98,28 @@ footer{color:var(--mute);font-size:14px}
     <text x="590" y="126">S-EL2 · SPMC</text><text x="756" y="128" text-anchor="start">S-EL1 partition</text>
     <text x="590" y="292">EL2 → EL1</text><text x="740" y="292">EL2 · pKVM</text><text x="900" y="292">KeyMint · Gatekeeper HAL</text>
     <text x="288" y="276" text-anchor="start">NS EL1 · ERET 진입, SMC 복귀</text>
-    <text x="806" y="100" text-anchor="start">KeyMint · Gatekeeper · storage app</text>
-    <text x="752" y="170" text-anchor="start">FF-A · TIPC</text>
+    <text x="806" y="58" text-anchor="start">storage · hwcrypto · AuthMgr-BE</text>
+    <text x="806" y="77" text-anchor="start">KeyMint · Gatekeeper (TEE 구성)</text>
+    <text x="728" y="170" text-anchor="end">FF-A · TIPC</text>
+    <text x="912" y="133" text-anchor="start">FF-A · virtio-msg</text>
+    <text x="918" y="181" text-anchor="start">pVM · KeyMint · Gatekeeper</text>
+    <text x="912" y="207" text-anchor="start">vsock · Binder RPC</text>
   </g>
   <g fill="currentColor" font-size="13" font-weight="600">
     <text x="472" y="104" text-anchor="end">secure world</text><text x="472" y="238" text-anchor="end">normal world</text>
   </g>
-  <rect x="20" y="312" width="1000" height="26" rx="4" fill="var(--soft)"/>
-  <text x="520" y="330" fill="currentColor" font-size="13" text-anchor="middle">QEMU 11.1.0 + 머신 msoc (Exynos850 memory map, chip ID, PMU) · TCG · x86_64 host (WSL2)</text>
+  <rect x="20" y="312" width="1080" height="26" rx="4" fill="var(--soft)"/>
+  <text x="560" y="330" fill="currentColor" font-size="13" text-anchor="middle">QEMU 11.1.0 + 머신 msoc (Exynos850 memory map, chip ID, PMU) · TCG · x86_64 host (WSL2)</text>
 </svg>
 </div>
-<figcaption>빨강은 EL3 firmware, 노랑은 secure world, 파랑은 normal world. 단계마다 다음 이미지를 ECDSA P-384로 검증한 뒤 넘깁니다(boot storage의 고정 slot).</figcaption>
+<figcaption>빨강은 EL3 firmware, 노랑은 secure world, 파랑은 normal world, 보라는 pKVM이 stage-2로 격리하는 protected VM. 단계마다 다음 이미지를 ECDSA P-384로 검증한 뒤 넘깁니다(boot storage의 고정 slot). security VM의 payload는 pvmfw가 AVB로 검증하고 DICE를 한 층 이어 줍니다. KeyMint·Gatekeeper는 TEE 구성이면 Trusty TEE에서, VM 구성이면 security VM에서 돕니다.</figcaption>
 </figure>
 
 <div class="figs">
   <div><b>22 / 22</b><span>서명 검증 시험 통과 (변조 거부 14건 포함)</span></div>
   <div><b>0.50 s</b><span>firmware, iROM → LK (처음 3.55 s)</span></div>
   <div><b>100~106 s</b><span>reboot → <code>sys.boot_completed</code>, vCPU 8 (처음 268.6 s)</span></div>
-  <div><b>1,350 / 15</b><span>CTS Keystore 통과 / 실패 (전 1,302 / 63)</span></div>
+  <div><b>1,350 / 15</b><span>CTS Keystore 통과 / 실패, TEE 구성 (전 1,302 / 63)</span></div>
   <div><b>7.8 ms</b><span>Android ↔ Trusty TIPC 왕복</span></div>
 </div>
 </div>
@@ -135,6 +142,8 @@ footer{color:var(--mute);font-size:14px}
   <dd>GKI 6.18, EL2 진입 후 pKVM. FF-A, Trusty driver를 vendor module로 빌드해 first-stage init에서 로드</dd>
   <dt>Android</dt>
   <dd>KeyMint(V5), Gatekeeper, secure storage가 Trusty app 사용. HAL 3종은 Android 17 소스에서 AOSP 빌드 없이 빌드. RPMB는 host mock</dd>
+  <dt>Security VM<i>VM 구성</i></dt>
+  <dd>AOSP security VM 구성. Trusty VM payload(KeyMint·Gatekeeper TA)를 pvmfw(개발 경로 P1a)가 검증. AOSP Rust launcher가 <code>early_virtmgr</code>로 <code>/data</code> 전에 띄우고 VM 서비스를 accessor로 등록. TEE와는 AuthMgr(DICE 인증) 뒤 FF-A로 storage·hwcrypto 사용. <code>system_ext</code>·odm 이미지 셋으로 TEE 구성과 전환</dd>
 </dl>
 </div>
 <div>
@@ -143,6 +152,7 @@ footer{color:var(--mute);font-size:14px}
   <li><b>실제 SoC의 부팅 구조를 QEMU에서 재현</b>Exynos 단계 이름과 EL, 단계별 slot과 서명 검증, non-secure BL2의 ERET / SMC 왕복까지 같은 순서. 이미지·서명 변조 22건 모두 부팅 중단</li>
   <li><b>FF-A 기반 TEE를 Android까지 연결</b>SPMD → Hafnium → Trusty를 pKVM과 함께 구동. PIN → Gatekeeper token → KeyMint → user storage key 해제의 전 경로가 Trusty app 경유(HAL 시험 19항목)</li>
   <li><b>Android 17 세대 정합</b>Trusty tree와 HAL을 release로 이전, KeyMint V5(ML-DSA) 지원. CTS Keystore의 ML-DSA 실패 49 → 0</li>
+  <li><b>KeyMint·Gatekeeper를 pKVM security VM으로 이전</b>AOSP 참조 구성(launcher, pvmfw, AuthMgr, accessor)을 AOSP 빌드 없이 구성. 동시 사용, 재부팅 뒤 PIN으로 사용자 저장소 해제까지 동작. VTS를 소스에서 빌드해 Gatekeeper 14/14, SharedSecret 7/7, SecureClock 2/2, KeyMint 355개 중 실패 2</li>
   <li><b>TCG에서 실사용 가능한 속도</b>QEMU TLB flush 경로 수정, memfd guest RAM, vCPU 8. reboot → <code>sys.boot_completed</code> 268.6 → 100~106초</li>
 </ul>
 </div>
@@ -162,6 +172,9 @@ footer{color:var(--mute);font-size:14px}
 <tr><td>Trusty driver 사용 중 hang</td><td>QEMU에서 실패한 store-exclusive가 event register를 세우지 않아 <code>WFE</code>에서 깨어나지 못함</td><td>upstream 수정 backport</td></tr>
 <tr><td><code>vendor_boot</code> 읽기 실패</td><td>LK <code>bio</code>가 byte offset을 32비트로 계산, 4 GB 이후 영역 오독</td><td>64비트 offset patch</td></tr>
 <tr><td>CTS ML-DSA 49건 실패</td><td>HAL이 KeyMint V4, Trusty app에 ML-DSA 없음</td><td>V5 HAL 직접 빌드, Trusty release 이전</td></tr>
+<tr><td>VM KeyMint 동시 사용 시 정지</td><td>Trusty virtio crate가 RX·TX thread에서 공유 register <code>queue_select</code>로 queue를 골라 알림, TX kick이 RX queue로 감</td><td>queue별 notify offset을 설정 때 고정(crate patch)</td></tr>
+<tr><td>Arm 메모리 순서 위반(x86 host)</td><td>QEMU translator가 <code>STLR</code> 뒤 <code>LDAR</code>의 순서(RCsc)를 지키지 않음. store buffering 시험의 금지 결과 57%</td><td>upstream 수정 방식대로 store 뒤 full barrier(QEMU patch)</td></tr>
+<tr><td>VM 구성 CTS 중 TEE 영구 정지(약 1.5시간)</td><td>Hafnium이 보고한 vCPU를 그 vCPU가 interrupt를 받기 전에는 다시 보고하지 않음. Trusty가 interrupt를 받지 않고 대기로 돌아가면 다시 실행되지 않음</td><td>Hafnium patch(1줄): 대기 진입 때 다시 보고</td></tr>
 </tbody>
 </table>
 </div>
@@ -176,13 +189,16 @@ footer{color:var(--mute);font-size:14px}
   <li><b>RoT 하드웨어 미모델</b>Trusty hwkey·hwrng는 fake 구현, TRNG는 CPU <code>RNDR</code>. storage key가 고정값에서 유도됨</li>
   <li><b>RPMB는 host file</b>저장 장치 안의 RPMB 모델 아님. lock state, rollback index 저장 없음</li>
   <li><b>BL1·BL2는 단계 자리만</b>jump와 출력 한 줄. clock·PMIC·DRAM 초기화 없음</li>
-  <li><b>CTS 실패 15건</b>attestation key 미설치 14, 잠금 해제 시험 1(TCG에서 SystemUI frame 2~4초, 시험 대기 5초)</li>
+  <li><b>CTS 실패 15건 (TEE 구성)</b>attestation key 미설치 14, 잠금 해제 시험 1(TCG에서 SystemUI frame 2~4초, 시험 대기 5초)</li>
+  <li><b>VM 구성의 왕복 지연</b>KeyMint 연산 1회 약 0.25초. vsock 알림, pVM interrupt 주입, vCPU 깨우기가 TCG의 hypervisor 경로를 지나는 비용. 부팅이 TEE 구성보다 30~40초 길고, CTS Keystore 한 번이 63분에서 몇 시간으로</li>
+  <li><b>VM 구성 VTS 실패</b>KeyMint AuthTest 2(Gatekeeper verify가 storage 쓰기로 약 5초, 허용 3초), RKP 8(release open-dice의 DICE profile이 vendor API 허용 범위 밖), SecureClock 간헐(왕복 50~130 ms, 허용 100 ms). Secretkeeper 없음</li>
   <li><b>Android는 사전 빌드 이미지</b>AOSP 빌드 없음. 수정 범위는 vendor module, odm, vendor_boot, vbmeta</li>
 </ul>
 </div>
 <div>
 <h2>다음 단계 (우선순위 제안)</h2>
 <ol class="next">
+  <li><span><b>Security VM 마무리</b> (진행 중): VM 구성 CTS Keystore를 TEE 구성과 비교, LK가 pvmfw를 적재해 pKVM에 넘기는 표준 경로(P1b)와 Secretkeeper, RoT 값 전달과 provisioning</span></li>
   <li><span><b>RoT 블록 모델</b> (원래 목표): TRNG, key 저장(OTP), crypto engine을 RTL 기준으로 모델링, <code>RNDR</code>과 fake hwkey·hwrng 대체</span></li>
   <li><span><b>BL1·BL2 실제 동작</b>: EPBL load·검증을 BL1로, BL2에 clock·PMIC·DRAM 초기화와 해당 블록 모델</span></li>
   <li><span><b>저장 장치 안의 RPMB 모델</b>: lock state, rollback index를 AVB와 Trusty storage가 공유</span></li>
@@ -195,7 +211,7 @@ footer{color:var(--mute);font-size:14px}
 
 <footer class="band">
 <div class="wrap">
-<p>근거: <code>plan.md</code> 4절(단계별 결과와 log 번호), <code>architecture.md</code>(구조, 측정, 알려진 한계), <code>logs/</code>.</p>
+<p>근거: <code>plan.md</code> 4절(단계별 결과와 log 번호), <code>architecture.md</code>(구조, 측정, 알려진 한계), <code>reports/pkvm_security_vm.md</code>(security VM 구성, 단계, 시험 결과), <code>logs/</code>.</p>
 </div>
 </footer>
 
