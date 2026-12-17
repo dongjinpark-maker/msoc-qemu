@@ -204,12 +204,8 @@ def call_tables():
     src = open(os.path.join(ROOT, 'src/kernel/common/arch/arm64/include/asm/kvm_asm.h')).read()
     body = src[src.index('enum __kvm_host_smccc_func'):]
     body = body[:body.index('};')]
-    n = 0
-    for m in re.finditer(r'__KVM_HOST_SMCCC_FUNC_(\w+)', body):
-        if m.start() > 0 and body[m.start() - 3:m.start()] == '/* ':
-            continue
-        n += 1
-        t['pkvm'][n] = m[1]
+    names = re.findall(r'^\s*__KVM_HOST_SMCCC_FUNC_(\w+)\s*(?:,|= __KVM_HOST_SMCCC_FUNC___kvm_hyp_init \+ 1)', body, re.M)
+    t['pkvm'] = dict(enumerate(names, 1))
     for line in open(os.path.join(TT, 'trusty/kernel/lib/trusty/include/syscall_table.h')):
         m = re.match(r'DEF_SYSCALL\((0x[0-9a-f]+), (\w+)', line)
         if m:
@@ -512,87 +508,72 @@ def describe(dev, e, t0):
 
 
 # ---------------------------------------------------------------- the round trip
-# Anchors of the path, in order. Each is the first record after the previous anchor whose
-# description (as in dump) matches `m` (and, with same=True, on the previous anchor's vCPU).
+# Anchors of the path, in order: id, follow, same vCPU, pattern[, pattern of the next ERET].
+# Each is the first record after the previous anchor whose description (as in dump) matches
+# (and, with same=True, on the previous anchor's vCPU). Skipped: a send that the channel
+# refused (a negative return value) and the read of an RPC message's 16 byte header.
+# The page (overview/roundtrip) has the text per id.
 # follow: 'none'; 'sys' = the exception entry it causes and the return to the same level;
-# 'chain' = every level change on that vCPU until it is back at the anchor's level.
+# 'entry' = only the exception entry; 'chain' = every level change on that vCPU until it is
+# back at the anchor's level.
+KM, HAL, HWK, AMB = r'NS-EL0 VM keymint', r'S-EL0 hwcryptohal', r'S-EL0 hwcrypto', r'S-EL0 authmgr-be'
+VMK, TEEK = r'NS-EL1 Trusty \(VM\)', r'S-EL1 Trusty \(TEE\)'
+KS = r'NS-EL0 keystore2 \[keystore2\]'
+CV = r'NS-EL0 crosvm_security_vm \[vhost_vsock\]'
+SEND, READ = r' +svc +at _trusty_send_msg < ', r' +svc +at _trusty_read_msg < '
 SPEC = [
-    # phase, follow, same vCPU, pattern, title, note
-    ('app', 'none', False, r'MARK .*mark 3 1', 'createOperation 시작',
-     '시험 앱이 keystore2에 서명 연산을 연다. 이 표시부터 기록이 켜져 있다.'),
-    ('app', 'entry', True, r'SVC  NS-EL0 rtrace_app .* ioctl .*IPCThreadState::transact',
-     'binder transaction',
-     'BpKeystoreSecurityLevel::createOperation → AIBinder_transact → IPCThreadState::transact → ioctl(BINDER_WRITE_READ). 앱 스레드는 여기서 답을 기다린다.'),
-    ('keystore2', 'none', False, r'ERET NS-EL1 Linux \[keystore2\] +-> NS-EL0 keystore2 \[keystore2\]: __ioctl',
-     'keystore2가 요청을 받음', 'binder driver(Rust binder)가 keystore2의 binder 스레드를 깨워 transaction을 넘긴다.'),
-    ('keystore2', 'sys', True, r'SVC  NS-EL0 keystore2 \[keystore2\] +pread64 .*sqlite3',
-     'key entry 읽기', 'keystore2가 SQLite DB에서 key blob과 key 정보를 읽는다(pread64).'),
-    ('keystore2', 'sys', True, r'SVC  NS-EL0 keystore2 \[keystore2\] +openat .*check_key_permission',
-     '권한 확인', 'check_key_permission → getcon: 호출자의 SELinux context를 읽어 key 사용 권한을 본다.'),
-    ('vsock', 'sys', True, r'SVC  NS-EL0 keystore2 \[keystore2\] +sendmsg .*RpcTransportRaw',
-     'KeyMint begin 전송', 'IKeyMintDevice는 binder RPC over vsock(CID 200)이다. RpcTransportRaw::interruptableWriteFully → sendmsg.'),
-    ('vsock', 'sys', False, r'SVC  NS-EL0 crosvm_security_vm \[vhost_vsock\] read',
-     'crosvm vhost-vsock 깨어남', 'host kernel의 vhost-vsock이 데이터를 VM의 virtqueue에 넣고 eventfd로 알린다. crosvm의 vhost worker(Worker<Vsock>) 스레드가 그 eventfd를 읽는다.'),
-    ('vsock', 'sys', True, r'SVC  NS-EL0 crosvm_security_vm \[vhost_vsock\] write',
-     'VM에 인터럽트', '같은 worker가 VM의 인터럽트 eventfd에 써서 가상 인터럽트를 건다.'),
-    ('vm', 'chain', False, r'HVC  NS-EL1 Linux \[vcpu\d\] +pkvm __kvm_adjust_pc .*kvm_arm_vcpu_enter_exit',
-     'VM vCPU 실행', 'crosvm vCPU 스레드: KVM_RUN ioctl → kvm_arch_vcpu_ioctl_run → kvm_arm_vcpu_enter_exit(HVC). pKVM이 가상 인터럽트를 걸어 VM으로 들어간다(ERET).',
-     r'ERET NS-EL2 pKVM +-> NS-EL1 Trusty \(VM\)'),
-    ('vm', 'none', False, r'IRQ  NS-EL1 Trusty \(VM\)',
-     'VM Trusty가 인터럽트 처리', 'VM의 Trusty kernel이 virtio-vsock 인터럽트를 받고, vsock_rx_loop가 데이터를 TIPC 채널로 넘긴다.'),
-    ('vm', 'none', False, r'ERET NS-EL1 Trusty \(VM\) +-> NS-EL0 VM keymint: _trusty_wait',
-     'VM KeyMint TA가 깨어남', 'wait()가 돌아온다. KeyMint TA는 binder RPC 서버(RpcState::drainCommands)로 요청을 읽는다.'),
-    ('vm', 'sys', True, r'SVC  NS-EL0 VM keymint +svc +at _trusty_read_msg < android::RpcState::rpcRec',
-     'RPC 요청 읽기', 'read_msg: begin 요청의 parcel을 TIPC 메시지에서 꺼낸다.'),
-    ('vm', 'sys', True, r'SVC  NS-EL0 VM keymint +svc +at _trusty_gettime < .*BBinder::transact',
-     'IKeyMintDevice::begin 실행', 'BBinder::transact → begin. key blob을 열려면 key 암호화 key가 필요하고, 그 key는 TEE의 hwcrypto가 DICE 정책으로 유도한다.'),
-    ('tee', 'sys', True, r'SVC  NS-EL0 VM keymint +svc +at _trusty_send_msg < android::RpcState::rpcSend',
-     'TEE hwcrypto에 RPC', 'IHwCryptoKey로 가는 binder RPC. 연결은 AuthMgr로 인증된 vsock이고, 전송로는 virtio-msg over FF-A다.'),
-    ('tee', 'chain', True, r'HVC  NS-EL1 Trusty \(VM\) +FFA_MSG_SEND_DIRECT_REQ2_64',
-     'FF-A direct request', 'VM의 vsock::msg driver가 FFA_MSG_SEND_DIRECT_REQ2를 낸다. pKVM(kvm_guest_ffa_handler) → SMC → EL3 SPMD → Hafnium → TEE Trusty. TEE는 메시지를 받아 두고(handle_req_callback) 처리할 thread를 깨우려 HF_INTERRUPT_SEND_IPI를 부른 뒤 바로 응답한다. 응답이 pKVM에 돌아왔을 때 host에 인터럽트가 와 있어 pKVM은 VM 대신 host로 나간다.'),
-    ('tee', 'chain', False, r'SMC  NS-EL1 Linux \[kworker[^]]*\] +FFA_NOTIFICATION_INFO_GET',
-     'host가 TEE 일거리를 확인', 'Hafnium이 올린 schedule receiver 인터럽트를 host가 받는다. crosvm의 vCPU 스레드가 밀려나고, kworker의 ffa_sched_recv_irq_work_fn이 FFA_NOTIFICATION_INFO_GET으로 어느 TEE CPU에 일이 있는지 묻는다.'),
-    ('tee', 'chain:6', False, r'SMC  NS-EL1 Linux \[trusty-nop-\d\] +FFA_RUN_32',
-     'host가 TEE에 CPU를 줌', 'host Trusty driver의 nop 스레드: trusty_std_call → ffa_run. pKVM이 SMC를 EL3로 넘기고 Hafnium이 Trusty vCPU를 돌린다.'),
-    ('tee', 'none', False, r'ERET S-EL1 Trusty \(TEE\) +-> S-EL0 hwcryptohal: _trusty_wait',
-     'hwcrypto HAL TA가 깨어남', 'TEE Trusty가 vsock 메시지를 hwcryptohal TA의 채널에 넣고 wait()를 돌려준다.'),
-    ('tee', 'sys', True, r'SVC  S-EL0 hwcryptohal +svc +at _trusty_read_msg < android::RpcState::rpcRec',
-     'RPC 요청 읽기 (TEE)', 'hwcryptohal TA도 binder RPC 서버다. 요청 parcel을 읽는다.'),
-    ('tee', 'sys', True, r'SVC  S-EL0 hwcryptohal +svc +at _trusty_connect < .*derive_caller_unique_key',
-     'DICE 정책에 묶인 key 유도', 'TrustyDeviceKeys::derive_caller_unique_key: 호출자(VM KeyMint)의 DICE 정책으로 key를 유도하려고 HWKEY 서비스에 연결한다.'),
-    ('tee', 'sys', False, r'SVC  S-EL0 hwcrypto +svc +at _trusty_accept2',
-     'HWKEY TA가 연결을 받음', 'hwcrypto TA(HWKEY 제공자)가 연결을 받는다. 장치 고유 key(HBK)는 이 TA 안에만 있다.'),
-    ('tee', 'sys', False, r'SVC  S-EL0 hwcryptohal +svc +at _trusty_send_msg < <hwkey::Hwkey>::derive',
-     'Hwkey::derive 요청', 'hwcryptohal이 key 유도 요청을 HWKEY에 보낸다.'),
-    ('tee', 'sys', False, r'SVC  S-EL0 hwcrypto +svc +at _trusty_send_msg',
-     'HWKEY가 유도한 key를 돌려줌', 'hwkey_chan_handle_msg: HBK와 요청의 context로 key를 유도해 답한다.'),
-    ('tee', 'sys', False, r'SVC  S-EL0 hwcryptohal +svc +at _trusty_read_msg < <hwkey::Hwkey>::derive',
-     '유도 결과 수신', 'hwcryptohal이 HWKEY의 답을 읽는다.'),
-    ('tee', 'sys', False, r'SVC  S-EL0 hwcryptohal +svc +at _trusty_connect < rpcbinder::session::request_fd_wrapper',
-     'AuthMgr-BE에 연결', 'RpcSession::setupPreconnectedClient: hwcryptohal이 AuthMgr-BE에 binder RPC 연결을 연다.'),
-    ('tee', 'sys', False, r'SVC  S-EL0 authmgr-be +svc +at _trusty_accept2',
-     'AuthMgr-BE가 연결을 받음', 'authmgr_be_app::main → accept2 → ARpcServerTrusty_handleConnect.'),
-    ('tee', 'sys', False, r'SVC  S-EL0 hwcryptohal +svc +at _trusty_send_msg < android::RpcTransportTipcTrusty::interruptableWriteFully',
-     'hwcryptohal이 RPC를 보냄', 'RpcTransportTipcTrusty::interruptableWriteFully → send_msg.'),
-    ('tee', 'chain', False, r'HVC  NS-EL1 Trusty \(VM\) +FFA_MSG_SEND_DIRECT_REQ2_64',
-     'VM이 TEE의 답을 가져옴', 'pKVM은 FF-A notification을 VM에 넘기지 않아 VM의 virtio-msg driver는 poll로 동작한다. 보낼 것이 있을 때, 그리고 vsock_rx_loop가 10 ms 대기에서 깰 때 direct request로 TEE에 쌓인 메시지를 가져간다.'),
-    ('tee', 'none', False, r'ERET NS-EL1 Trusty \(VM\) +-> NS-EL0 VM keymint: _trusty_wait',
-     'KeyMint가 hwcrypto의 첫 답을 받음', '첫 RPC는 연결 준비부터 한다: AuthMgr로 VM의 DICE 인증서를 확인하고 hwcrypto 세션을 연다. 그동안 VM과 TEE가 FF-A로 여러 번 주고받는다(아래 요약).'),
-    ('tee', 'sys', True, r'SVC  NS-EL0 VM keymint +svc +at _trusty_read_msg < android::RpcState::rpcRec',
-     'TEE의 답 읽기 (VM)', 'read_msg: hwcrypto의 답 parcel을 읽는다.'),
-    ('reply', 'sys', False, r'SVC  NS-EL0 VM keymint +svc +at _trusty_send_msg < android::RpcState::rpcSend\(.* < android::RpcState::processTransactInternal',
-     'KeyMint가 begin 결과를 보냄', '여러 번의 TEE 왕복(아래 요약) 뒤, begin의 답(operation 핸들)을 keystore2로 보낸다.'),
-    ('reply', 'chain', True, r'EXC  NS-EL2 pKVM .*EC=0x24',
-     'virtqueue 알림이 pKVM에 trap', 'VM의 virtio-vsock(PCI)이 notify 레지스터에 쓴다. 이 쓰기는 stage-2 data abort(EC 0x24)로 pKVM에 들어오고, pKVM은 host로 나가 KVM이 처리한다.'),
-    ('reply', 'none', False, r'ERET NS-EL1 Linux \[keystore2\] +-> NS-EL0 keystore2 \[keystore2\]: __ppoll',
-     'keystore2가 깨어남', 'host 쪽 vhost-vsock이 virtqueue의 데이터를 keystore2의 vsock 소켓에 넣는다(kernel 안이라 EL 전환이 없다). 기다리던 ppoll이 돌아온다.'),
-    ('reply', 'sys', True, r'SVC  NS-EL0 keystore2 \[keystore2\] +recvmsg .*receiveMessageFromSocket',
-     'keystore2가 답을 읽음', 'receiveMessageFromSocket → recvmsg로 begin의 답을 읽는다.'),
-    ('reply', 'sys', True, r'SVC  NS-EL0 keystore2 \[keystore2\] +ioctl .*(sendReply|IPCThreadState)',
-     'keystore2가 앱에 답함', 'CreateOperationResponse(IKeystoreOperation 핸들)를 binder reply로 보낸다.'),
-    ('app', 'none', False, r'ERET NS-EL1 Linux \[rtrace_app\] +-> NS-EL0 rtrace_app',
-     '앱이 깨어남', '앱 스레드의 ioctl이 binder reply와 함께 돌아온다.'),
-    ('app', 'none', False, r'MARK .*mark 3 2', 'createOperation 끝', '앱으로 돌아왔다. 이어서 update, finish가 같은 길로 간다(VM KeyMint 안에서 끝나며 TEE는 부르지 않음).'),
+    ('start', 'none', False, r'MARK .*mark 3 1'),
+    # app -> keystore2
+    ('app_ioctl', 'entry', True, r'SVC  NS-EL0 rtrace_app .* ioctl .*IPCThreadState::transact'),
+    ('ks_recv', 'none', False, r'ERET NS-EL1 Linux \[keystore2\] +-> ' + KS + ': __ioctl'),
+    ('ks_db', 'sys', True, r'SVC  ' + KS + r' +pread64 .*sqlite3'),
+    ('ks_perm', 'sys', True, r'SVC  ' + KS + r' +openat .*check_key_permission'),
+    # keystore2 -> KeyMint TA in the security VM
+    ('ks_send', 'sys', True, r'SVC  ' + KS + r' +sendmsg .*RpcTransportRaw'),
+    ('cv_read', 'sys', False, r'SVC  ' + CV + ' read'),
+    ('cv_irq', 'sys', True, r'SVC  ' + CV + ' write'),
+    ('vm_enter', 'chain', False, r'HVC  NS-EL1 Linux \[vcpu\d\] +pkvm __kvm_vcpu_run .*kvm_arm_vcpu_enter_exit',
+     r'ERET NS-EL2 pKVM +-> ' + VMK),
+    ('vm_irq', 'none', False, r'IRQ  ' + VMK),
+    ('km_wait', 'none', False, r'ERET ' + VMK + ' +-> ' + KM + ': _trusty_wait'),
+    ('km_read', 'sys', True, r'SVC  ' + KM + READ + r'android::RpcState::rpcRec'),
+    ('km_begin', 'sys', True, r'SVC  ' + KM + r' +svc +at _trusty_gettime < .*BBinder::transact'),
+    # KeyMint TA -> TEE Trusty
+    ('km_rpc1', 'sys', True, r'SVC  ' + KM + SEND + r'.*AIBinder_transact'),
+    ('ffa_tx', 'chain', True, r'HVC  ' + VMK + ' +FFA_MSG_SEND_DIRECT_REQ2_64'),
+    # the host runs the TEE's vCPU
+    ('notif', 'chain', False, r'SMC  NS-EL1 Linux \[kworker[^]]*\] +FFA_NOTIFICATION_INFO_GET'),
+    ('ffa_run', 'chain:6', False, r'SMC  NS-EL1 Linux \[trusty-nop-\d\] +FFA_RUN_32'),
+    ('hal_wait', 'none', False, r'ERET ' + TEEK + ' +-> ' + HAL + ': _trusty_wait'),
+    ('hal_read', 'sys', True, r'SVC  ' + HAL + READ + r'android::RpcState::rpcRec'),
+    # key derivation in the TEE
+    ('hk1_req', 'sys', False, r'SVC  ' + HAL + SEND + r'<hwkey::Hwkey>::derive'),
+    ('hk1_wait', 'none', False, r'ERET ' + TEEK + ' +-> ' + HWK + ': _trusty_wait'),
+    ('hk1_rep', 'sys', False, r'SVC  ' + HWK + SEND),
+    ('hk1_read', 'sys', False, r'SVC  ' + HAL + READ + r'<hwkey::Hwkey>::derive'),
+    ('am_req', 'sys', False, r'SVC  ' + HAL + SEND + r'.*AIBinder_transact'),
+    ('am_wait', 'none', False, r'ERET ' + TEEK + ' +-> ' + AMB + ': _trusty_wait'),
+    ('am_rep', 'sys', False, r'SVC  ' + AMB + SEND + r'(?!.*DecStrong)'),
+    ('hk2_req', 'sys', False, r'SVC  ' + HAL + SEND + r'<hwkey::Hwkey>::derive'),
+    ('hk2_rep', 'sys', False, r'SVC  ' + HWK + SEND),
+    ('hk2_wait', 'none', False, r'ERET ' + TEEK + ' +-> ' + HAL + ': _trusty_wait'),
+    # TEE -> KeyMint TA
+    ('hal_rep', 'sys', False, r'SVC  ' + HAL + SEND + r'(?!.*DecStrong)'),
+    ('vm_rx', 'none', False, r'IRQ  ' + VMK),
+    ('ffa_rx', 'chain', True, r'HVC  ' + VMK + ' +FFA_MSG_SEND_DIRECT_REQ2_64'),
+    ('km_wait2', 'none', False, r'ERET ' + VMK + ' +-> ' + KM + ': _trusty_wait'),
+    ('km_read2', 'sys', True, r'SVC  ' + KM + READ + r'android::RpcState::rpcRec'),
+    ('km_rpc2', 'sys', False, r'SVC  ' + KM + SEND + r'.*AIBinder_transact'),
+    ('km_rpc3', 'sys', False, r'SVC  ' + KM + SEND + r'.*AIBinder_transact'),
+    ('km_read3', 'sys', False, r'SVC  ' + KM + READ + r'android::RpcState::rpcRec'),
+    # KeyMint TA -> app
+    ('km_rep', 'sys', False, r'SVC  ' + KM + SEND + r'(?!.*DecStrong).*processTransactInternal'),
+    ('vm_notify', 'chain', True, r'EXC  NS-EL2 pKVM .*EC=0x24'),
+    ('ks_poll', 'none', False, r'ERET NS-EL1 Linux \[keystore2\] +-> ' + KS + ': __ppoll'),
+    ('ks_read', 'sys', True, r'SVC  ' + KS + r' +recvmsg .*receiveMessageFromSocket'),
+    ('ks_rep', 'sys', True, r'SVC  ' + KS + r' +ioctl .*(sendReply|IPCThreadState)'),
+    ('app_ret', 'none', False, r'ERET NS-EL1 Linux \[rtrace_app\] +-> NS-EL0 rtrace_app'),
+    ('end', 'none', False, r'MARK .*mark 3 2'),
 ]
 
 
@@ -646,7 +627,7 @@ def source_lane(dev, e):
     return lane(dev, e, source_el(dev, e))
 
 
-def step_of(dev, e, t0, prev_to=None):
+def step_of(dev, e, t0):
     ctx, img = dev.ctx(e)
     src = lane(dev, e)
     rec = {'t': round((e['t'] - t0) / 1e6, 3), 'vcpu': e['vcpu'], 'kind': e['type'],
@@ -720,13 +701,38 @@ def finish_steps(steps):
     return steps
 
 
+def ret_of(ev, i):
+    """The return value of the system call recorded at i: x0 at the return to the next instruction."""
+    e = ev[i]
+    for x in ev[i + 1:i + 4000]:
+        if x['type'] == 'ERET' and ((x['spsr'] >> 2) & 3) == 0 and x['to'] == e['pc'] + 4 \
+                and x['ns'] == e['ns'] and x['vmid'] == e['vmid']:
+            v = x['x'][0]
+            return v - (1 << 64) if v >> 63 else v
+    return None
+
+
+def virtio_msg(e):
+    """What an FFA_MSG_SEND_DIRECT_REQ2 of the VM carries: the virtio-msg request in x4, x5."""
+    if e['type'] != 'HVC' or e['x'][0] != 0xc400008d or (e['x'][2], e['x'][3]) != VIRTIO_MSG_FFA_UUID:
+        return None
+    msg = e['x'][4] >> 8 & 0xff
+    if msg != 0x41:
+        return f'virtio-msg {msg:#x}'
+    return 'EVENT_AVAIL, queue %d (%s)' % (e['x'][5], {0: 'RX', 1: 'TX'}.get(e['x'][5], '?'))
+
+
+# c66028b5-2498-4aa1-9de7-77da6122abf0 as the two registers of FF-A 1.2
+VIRTIO_MSG_FFA_UUID = (0xa14a9824b52860c6, 0xf0ab2261da77e79d)
+
+
 def build_path(ev, dev):
     t0 = next(e['t'] for e in ev if e['type'] == 'MARK' and e['x'][0] == 3 and e['to'] == 1)
     lines = [describe(dev, e, t0) for e in ev]
-    steps, prev, last_lane = [], None, {}
-    for n, item in enumerate(SPEC):
-        phase, follow, same, pat, title, note = item[:6]
-        then = re.compile(item[6]) if len(item) > 6 else None
+    steps, prev = [], None
+    for item in SPEC:
+        hop, follow, same, pat = item[:4]
+        then = re.compile(item[4]) if len(item) > 4 else None
         rx = re.compile(pat)
         start = prev + 1 if prev is not None else 0
         hit = None
@@ -739,10 +745,14 @@ def build_path(ev, dev):
                                 if ev[j]['vcpu'] == ev[i]['vcpu'] and ev[j]['type'] == 'ERET'), None)
                     if nxt is None or not then.search(lines[nxt]):
                         continue
+                if ev[i]['type'] == 'SVC' and re.search(r'at (_trusty_send_msg|_trusty_read_msg|__recvmsg)', lines[i]):
+                    r = ret_of(ev, i)
+                    if r is not None and (r < 0 or r == 16 and 'send_msg' not in lines[i]):
+                        continue
                 hit = i
                 break
         if hit is None:
-            print(f'anchor {n} not found: {title}', file=sys.stderr)
+            print(f'anchor not found: {hop}', file=sys.stderr)
             continue
         group = [hit]
         a = ev[hit]
@@ -774,56 +784,74 @@ def build_path(ev, dev):
                 if len(group) > limit:
                     break
         for k, j in enumerate(group):
-            e = ev[j]
-            rec = step_of(dev, e, t0, last_lane.get(e['vcpu']))
-            last_lane[e['vcpu']] = (rec.get('to') or rec['from'], rec.get('to_label') or rec['from_label'])
-            rec['phase'] = phase
-            rec['anchor'] = n
-            if k == 0:
-                rec['title'], rec['note'] = title, note
+            rec = step_of(dev, ev[j], t0)
+            rec['hop'] = hop
+            if k == 0 and a['type'] == 'SVC' and follow == 'sys':
+                rec['ret'] = ret_of(ev, j)
+            if virtio_msg(ev[j]):
+                rec['carries'] = virtio_msg(ev[j])
             steps.append(rec)
         prev = max(group) if follow == 'none' else hit
     return steps
 
 
-BORING = re.compile(r'^(_trusty|android::|std::|core::|<std::|<core::|<tipc::|tipc::|<alloc::|alloc::|'
-                    r'libc_start|main$|AIBinder|ARpc|rpcbinder::|<rpcbinder::|<binder::|binder::|0x|'
-                    r'<android_|android_|<dyn |hwcryptohal_common::|<hwcryptohal_common::|'
-                    r'<kmr_wire|kmr_wire|<keymint::security_vm::ipc_manager|keymint::security_vm::ipc_manager|'
-                    r'authmgr_be_app::main|chan_event_handler_proc|port_event_handler_proc|hwkey_chan_handle_msg|'
-                    r'<tipc|<vsock|log::)')
-
-
-def middle(ev, dev, t_a, t_b):
-    """What the TEE and the VM's KeyMint do between two times: per TA syscall the first frame
-    that is not IPC plumbing, with repeats folded."""
-    t0 = next(e['t'] for e in ev if e['type'] == 'MARK' and e['x'][0] == 3 and e['to'] == 1)
+def transitions(steps):
+    """One entry per level change: a call and the exception entry it causes are one, and the
+    trap of an ID register read in Trusty's exception entry (in and out) is a flag on the call."""
     out = []
-    for e in ev:
-        t = (e['t'] - t0) / 1e6
-        if not t_a <= t <= t_b or e['type'] != 'SVC' or e['el'] != 0:
+    i = 0
+    while i < len(steps):
+        s = steps[i]
+        n = steps[i + 1] if i + 1 < len(steps) else None
+        same = n is not None and n['hop'] == s['hop'] and n['vcpu'] == s['vcpu']
+        if s['kind'] == 'EXC' and s.get('ec') == 0x18 and same and n['kind'] == 'ERET' and out:
+            out[-1]['idtrap'] = s['to']
+            i += 2
+            continue
+        t = dict(s)
+        if s['kind'] in ('SVC', 'HVC', 'SMC') and same and n['kind'] == 'EXC':
+            t['entry'] = n['func']
+            i += 1
+        for k in ('ctx', 'from_label', 'to_label'):
+            t.pop(k, None)
+        out.append(t)
+        i += 1
+    return out
+
+
+METHOD = re.compile(r'(deriveDicePolicyBoundKey|deriveKey|getInterfaceDescriptor|matchPolicy|Hwkey>::derive'
+                    r'|maybeSendDecStrong|setupPreconnectedClient)')
+
+
+def messages(ev, dev):
+    """The TIPC messages between the trusted apps during createOperation: time, sender,
+    bytes (the return value of send_msg), and the method in the sender's frames."""
+    t0 = next(e['t'] for e in ev if e['type'] == 'MARK' and e['x'][0] == 3 and e['to'] == 1)
+    t1 = next(e['t'] for e in ev if e['type'] == 'MARK' and e['x'][0] == 3 and e['to'] == 2)
+    out = []
+    for i, e in enumerate(ev):
+        if not t0 <= e['t'] <= t1 or e['type'] != 'SVC' or e['el'] != 0:
             continue
         if e['ns'] and e['vmid'] != dev.sec_vmid:
             continue
         ctx, img = dev.ctx(e)
         if img is None or isinstance(img, tuple):
             continue
+        call = dev.sym(img, e['pc'])
+        if call not in ('_trusty_send_msg', '_trusty_read_msg'):
+            continue
+        ret = ret_of(ev, i)
+        if ret is None or ret < 0:
+            continue
         frames = [dev.sym(img, f) for f in e['frames']]
-        what = next((f for f in frames if not BORING.search(f)), None)
-        if not what:
-            continue
-        who = lane(dev, e)[0]
-        call = dev.sym(img, e['pc']).replace('_trusty_', '')
-        if out and out[-1]['who'] == who and out[-1]['what'] == what:
-            out[-1]['n'] += 1
-            out[-1]['t1'] = round(t, 3)
-            continue
-        out.append({'t': round(t, 3), 't1': round(t, 3), 'who': who, 'what': what, 'call': call, 'n': 1})
+        m = next((METHOD.search(f).group(1) for f in frames if METHOD.search(f)), '')
+        out.append({'t': round((e['t'] - t0) / 1e6, 3), 'who': lane(dev, e)[0],
+                    'op': call[8:12], 'bytes': ret, 'method': m.replace('Hwkey>', 'Hwkey')})
     return out
 
 
 def summary(ev, dev):
-    """What happens between the first TEE round trip and the reply: counts per kind."""
+    """Counts over createOperation."""
     t0 = next(e['t'] for e in ev if e['type'] == 'MARK' and e['x'][0] == 3 and e['to'] == 1)
     t1 = next(e['t'] for e in ev if e['type'] == 'MARK' and e['x'][0] == 3 and e['to'] == 2)
     c = collections.Counter()
@@ -831,18 +859,15 @@ def summary(ev, dev):
         if not t0 <= e['t'] <= t1:
             continue
         line = describe(dev, e, t0)
-        for key, pat in (('vm_ffa_req', r'HVC  NS-EL1 Trusty \(VM\) +FFA_MSG_SEND_DIRECT_REQ2'),
-                         ('host_ffa_run', r'FFA_RUN_32 +at arm_smccc_1_2_smc'),
+        for key, pat in (('host_ffa_run', r'FFA_RUN_32 +at arm_smccc_1_2_smc'),
                          ('notif_get', r'SMC  NS-EL1 .*FFA_NOTIFICATION_INFO_GET'),
-                         ('hwcryptohal_rpc', r'S-EL0 hwcryptohal +svc +at _trusty_read_msg < android::RpcState::rpcRec'),
-                         ('hwkey_derive', r'S-EL0 hwcryptohal +svc +at _trusty_send_msg < <hwkey::Hwkey>::derive'),
-                         ('authmgr_accept', r'S-EL0 authmgr-be +svc +at _trusty_accept2'),
-                         ('vm_keymint_tee_rpc', r'VM keymint +svc +at _trusty_send_msg < android::RpcState::rpcSend'),
-                         ('pkvm_share', r'HVC  NS-EL1 Trusty \(VM\) +0xc600000[34]'),
                          ('el3_entries', r'EXC  EL3 BL31'), ('s_el2_entries', r'EXC  S-EL2 Hafnium'),
                          ('el2_entries', r'EXC  NS-EL2 pKVM')):
             if re.search(pat, line):
                 c[key] += 1
+        v = virtio_msg(e)
+        if v and e['el'] == 1:
+            c['vm_ffa_' + ('tx' if 'TX' in v else 'rx' if 'RX' in v else 'other')] += 1
     c['ms'] = round((t1 - t0) / 1e6, 1)
     return dict(c)
 
@@ -863,12 +888,9 @@ def main():
     print('# placed:', ', '.join(f'{k}={v.name}@{v.bias:#x}' for k, v in dev.placed_apps.items()))
     print(f'# pkvm bias {dev.pkvm.bias:#x}, tee {dev.tee.bias:#x}, vm {dev.vm.bias:#x}')
     if a.cmd == 'path':
-        steps = finish_steps(build_path(ev, dev))
-        anchors = {s['title']: s['t'] for s in steps if 'title' in s}
-        mid = middle(ev, dev, anchors.get('VM이 TEE의 답을 가져옴', 0), anchors.get('KeyMint가 begin 결과를 보냄', 0))
-        for m in mid:
-            m['what'] = short(m['what'])
-        out = {'run': os.path.basename(a.run), 'steps': steps, 'summary': summary(ev, dev), 'middle': mid}
+        steps = transitions(finish_steps(build_path(ev, dev)))
+        out = {'run': os.path.basename(a.run), 'steps': steps, 'messages': messages(ev, dev),
+               'summary': summary(ev, dev)}
         json.dump(out, open(a.out, 'w') if a.out else sys.stdout, ensure_ascii=False, indent=0)
         print(f'{len(steps)} steps', file=sys.stderr)
         return

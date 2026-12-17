@@ -8,7 +8,7 @@ VMID, ASID and the frame pointer chain (12). On only between HINT #122 marks of
 scripts/rtrace/rtrace_app (NDK binder client of keystore2; EC P-256 key "rtrace_key", domain APP;
 createOperation, update, finish). Device: security VM configuration, QEMU 11.1.4, provisioned.
 scripts/rtrace/run.sh 3 -> build/rtrace/out/run.{1,2,3}.bin, build/rtrace/dev (kallsyms, maps,
-device binaries); scripts/rtrace/analyze.py path run.3 -> overview/roundtrip/path.json (152 steps).
+device binaries); scripts/rtrace/analyze.py path run.3 -> overview/roundtrip/path.json (97 level changes).
 
 ## 2. checks of the record (run 3, 13699 records)
 host SVC: the next ERET of the same thread returns to the recorded address + 4: 593 of 593
@@ -30,12 +30,29 @@ crosvm vhost worker -> vCPU KVM_RUN -> pKVM ERET -> VM Trusty IRQ -> KeyMint TA 
 derive_dice_policy_bound_key: send_msg -> HVC FFA_MSG_SEND_DIRECT_REQ2 -> pKVM -> SMC -> BL31 ->
 Hafnium -> TEE Trusty (handle_req_callback, HF_INTERRUPT_SEND_IPI, DIRECT_RESP2) -> pKVM exits to
 host (SRI) -> kworker FFA_NOTIFICATION_INFO_GET -> trusty-nop FFA_RUN -> hwcryptohal TA ->
-HWKEY TA -> AuthMgr-BE -> ... VM polls the reply -> KeyMint answers -> notify (data abort) ->
-host -> keystore2 recvmsg -> binder reply -> app.
-key work in the TEE, twice per begin: HWKEY derive (12.6-14.9, 71.9-73.0), AuthMgr-BE DICE policy
-  check (15.6-36.3, 74.6-96.7), HWKEY derive (36.3-39.5, 96.7-98.9)
-VM FF-A request intervals 0.2-26 ms: sent with data, and when vsock_rx_loop wakes from its 10 ms
-  wait (no FF-A notification for the guest under pKVM)
+HWKEY TA -> AuthMgr-BE -> HWKEY TA -> reply in the RX virtqueue (shared memory) -> VM's
+vsock_rx_loop -> KeyMint TA -> ... -> KeyMint answers -> notify (data abort) -> host KVM ->
+vhost-vsock -> keystore2 recvmsg -> binder reply -> app.
+
+messages (send_msg return value, RPC header of 16 B included; same in all 3 runs)
+  keystore2 -> KeyMint   begin 1452 (KeyMint reads a body of 1436), reply 80
+  KeyMint -> hwcryptohal deriveDicePolicyBoundKey 696 / 72 (from kek_context_is_outdated),
+                         getInterfaceDescriptor 56 / 140 (of the returned IOpaqueKey),
+                         deriveDicePolicyBoundKey 696 / 72 (from root_kek),
+                         getInterfaceDescriptor 56 / 140, deriveKey 240 / 68 (root KEK)
+  in each deriveDicePolicyBoundKey (hwcrypto_device_key.rs, service_encryption_key.rs):
+    Hwkey::derive 92 / 92    key that decrypts the DICE policy kept in the key blob (12.6-15.2, 71.9-73)
+    matchPolicy 608 / 44     AuthMgr-BE: the client's DICE chain against the policy (15.6-31.7, 74.6-90.7)
+    Hwkey::derive 481 / 92   the key, with the DICE policy as context (36.8-39.5, 98.4-98.9)
+  deriveKey needs no HWKEY call. HWKEY is the sample provider: its device key is the constant
+  fake_device_key (hwkey_srv_fake_provider.c).
+
+FFA_MSG_SEND_DIRECT_REQ2 of the VM: all 36 carry virtio-msg EVENT_AVAIL (x4 = msg 0x41, x5 = queue):
+  18 for queue 1 (TX, new data) and 18 for queue 0 (RX, buffer given back); the same in all 3 runs.
+  None fetches a reply. The data is in the virtqueues in shared memory. Trusty answers at once; for
+  queue 1 it first signals its RX thread and raises an IPI (HF_INTERRUPT_SEND_IPI).
+  Replies: vsock_rx_loop looks at the RX virtqueue, with a 10 ms timeout (polling, no FF-A
+  notification for the guest under pKVM).
 every TA syscall in both Trustys: one trap to EL2 from arm64_sync_exception, MRS ID_AA64PFR1_EL1
   (ESR 0x62320109 VM, 0x62320129 TEE)
 update, finish: no TEE call in any of the 3 runs
@@ -45,3 +62,11 @@ VM KeyMint writes one DEBUG line per begin: "km-in-vm:.../secure_deletion_secret
 Returning cached FRS." (logcat, via trusty_security_vm_launcher). platform_dputc writes each
 character to the UART: data abort -> pKVM -> host KVM -> crosvm vCPU thread Serial::write ->
 write(). 8 writev, 118 traps, 66.5 ms of 234.6 recorded (28%). Not changed.
+
+## 6. corrected the same day (first version of this log and of the page)
+"the VM polls the TEE with direct requests" - wrong, see section 4: the requests are EVENT_AVAIL.
+"KeyMint sends the begin result" was anchored on a binder reference release (DEC_STRONG, 32 B) sent
+  just before the reply; the reply is the next message (80 B, 219.6 ms).
+"getcon reads the caller's context" - wrong: for Domain::APP it is keystore2's own, the target of the check.
+pKVM hypercall names were one off (the enum's first line has two names): kvm_arm_vcpu_enter_exit
+  calls __kvm_vcpu_run, not __kvm_adjust_pc.

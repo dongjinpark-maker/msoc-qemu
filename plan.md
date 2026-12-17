@@ -442,7 +442,8 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
 사용자 지시: Android 시험 앱 → VM KeyMint → TEE까지 갔다 오는 과정을 함수 단위·EL별로, WebGL page로. 기록 `logs/359_keymint_round_trip_trace.log`.
 
 - **도구**: QEMU TCG plugin(`scripts/rtrace`, wrapper의 `QEMU_PLUGIN`), keystore2를 NDK binder로 부르는 시험 앱, 기호를 붙이는 `analyze.py`. 서명 연산 구간만 기록한다.
-- **결과**: TEE까지 가는 것은 begin뿐이다(HWKEY 유도와 AuthMgr-BE의 DICE 정책 확인이 두 번). VM은 TEE의 답을 poll로 가져간다. page `overview/roundtrip/`.
+- **결과**: TEE를 호출하는 것은 begin뿐이다. KeyMint TA가 TEE에 RPC 5회를 보내 root KEK를 받는다(`deriveDicePolicyBoundKey` 2회, `deriveKey` 1회, descriptor 조회 2회). VM의 FF-A direct request는 모두 virtio-msg 알림이고 data는 공유 메모리의 virtqueue에 있다. page `overview/roundtrip/`.
+- **정정**(같은 날, `logs/359` §6): "VM이 FF-A로 TEE의 답을 가져간다"는 틀렸다. page를 component × EL 배치와 호출 표로 다시 만들었다.
 - **본 것**: VM KeyMint의 DEBUG log 한 줄이 글자마다 VM 밖으로 나가 기록상 createOperation의 28%. 손대지 않았다.
 
 ### 2026-12-17 — QEMU v11.1.4, patch 정리

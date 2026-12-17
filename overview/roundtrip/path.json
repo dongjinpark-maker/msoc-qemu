@@ -6,23 +6,15 @@
 "vcpu": 1,
 "kind": "MARK",
 "from": "host-el0-app",
-"from_label": "EL0 · rtrace_app",
-"ctx": "NS-EL0 rtrace_app [rtrace_app]",
 "func": "mark",
-"phase": "app",
-"anchor": 0,
-"title": "createOperation 시작",
-"note": "시험 앱이 keystore2에 서명 연산을 연다. 이 표시부터 기록이 켜져 있다.",
-"to": "host-el0-app",
-"to_label": "EL0 · rtrace_app"
+"hop": "start",
+"to": "host-el0-app"
 },
 {
 "t": 0.092,
 "vcpu": 1,
 "kind": "SVC",
 "from": "host-el0-app",
-"from_label": "EL0 · rtrace_app",
-"ctx": "NS-EL0 rtrace_app [rtrace_app]",
 "call": "ioctl",
 "func": "__ioctl ",
 "frames": [
@@ -34,51 +26,24 @@
 "__libc_init ",
 "__atexit_handler_wrapper "
 ],
-"phase": "app",
-"anchor": 1,
-"title": "binder transaction",
-"note": "BpKeystoreSecurityLevel::createOperation → AIBinder_transact → IPCThreadState::transact → ioctl(BINDER_WRITE_READ). 앱 스레드는 여기서 답을 기다린다.",
+"hop": "app_ioctl",
 "to": "host-el1",
-"to_label": "EL1 · Linux (host)"
-},
-{
-"t": 0.102,
-"vcpu": 1,
-"kind": "EXC",
-"from": "host-el0-app",
-"from_label": "EL0 · rtrace_app",
-"ctx": "NS-EL1 Linux [rtrace_app]",
-"to": "host-el1",
-"to_label": "EL1 · Linux (host)",
-"func": "vectors",
-"ec": 21,
-"at": "__ioctl ",
-"phase": "app",
-"anchor": 1,
-"ec_name": "SVC"
+"entry": "vectors"
 },
 {
 "t": 0.345,
 "vcpu": 5,
 "kind": "ERET",
 "from": "host-el1",
-"from_label": "EL1 · Linux (host)",
-"ctx": "NS-EL1 Linux [keystore2]",
 "to": "host-el0-keystore2",
-"to_label": "EL0 · keystore2",
 "func": "__ioctl ",
-"phase": "keystore2",
-"anchor": 2,
-"title": "keystore2가 요청을 받음",
-"note": "binder driver(Rust binder)가 keystore2의 binder 스레드를 깨워 transaction을 넘긴다."
+"hop": "ks_recv"
 },
 {
 "t": 1.728,
 "vcpu": 5,
 "kind": "SVC",
 "from": "host-el0-keystore2",
-"from_label": "EL0 · keystore2",
-"ctx": "NS-EL0 keystore2 [keystore2]",
 "call": "pread64",
 "func": "pread64 ",
 "frames": [
@@ -91,49 +56,25 @@
 "<keystore2::database::KeystoreDB>::load_access_tuple ",
 "<keystore2::security_level::KeystoreSecurityLevel>::create_operation::{closure#0}::{closure#0} "
 ],
-"phase": "keystore2",
-"anchor": 3,
-"title": "key entry 읽기",
-"note": "keystore2가 SQLite DB에서 key blob과 key 정보를 읽는다(pread64).",
+"hop": "ks_db",
+"ret": 16,
 "to": "host-el1",
-"to_label": "EL1 · Linux (host)"
-},
-{
-"t": 1.743,
-"vcpu": 5,
-"kind": "EXC",
-"from": "host-el0-keystore2",
-"from_label": "EL0 · keystore2",
-"ctx": "NS-EL1 Linux [keystore2]",
-"to": "host-el1",
-"to_label": "EL1 · Linux (host)",
-"func": "vectors",
-"ec": 21,
-"at": "pread64 ",
-"phase": "keystore2",
-"anchor": 3,
-"ec_name": "SVC"
+"entry": "vectors"
 },
 {
 "t": 1.795,
 "vcpu": 5,
 "kind": "ERET",
 "from": "host-el1",
-"from_label": "EL1 · Linux (host)",
-"ctx": "NS-EL1 Linux [keystore2]",
 "to": "host-el0-keystore2",
-"to_label": "EL0 · keystore2",
 "func": "pread64 ",
-"phase": "keystore2",
-"anchor": 3
+"hop": "ks_db"
 },
 {
 "t": 2.091,
 "vcpu": 5,
 "kind": "SVC",
 "from": "host-el0-keystore2",
-"from_label": "EL0 · keystore2",
-"ctx": "NS-EL0 keystore2 [keystore2]",
 "call": "openat",
 "func": "__openat ",
 "frames": [
@@ -146,49 +87,25 @@
 "<keystore2::security_level::KeystoreSecurityLevel as android_system_keystore2::aidl::android::system::keystore2::IKeystoreSecurityLevel::IKeystoreS...",
 "<android_system_keystore2::aidl::android::system::keystore2::IKeystoreSecurityLevel::BnKeystoreSecurityLevel as binder::binder::Remotable>::on_tran..."
 ],
-"phase": "keystore2",
-"anchor": 4,
-"title": "권한 확인",
-"note": "check_key_permission → getcon: 호출자의 SELinux context를 읽어 key 사용 권한을 본다.",
+"hop": "ks_perm",
+"ret": 12,
 "to": "host-el1",
-"to_label": "EL1 · Linux (host)"
-},
-{
-"t": 2.105,
-"vcpu": 5,
-"kind": "EXC",
-"from": "host-el0-keystore2",
-"from_label": "EL0 · keystore2",
-"ctx": "NS-EL1 Linux [keystore2]",
-"to": "host-el1",
-"to_label": "EL1 · Linux (host)",
-"func": "vectors",
-"ec": 21,
-"at": "__openat ",
-"phase": "keystore2",
-"anchor": 4,
-"ec_name": "SVC"
+"entry": "vectors"
 },
 {
 "t": 2.289,
 "vcpu": 5,
 "kind": "ERET",
 "from": "host-el1",
-"from_label": "EL1 · Linux (host)",
-"ctx": "NS-EL1 Linux [keystore2]",
 "to": "host-el0-keystore2",
-"to_label": "EL0 · keystore2",
 "func": "__openat ",
-"phase": "keystore2",
-"anchor": 4
+"hop": "ks_perm"
 },
 {
 "t": 3.977,
 "vcpu": 5,
 "kind": "SVC",
 "from": "host-el0-keystore2",
-"from_label": "EL0 · keystore2",
-"ctx": "NS-EL0 keystore2 [keystore2]",
 "call": "sendmsg",
 "func": "__sendmsg ",
 "frames": [
@@ -201,49 +118,25 @@
 "<android_hardware_security_keymint::aidl::android::hardware::security::keymint::IKeyMintDevice::BpKeyMintDevice as android_hardware_security_keymin...",
 "<keystore2::security_level::KeystoreSecurityLevel>::create_operation::{closure#4} "
 ],
-"phase": "vsock",
-"anchor": 5,
-"title": "KeyMint begin 전송",
-"note": "IKeyMintDevice는 binder RPC over vsock(CID 200)이다. RpcTransportRaw::interruptableWriteFully → sendmsg.",
+"hop": "ks_send",
+"ret": 1452,
 "to": "host-el1",
-"to_label": "EL1 · Linux (host)"
-},
-{
-"t": 3.99,
-"vcpu": 5,
-"kind": "EXC",
-"from": "host-el0-keystore2",
-"from_label": "EL0 · keystore2",
-"ctx": "NS-EL1 Linux [keystore2]",
-"to": "host-el1",
-"to_label": "EL1 · Linux (host)",
-"func": "vectors",
-"ec": 21,
-"at": "__sendmsg ",
-"phase": "vsock",
-"anchor": 5,
-"ec_name": "SVC"
+"entry": "vectors"
 },
 {
 "t": 4.12,
 "vcpu": 5,
 "kind": "ERET",
 "from": "host-el1",
-"from_label": "EL1 · Linux (host)",
-"ctx": "NS-EL1 Linux [keystore2]",
 "to": "host-el0-keystore2",
-"to_label": "EL0 · keystore2",
 "func": "__sendmsg ",
-"phase": "vsock",
-"anchor": 5
+"hop": "ks_send"
 },
 {
 "t": 4.568,
 "vcpu": 0,
 "kind": "SVC",
 "from": "host-el0-crosvm",
-"from_label": "EL0 · crosvm_security_vm",
-"ctx": "NS-EL0 crosvm_security_vm [vhost_vsock]",
 "call": "read",
 "func": "read ",
 "frames": [
@@ -252,49 +145,25 @@
 "__pthread_start  ",
 "__start_thread "
 ],
-"phase": "vsock",
-"anchor": 6,
-"title": "crosvm vhost-vsock 깨어남",
-"note": "host kernel의 vhost-vsock이 데이터를 VM의 virtqueue에 넣고 eventfd로 알린다. crosvm의 vhost worker(Worker<Vsock>) 스레드가 그 eventfd를 읽는다.",
+"hop": "cv_read",
+"ret": 8,
 "to": "host-el1",
-"to_label": "EL1 · Linux (host)"
-},
-{
-"t": 4.574,
-"vcpu": 0,
-"kind": "EXC",
-"from": "host-el0-crosvm",
-"from_label": "EL0 · crosvm_security_vm",
-"ctx": "NS-EL1 Linux [vhost_vsock]",
-"to": "host-el1",
-"to_label": "EL1 · Linux (host)",
-"func": "vectors",
-"ec": 21,
-"at": "read ",
-"phase": "vsock",
-"anchor": 6,
-"ec_name": "SVC"
+"entry": "vectors"
 },
 {
 "t": 4.604,
 "vcpu": 0,
 "kind": "ERET",
 "from": "host-el1",
-"from_label": "EL1 · Linux (host)",
-"ctx": "NS-EL1 Linux [vhost_vsock]",
 "to": "host-el0-crosvm",
-"to_label": "EL0 · crosvm_security_vm",
 "func": "read ",
-"phase": "vsock",
-"anchor": 6
+"hop": "cv_read"
 },
 {
 "t": 4.61,
 "vcpu": 0,
 "kind": "SVC",
 "from": "host-el0-crosvm",
-"from_label": "EL0 · crosvm_security_vm",
-"ctx": "NS-EL0 crosvm_security_vm [vhost_vsock]",
 "call": "write",
 "func": "write ",
 "frames": [
@@ -303,50 +172,26 @@
 "__pthread_start  ",
 "__start_thread "
 ],
-"phase": "vsock",
-"anchor": 7,
-"title": "VM에 인터럽트",
-"note": "같은 worker가 VM의 인터럽트 eventfd에 써서 가상 인터럽트를 건다.",
+"hop": "cv_irq",
+"ret": 8,
 "to": "host-el1",
-"to_label": "EL1 · Linux (host)"
-},
-{
-"t": 4.616,
-"vcpu": 0,
-"kind": "EXC",
-"from": "host-el0-crosvm",
-"from_label": "EL0 · crosvm_security_vm",
-"ctx": "NS-EL1 Linux [vhost_vsock]",
-"to": "host-el1",
-"to_label": "EL1 · Linux (host)",
-"func": "vectors",
-"ec": 21,
-"at": "write ",
-"phase": "vsock",
-"anchor": 7,
-"ec_name": "SVC"
+"entry": "vectors"
 },
 {
 "t": 4.644,
 "vcpu": 0,
 "kind": "ERET",
 "from": "host-el1",
-"from_label": "EL1 · Linux (host)",
-"ctx": "NS-EL1 Linux [vhost_vsock]",
 "to": "host-el0-crosvm",
-"to_label": "EL0 · crosvm_security_vm",
 "func": "write ",
-"phase": "vsock",
-"anchor": 7
+"hop": "cv_irq"
 },
 {
 "t": 4.813,
 "vcpu": 0,
 "kind": "HVC",
 "from": "host-el1",
-"from_label": "EL1 · Linux (host)",
-"ctx": "NS-EL1 Linux [vcpu0]",
-"call": "pkvm __kvm_adjust_pc",
+"call": "pkvm __kvm_vcpu_run",
 "func": "kvm_arm_vcpu_enter_exit",
 "frames": [
 "kvm_arch_vcpu_ioctl_run",
@@ -358,165 +203,76 @@
 "el0t_64_sync_handler",
 "el0t_64_sync"
 ],
-"phase": "vm",
-"anchor": 8,
-"title": "VM vCPU 실행",
-"note": "crosvm vCPU 스레드: KVM_RUN ioctl → kvm_arch_vcpu_ioctl_run → kvm_arm_vcpu_enter_exit(HVC). pKVM이 가상 인터럽트를 걸어 VM으로 들어간다(ERET).",
+"hop": "vm_enter",
 "to": "el2",
-"to_label": "EL2 · pKVM"
-},
-{
-"t": 4.822,
-"vcpu": 0,
-"kind": "EXC",
-"from": "host-el1",
-"from_label": "EL1 · Linux (host)",
-"ctx": "NS-EL2 pKVM",
-"to": "el2",
-"to_label": "EL2 · pKVM",
-"func": "__kvm_hyp_host_vector",
-"ec": 22,
-"at": "kvm_arm_vcpu_enter_exit",
-"phase": "vm",
-"anchor": 8,
-"ec_name": "HVC"
+"entry": "__kvm_hyp_host_vector"
 },
 {
 "t": 4.883,
 "vcpu": 0,
 "kind": "ERET",
 "from": "el2",
-"from_label": "EL2 · pKVM",
-"ctx": "NS-EL2 pKVM",
 "to": "vm-el1",
-"to_label": "EL1 · Trusty (security VM)",
 "func": "insert_in_run_queue_tail",
-"phase": "vm",
-"anchor": 8
+"hop": "vm_enter"
 },
 {
 "t": 4.91,
 "vcpu": 0,
 "kind": "IRQ",
 "from": "vm-el1",
-"from_label": "EL1 · Trusty (security VM)",
-"ctx": "NS-EL1 Trusty (VM)",
 "to": "vm-el1",
-"to_label": "EL1 · Trusty (security VM)",
 "func": "arm64_irq_current_el_SP0",
 "ec": 21,
 "at": "event_wait_timeout",
-"phase": "vm",
-"anchor": 9,
-"title": "VM Trusty가 인터럽트 처리",
-"note": "VM의 Trusty kernel이 virtio-vsock 인터럽트를 받고, vsock_rx_loop가 데이터를 TIPC 채널로 넘긴다."
+"hop": "vm_irq"
 },
 {
 "t": 8.011,
 "vcpu": 0,
 "kind": "ERET",
 "from": "vm-el1",
-"from_label": "EL1 · Trusty (security VM)",
-"ctx": "NS-EL1 Trusty (VM)",
 "to": "vm-el0-keymint",
-"to_label": "EL0 · keymint TA (security VM)",
 "func": "_trusty_wait",
-"phase": "vm",
-"anchor": 10,
-"title": "VM KeyMint TA가 깨어남",
-"note": "wait()가 돌아온다. KeyMint TA는 binder RPC 서버(RpcState::drainCommands)로 요청을 읽는다."
+"hop": "km_wait"
 },
 {
-"t": 8.145,
+"t": 8.887,
 "vcpu": 0,
 "kind": "SVC",
 "from": "vm-el0-keymint",
-"from_label": "EL0 · keymint TA (security VM)",
-"ctx": "NS-EL0 VM keymint",
 "call": "svc",
 "func": "_trusty_read_msg",
 "frames": [
 "android::RpcState::rpcRec",
+"android::RpcState::processCommand",
 "android::RpcState::getAndExecuteCommand",
 "android::RpcState::drainCommands",
 "ARpcServerTrusty_handleMessage",
 "<tipc::service::Manager<keymint::security_vm::ipc_manager::KmServiceDispatcher<5>, [u8; 0], 5, 16>>::run_event_loop",
 "keymint::security_vm::ipc_manager::start_keymint_ta",
-"keymint_app::main",
-"main"
+"keymint_app::main"
 ],
-"phase": "vm",
-"anchor": 11,
-"title": "RPC 요청 읽기",
-"note": "read_msg: begin 요청의 parcel을 TIPC 메시지에서 꺼낸다.",
+"hop": "km_read",
+"ret": 1436,
 "to": "vm-el1",
-"to_label": "EL1 · Trusty (security VM)"
+"entry": "arm64_sync_exc_lower_el_64",
+"idtrap": "el2"
 },
 {
-"t": 8.158,
-"vcpu": 0,
-"kind": "EXC",
-"from": "vm-el0-keymint",
-"from_label": "EL0 · keymint TA (security VM)",
-"ctx": "NS-EL1 Trusty (VM)",
-"to": "vm-el1",
-"to_label": "EL1 · Trusty (security VM)",
-"func": "arm64_sync_exc_lower_el_64",
-"ec": 21,
-"at": "_trusty_read_msg",
-"phase": "vm",
-"anchor": 11,
-"ec_name": "SVC"
-},
-{
-"t": 8.16,
-"vcpu": 0,
-"kind": "EXC",
-"from": "vm-el1",
-"from_label": "EL1 · Trusty (security VM)",
-"ctx": "NS-EL2 pKVM",
-"to": "el2",
-"to_label": "EL2 · pKVM",
-"func": "__kvm_hyp_vector",
-"ec": 24,
-"at": "arm64_sync_exception",
-"phase": "vm",
-"anchor": 11,
-"ec_name": "MSR/MRS trap"
-},
-{
-"t": 8.173,
-"vcpu": 0,
-"kind": "ERET",
-"from": "el2",
-"from_label": "EL2 · pKVM",
-"ctx": "NS-EL2 pKVM",
-"to": "vm-el1",
-"to_label": "EL1 · Trusty (security VM)",
-"func": "arm64_sync_exception",
-"phase": "vm",
-"anchor": 11
-},
-{
-"t": 8.196,
+"t": 8.914,
 "vcpu": 0,
 "kind": "ERET",
 "from": "vm-el1",
-"from_label": "EL1 · Trusty (security VM)",
-"ctx": "NS-EL1 Trusty (VM)",
 "to": "vm-el0-keymint",
-"to_label": "EL0 · keymint TA (security VM)",
 "func": "_trusty_read_msg",
-"phase": "vm",
-"anchor": 11
+"hop": "km_read"
 },
 {
 "t": 8.963,
 "vcpu": 0,
 "kind": "SVC",
 "from": "vm-el0-keymint",
-"from_label": "EL0 · keymint TA (security VM)",
-"ctx": "NS-EL0 VM keymint",
 "call": "svc",
 "func": "_trusty_gettime",
 "frames": [
@@ -529,78 +285,26 @@
 "ARpcServerTrusty_handleMessage",
 "<tipc::service::Manager<keymint::security_vm::ipc_manager::KmServiceDispatcher<5>, [u8; 0], 5, 16>>::run_event_loop"
 ],
-"phase": "vm",
-"anchor": 12,
-"title": "IKeyMintDevice::begin 실행",
-"note": "BBinder::transact → begin. key blob을 열려면 key 암호화 key가 필요하고, 그 key는 TEE의 hwcrypto가 DICE 정책으로 유도한다.",
+"hop": "km_begin",
+"ret": 0,
 "to": "vm-el1",
-"to_label": "EL1 · Trusty (security VM)"
-},
-{
-"t": 8.978,
-"vcpu": 0,
-"kind": "EXC",
-"from": "vm-el0-keymint",
-"from_label": "EL0 · keymint TA (security VM)",
-"ctx": "NS-EL1 Trusty (VM)",
-"to": "vm-el1",
-"to_label": "EL1 · Trusty (security VM)",
-"func": "arm64_sync_exc_lower_el_64",
-"ec": 21,
-"at": "_trusty_gettime",
-"phase": "vm",
-"anchor": 12,
-"ec_name": "SVC"
-},
-{
-"t": 8.979,
-"vcpu": 0,
-"kind": "EXC",
-"from": "vm-el1",
-"from_label": "EL1 · Trusty (security VM)",
-"ctx": "NS-EL2 pKVM",
-"to": "el2",
-"to_label": "EL2 · pKVM",
-"func": "__kvm_hyp_vector",
-"ec": 24,
-"at": "arm64_sync_exception",
-"phase": "vm",
-"anchor": 12,
-"ec_name": "MSR/MRS trap"
-},
-{
-"t": 8.982,
-"vcpu": 0,
-"kind": "ERET",
-"from": "el2",
-"from_label": "EL2 · pKVM",
-"ctx": "NS-EL2 pKVM",
-"to": "vm-el1",
-"to_label": "EL1 · Trusty (security VM)",
-"func": "arm64_sync_exception",
-"phase": "vm",
-"anchor": 12
+"entry": "arm64_sync_exc_lower_el_64",
+"idtrap": "el2"
 },
 {
 "t": 8.987,
 "vcpu": 0,
 "kind": "ERET",
 "from": "vm-el1",
-"from_label": "EL1 · Trusty (security VM)",
-"ctx": "NS-EL1 Trusty (VM)",
 "to": "vm-el0-keymint",
-"to_label": "EL0 · keymint TA (security VM)",
 "func": "_trusty_gettime",
-"phase": "vm",
-"anchor": 12
+"hop": "km_begin"
 },
 {
 "t": 10.069,
 "vcpu": 0,
 "kind": "SVC",
 "from": "vm-el0-keymint",
-"from_label": "EL0 · keymint TA (security VM)",
-"ctx": "NS-EL0 VM keymint",
 "call": "svc",
 "func": "_trusty_send_msg",
 "frames": [
@@ -613,78 +317,26 @@
 "<keymint::security_vm::retrieve_key_material::VmRetrieveKeyMaterial>::derive_dice_policy_bound_key",
 "<keymint::security_vm::retrieve_key_material::VmRetrieveKeyMaterial as kmr_ta::device::RetrieveKeyMaterial>::kek_context_is_outdated"
 ],
-"phase": "tee",
-"anchor": 13,
-"title": "TEE hwcrypto에 RPC",
-"note": "IHwCryptoKey로 가는 binder RPC. 연결은 AuthMgr로 인증된 vsock이고, 전송로는 virtio-msg over FF-A다.",
+"hop": "km_rpc1",
+"ret": 696,
 "to": "vm-el1",
-"to_label": "EL1 · Trusty (security VM)"
-},
-{
-"t": 10.085,
-"vcpu": 0,
-"kind": "EXC",
-"from": "vm-el0-keymint",
-"from_label": "EL0 · keymint TA (security VM)",
-"ctx": "NS-EL1 Trusty (VM)",
-"to": "vm-el1",
-"to_label": "EL1 · Trusty (security VM)",
-"func": "arm64_sync_exc_lower_el_64",
-"ec": 21,
-"at": "_trusty_send_msg",
-"phase": "tee",
-"anchor": 13,
-"ec_name": "SVC"
-},
-{
-"t": 10.096,
-"vcpu": 0,
-"kind": "EXC",
-"from": "vm-el1",
-"from_label": "EL1 · Trusty (security VM)",
-"ctx": "NS-EL2 pKVM",
-"to": "el2",
-"to_label": "EL2 · pKVM",
-"func": "__kvm_hyp_vector",
-"ec": 24,
-"at": "arm64_sync_exception",
-"phase": "tee",
-"anchor": 13,
-"ec_name": "MSR/MRS trap"
-},
-{
-"t": 10.109,
-"vcpu": 0,
-"kind": "ERET",
-"from": "el2",
-"from_label": "EL2 · pKVM",
-"ctx": "NS-EL2 pKVM",
-"to": "vm-el1",
-"to_label": "EL1 · Trusty (security VM)",
-"func": "arm64_sync_exception",
-"phase": "tee",
-"anchor": 13
+"entry": "arm64_sync_exc_lower_el_64",
+"idtrap": "el2"
 },
 {
 "t": 10.165,
 "vcpu": 0,
 "kind": "ERET",
 "from": "vm-el1",
-"from_label": "EL1 · Trusty (security VM)",
-"ctx": "NS-EL1 Trusty (VM)",
 "to": "vm-el0-keymint",
-"to_label": "EL0 · keymint TA (security VM)",
 "func": "_trusty_send_msg",
-"phase": "tee",
-"anchor": 13
+"hop": "km_rpc1"
 },
 {
 "t": 10.347,
 "vcpu": 0,
 "kind": "HVC",
 "from": "vm-el1",
-"from_label": "EL1 · Trusty (security VM)",
-"ctx": "NS-EL1 Trusty (VM)",
 "call": "FFA_MSG_SEND_DIRECT_REQ2_64",
 "func": "arm_smccc_invoke18",
 "frames": [
@@ -697,36 +349,16 @@
 "<virtio_drivers_and_devices::device::socket::connectionmanager::VsockConnectionManager<vsock::msg::driver::hal::MsgHal, vsock::msg::driver::transpo...",
 "vsock::vsock::vsock_tx_loop::<virtio_drivers_and_devices::device::socket::connectionmanager::VsockConnectionManager<vsock::msg::driver::hal::MsgHal..."
 ],
-"phase": "tee",
-"anchor": 14,
-"title": "FF-A direct request",
-"note": "VM의 vsock::msg driver가 FFA_MSG_SEND_DIRECT_REQ2를 낸다. pKVM(kvm_guest_ffa_handler) → SMC → EL3 SPMD → Hafnium → TEE Trusty. TEE는 메시지를 받아 두고(handle_req_callback) 처리할 thread를 깨우려 HF_INTERRUPT_SEND_IPI를 부른 뒤 바로 응답한다. 응답이 pKVM에 돌아왔을 때 host에 인터럽트가 와 있어 pKVM은 VM 대신 host로 나간다.",
+"hop": "ffa_tx",
+"carries": "EVENT_AVAIL, queue 1 (TX)",
 "to": "el2",
-"to_label": "EL2 · pKVM"
-},
-{
-"t": 10.361,
-"vcpu": 0,
-"kind": "EXC",
-"from": "vm-el1",
-"from_label": "EL1 · Trusty (security VM)",
-"ctx": "NS-EL2 pKVM",
-"to": "el2",
-"to_label": "EL2 · pKVM",
-"func": "__kvm_hyp_vector",
-"ec": 22,
-"at": "arm_smccc_invoke18",
-"phase": "tee",
-"anchor": 14,
-"ec_name": "HVC"
+"entry": "__kvm_hyp_vector"
 },
 {
 "t": 10.373,
 "vcpu": 0,
 "kind": "SMC",
 "from": "el2",
-"from_label": "EL2 · pKVM",
-"ctx": "NS-EL2 pKVM",
 "call": "FFA_MSG_SEND_DIRECT_REQ2_64",
 "func": "arm_smccc_1_2_smc",
 "frames": [
@@ -737,60 +369,33 @@
 "handle_trap",
 "__host_enter_restore_full"
 ],
-"phase": "tee",
-"anchor": 14,
+"hop": "ffa_tx",
 "to": "el3",
-"to_label": "EL3 · BL31 (SPMD)"
-},
-{
-"t": 10.377,
-"vcpu": 0,
-"kind": "EXC",
-"from": "el2",
-"from_label": "EL2 · pKVM",
-"ctx": "EL3 BL31",
-"to": "el3",
-"to_label": "EL3 · BL31 (SPMD)",
-"func": "sync_exception_aarch64",
-"ec": 23,
-"at": "arm_smccc_1_2_smc",
-"phase": "tee",
-"anchor": 14,
-"ec_name": "SMC"
+"entry": "sync_exception_aarch64"
 },
 {
 "t": 10.498,
 "vcpu": 0,
 "kind": "ERET",
 "from": "el3",
-"from_label": "EL3 · BL31 (SPMD)",
-"ctx": "EL3 BL31",
 "to": "s-el2",
-"to_label": "S-EL2 · Hafnium (SPMC)",
 "func": "restore_sys_regs",
-"phase": "tee",
-"anchor": 14
+"hop": "ffa_tx"
 },
 {
 "t": 10.591,
 "vcpu": 0,
 "kind": "ERET",
 "from": "s-el2",
-"from_label": "S-EL2 · Hafnium (SPMC)",
-"ctx": "S-EL2 Hafnium",
 "to": "s-el1",
-"to_label": "S-EL1 · Trusty (TEE)",
 "func": "arm_smccc_invoke18",
-"phase": "tee",
-"anchor": 14
+"hop": "ffa_tx"
 },
 {
 "t": 10.628,
 "vcpu": 0,
 "kind": "HVC",
 "from": "s-el1",
-"from_label": "S-EL1 · Trusty (TEE)",
-"ctx": "S-EL1 Trusty (TEE)",
 "call": "HF_INTERRUPT_SEND_IPI",
 "func": "hvc8",
 "frames": [
@@ -800,75 +405,44 @@
 "initial_thread_func",
 "initial_thread_func"
 ],
-"phase": "tee",
-"anchor": 14,
+"hop": "ffa_tx",
 "to": "s-el2",
-"to_label": "S-EL2 · Hafnium (SPMC)"
-},
-{
-"t": 10.671,
-"vcpu": 0,
-"kind": "EXC",
-"from": "s-el1",
-"from_label": "S-EL1 · Trusty (TEE)",
-"ctx": "S-EL2 Hafnium",
-"to": "s-el2",
-"to_label": "S-EL2 · Hafnium (SPMC)",
-"func": "sync_lower_64",
-"ec": 22,
-"at": "hvc8",
-"phase": "tee",
-"anchor": 14,
-"ec_name": "HVC"
+"entry": "sync_lower_64"
 },
 {
 "t": 10.691,
 "vcpu": 0,
 "kind": "ERET",
 "from": "s-el2",
-"from_label": "S-EL2 · Hafnium (SPMC)",
-"ctx": "S-EL2 Hafnium",
 "to": "s-el1",
-"to_label": "S-EL1 · Trusty (TEE)",
 "func": "hvc8",
-"phase": "tee",
-"anchor": 14
+"hop": "ffa_tx"
 },
 {
 "t": 10.693,
 "vcpu": 0,
 "kind": "IRQ",
 "from": "s-el1",
-"from_label": "S-EL1 · Trusty (TEE)",
-"ctx": "S-EL2 Hafnium",
 "to": "s-el2",
-"to_label": "S-EL2 · Hafnium (SPMC)",
 "func": "fiq_lower_64",
 "ec": 22,
 "at": "hvc8",
-"phase": "tee",
-"anchor": 14
+"hop": "ffa_tx"
 },
 {
 "t": 10.706,
 "vcpu": 0,
 "kind": "ERET",
 "from": "s-el2",
-"from_label": "S-EL2 · Hafnium (SPMC)",
-"ctx": "S-EL2 Hafnium",
 "to": "s-el1",
-"to_label": "S-EL1 · Trusty (TEE)",
 "func": "hvc8",
-"phase": "tee",
-"anchor": 14
+"hop": "ffa_tx"
 },
 {
 "t": 10.718,
 "vcpu": 0,
 "kind": "SMC",
 "from": "s-el1",
-"from_label": "S-EL1 · Trusty (TEE)",
-"ctx": "S-EL1 Trusty (TEE)",
 "call": "FFA_MSG_SEND_DIRECT_RESP2_64",
 "func": "arm_smccc_invoke18",
 "frames": [
@@ -876,91 +450,45 @@
 "initial_thread_func",
 "initial_thread_func"
 ],
-"phase": "tee",
-"anchor": 14,
+"hop": "ffa_tx",
 "to": "s-el2",
-"to_label": "S-EL2 · Hafnium (SPMC)"
-},
-{
-"t": 10.723,
-"vcpu": 0,
-"kind": "EXC",
-"from": "s-el1",
-"from_label": "S-EL1 · Trusty (TEE)",
-"ctx": "S-EL2 Hafnium",
-"to": "s-el2",
-"to_label": "S-EL2 · Hafnium (SPMC)",
-"func": "sync_lower_64",
-"ec": 23,
-"at": "arm_smccc_invoke18",
-"phase": "tee",
-"anchor": 14,
-"ec_name": "SMC"
+"entry": "sync_lower_64"
 },
 {
 "t": 10.801,
 "vcpu": 0,
 "kind": "SMC",
 "from": "s-el2",
-"from_label": "S-EL2 · Hafnium (SPMC)",
-"ctx": "S-EL2 Hafnium",
 "call": "FFA_MSG_SEND_DIRECT_RESP2_64",
 "func": "restore_sys_regs",
 "frames": [],
-"phase": "tee",
-"anchor": 14,
+"hop": "ffa_tx",
 "to": "el3",
-"to_label": "EL3 · BL31 (SPMD)"
-},
-{
-"t": 10.804,
-"vcpu": 0,
-"kind": "EXC",
-"from": "s-el2",
-"from_label": "S-EL2 · Hafnium (SPMC)",
-"ctx": "EL3 BL31",
-"to": "el3",
-"to_label": "EL3 · BL31 (SPMD)",
-"func": "sync_exception_aarch64",
-"ec": 23,
-"at": "restore_sys_regs",
-"phase": "tee",
-"anchor": 14,
-"ec_name": "SMC"
+"entry": "sync_exception_aarch64"
 },
 {
 "t": 10.843,
 "vcpu": 0,
 "kind": "ERET",
 "from": "el3",
-"from_label": "EL3 · BL31 (SPMD)",
-"ctx": "EL3 BL31",
 "to": "el2",
-"to_label": "EL2 · pKVM",
 "func": "arm_smccc_1_2_smc",
-"phase": "tee",
-"anchor": 14
+"hop": "ffa_tx"
 },
 {
 "t": 10.901,
 "vcpu": 0,
 "kind": "ERET",
 "from": "el2",
-"from_label": "EL2 · pKVM",
-"ctx": "NS-EL2 pKVM",
 "to": "host-el1",
-"to_label": "EL1 · Linux (host)",
 "func": "kvm_arm_vcpu_enter_exit",
-"phase": "tee",
-"anchor": 14
+"hop": "ffa_tx"
 },
 {
 "t": 11.243,
 "vcpu": 0,
 "kind": "SMC",
 "from": "host-el1",
-"from_label": "EL1 · Linux (host)",
-"ctx": "NS-EL1 Linux [kworker/0:1]",
 "call": "FFA_NOTIFICATION_INFO_GET_64",
 "func": "arm_smccc_1_2_smc",
 "frames": [
@@ -970,140 +498,69 @@
 "kthread",
 "ret_from_fork"
 ],
-"phase": "tee",
-"anchor": 15,
-"title": "host가 TEE 일거리를 확인",
-"note": "Hafnium이 올린 schedule receiver 인터럽트를 host가 받는다. crosvm의 vCPU 스레드가 밀려나고, kworker의 ffa_sched_recv_irq_work_fn이 FFA_NOTIFICATION_INFO_GET으로 어느 TEE CPU에 일이 있는지 묻는다.",
+"hop": "notif",
 "to": "el2",
-"to_label": "EL2 · pKVM"
-},
-{
-"t": 11.25,
-"vcpu": 0,
-"kind": "EXC",
-"from": "host-el1",
-"from_label": "EL1 · Linux (host)",
-"ctx": "NS-EL2 pKVM",
-"to": "el2",
-"to_label": "EL2 · pKVM",
-"func": "__kvm_hyp_host_vector",
-"ec": 23,
-"at": "arm_smccc_1_2_smc",
-"phase": "tee",
-"anchor": 15,
-"ec_name": "SMC"
+"entry": "__kvm_hyp_host_vector"
 },
 {
 "t": 11.256,
 "vcpu": 0,
 "kind": "SMC",
 "from": "el2",
-"from_label": "EL2 · pKVM",
-"ctx": "NS-EL2 pKVM",
 "call": "FFA_NOTIFICATION_INFO_GET_64",
 "func": "arm_smccc_1_2_smc",
 "frames": [
 "handle_trap",
 "__host_enter_restore_full"
 ],
-"phase": "tee",
-"anchor": 15,
+"hop": "notif",
 "to": "el3",
-"to_label": "EL3 · BL31 (SPMD)"
-},
-{
-"t": 11.259,
-"vcpu": 0,
-"kind": "EXC",
-"from": "el2",
-"from_label": "EL2 · pKVM",
-"ctx": "EL3 BL31",
-"to": "el3",
-"to_label": "EL3 · BL31 (SPMD)",
-"func": "sync_exception_aarch64",
-"ec": 23,
-"at": "arm_smccc_1_2_smc",
-"phase": "tee",
-"anchor": 15,
-"ec_name": "SMC"
+"entry": "sync_exception_aarch64"
 },
 {
 "t": 11.326,
 "vcpu": 0,
 "kind": "ERET",
 "from": "el3",
-"from_label": "EL3 · BL31 (SPMD)",
-"ctx": "EL3 BL31",
 "to": "s-el2",
-"to_label": "S-EL2 · Hafnium (SPMC)",
 "func": "restore_sys_regs",
-"phase": "tee",
-"anchor": 15
+"hop": "notif"
 },
 {
 "t": 11.38,
 "vcpu": 0,
 "kind": "SMC",
 "from": "s-el2",
-"from_label": "S-EL2 · Hafnium (SPMC)",
-"ctx": "S-EL2 Hafnium",
 "call": "FFA_SUCCESS_64",
 "func": "restore_sys_regs",
 "frames": [],
-"phase": "tee",
-"anchor": 15,
+"hop": "notif",
 "to": "el3",
-"to_label": "EL3 · BL31 (SPMD)"
-},
-{
-"t": 11.383,
-"vcpu": 0,
-"kind": "EXC",
-"from": "s-el2",
-"from_label": "S-EL2 · Hafnium (SPMC)",
-"ctx": "EL3 BL31",
-"to": "el3",
-"to_label": "EL3 · BL31 (SPMD)",
-"func": "sync_exception_aarch64",
-"ec": 23,
-"at": "restore_sys_regs",
-"phase": "tee",
-"anchor": 15,
-"ec_name": "SMC"
+"entry": "sync_exception_aarch64"
 },
 {
 "t": 11.41,
 "vcpu": 0,
 "kind": "ERET",
 "from": "el3",
-"from_label": "EL3 · BL31 (SPMD)",
-"ctx": "EL3 BL31",
 "to": "el2",
-"to_label": "EL2 · pKVM",
 "func": "arm_smccc_1_2_smc",
-"phase": "tee",
-"anchor": 15
+"hop": "notif"
 },
 {
 "t": 11.418,
 "vcpu": 0,
 "kind": "ERET",
 "from": "el2",
-"from_label": "EL2 · pKVM",
-"ctx": "NS-EL2 pKVM",
 "to": "host-el1",
-"to_label": "EL1 · Linux (host)",
 "func": "arm_smccc_1_2_smc",
-"phase": "tee",
-"anchor": 15
+"hop": "notif"
 },
 {
 "t": 11.558,
 "vcpu": 0,
 "kind": "SMC",
 "from": "host-el1",
-"from_label": "EL1 · Linux (host)",
-"ctx": "NS-EL1 Linux [trusty-nop-0]",
 "call": "FFA_RUN_32",
 "func": "arm_smccc_1_2_smc",
 "frames": [
@@ -1116,372 +573,99 @@
 "trusty_nop_thread [trusty_core]",
 "kthread"
 ],
-"phase": "tee",
-"anchor": 16,
-"title": "host가 TEE에 CPU를 줌",
-"note": "host Trusty driver의 nop 스레드: trusty_std_call → ffa_run. pKVM이 SMC를 EL3로 넘기고 Hafnium이 Trusty vCPU를 돌린다.",
+"hop": "ffa_run",
 "to": "el2",
-"to_label": "EL2 · pKVM"
-},
-{
-"t": 11.57,
-"vcpu": 0,
-"kind": "EXC",
-"from": "host-el1",
-"from_label": "EL1 · Linux (host)",
-"ctx": "NS-EL2 pKVM",
-"to": "el2",
-"to_label": "EL2 · pKVM",
-"func": "__kvm_hyp_host_vector",
-"ec": 23,
-"at": "arm_smccc_1_2_smc",
-"phase": "tee",
-"anchor": 16,
-"ec_name": "SMC"
+"entry": "__kvm_hyp_host_vector"
 },
 {
 "t": 11.578,
 "vcpu": 0,
 "kind": "SMC",
 "from": "el2",
-"from_label": "EL2 · pKVM",
-"ctx": "NS-EL2 pKVM",
 "call": "FFA_RUN_32",
 "func": "__kvm_hyp_host_forward_smc",
 "frames": [
 "__host_enter_restore_full"
 ],
-"phase": "tee",
-"anchor": 16,
+"hop": "ffa_run",
 "to": "el3",
-"to_label": "EL3 · BL31 (SPMD)"
-},
-{
-"t": 11.579,
-"vcpu": 0,
-"kind": "EXC",
-"from": "el2",
-"from_label": "EL2 · pKVM",
-"ctx": "EL3 BL31",
-"to": "el3",
-"to_label": "EL3 · BL31 (SPMD)",
-"func": "sync_exception_aarch64",
-"ec": 23,
-"at": "__kvm_hyp_host_forward_smc",
-"phase": "tee",
-"anchor": 16,
-"ec_name": "SMC"
+"entry": "sync_exception_aarch64"
 },
 {
 "t": 11.606,
 "vcpu": 0,
 "kind": "ERET",
 "from": "el3",
-"from_label": "EL3 · BL31 (SPMD)",
-"ctx": "EL3 BL31",
 "to": "s-el2",
-"to_label": "S-EL2 · Hafnium (SPMC)",
 "func": "restore_sys_regs",
-"phase": "tee",
-"anchor": 16
+"hop": "ffa_run"
 },
 {
 "t": 11.653,
 "vcpu": 0,
 "kind": "ERET",
 "from": "s-el2",
-"from_label": "S-EL2 · Hafnium (SPMC)",
-"ctx": "S-EL2 Hafnium",
 "to": "s-el1",
-"to_label": "S-EL1 · Trusty (TEE)",
 "func": "arm_smccc_invoke18",
-"phase": "tee",
-"anchor": 16
+"hop": "ffa_run"
 },
 {
 "t": 11.665,
 "vcpu": 0,
 "kind": "IRQ",
 "from": "s-el1",
-"from_label": "S-EL1 · Trusty (TEE)",
-"ctx": "S-EL1 Trusty (TEE)",
 "to": "s-el1",
-"to_label": "S-EL1 · Trusty (TEE)",
 "func": "arm64_irq_current_el_SP0",
 "ec": 21,
 "at": "sm_wait_for_smcall.cfi",
-"phase": "tee",
-"anchor": 16
+"hop": "ffa_run"
 },
 {
 "t": 12.101,
 "vcpu": 0,
 "kind": "ERET",
 "from": "s-el1",
-"from_label": "S-EL1 · Trusty (TEE)",
-"ctx": "S-EL1 Trusty (TEE)",
 "to": "s-el0-hwcryptohal",
-"to_label": "S-EL0 · hwcryptohal TA",
 "func": "_trusty_wait",
-"phase": "tee",
-"anchor": 17,
-"title": "hwcrypto HAL TA가 깨어남",
-"note": "TEE Trusty가 vsock 메시지를 hwcryptohal TA의 채널에 넣고 wait()를 돌려준다."
+"hop": "hal_wait"
 },
 {
-"t": 12.255,
+"t": 12.32,
 "vcpu": 0,
 "kind": "SVC",
 "from": "s-el0-hwcryptohal",
-"from_label": "S-EL0 · hwcryptohal TA",
-"ctx": "S-EL0 hwcryptohal",
 "call": "svc",
 "func": "_trusty_read_msg",
 "frames": [
 "android::RpcState::rpcRec",
+"android::RpcState::processCommand",
 "android::RpcState::getAndExecuteCommand",
 "android::RpcState::drainCommands",
 "ARpcServerTrusty_handleMessage",
 "<tipc::raw::event_loop::EventLoop<rpcbinder::server::trusty::RpcServer>>::run",
 "hwcryptohalserver_app::main ",
-"std::rt::lang_start::<()>::{closure#0} ",
-"main"
+"std::rt::lang_start::<()>::{closure#0} "
 ],
-"phase": "tee",
-"anchor": 18,
-"title": "RPC 요청 읽기 (TEE)",
-"note": "hwcryptohal TA도 binder RPC 서버다. 요청 parcel을 읽는다.",
+"hop": "hal_read",
+"ret": 680,
 "to": "s-el1",
-"to_label": "S-EL1 · Trusty (TEE)"
+"entry": "arm64_sync_exc_lower_el_64",
+"idtrap": "s-el2"
 },
 {
-"t": 12.266,
-"vcpu": 0,
-"kind": "EXC",
-"from": "s-el0-hwcryptohal",
-"from_label": "S-EL0 · hwcryptohal TA",
-"ctx": "S-EL1 Trusty (TEE)",
-"to": "s-el1",
-"to_label": "S-EL1 · Trusty (TEE)",
-"func": "arm64_sync_exc_lower_el_64",
-"ec": 21,
-"at": "_trusty_read_msg",
-"phase": "tee",
-"anchor": 18,
-"ec_name": "SVC"
-},
-{
-"t": 12.269,
-"vcpu": 0,
-"kind": "EXC",
-"from": "s-el1",
-"from_label": "S-EL1 · Trusty (TEE)",
-"ctx": "S-EL2 Hafnium",
-"to": "s-el2",
-"to_label": "S-EL2 · Hafnium (SPMC)",
-"func": "sync_lower_64",
-"ec": 24,
-"at": "arm64_sync_exception",
-"phase": "tee",
-"anchor": 18,
-"ec_name": "MSR/MRS trap"
-},
-{
-"t": 12.277,
-"vcpu": 0,
-"kind": "ERET",
-"from": "s-el2",
-"from_label": "S-EL2 · Hafnium (SPMC)",
-"ctx": "S-EL2 Hafnium",
-"to": "s-el1",
-"to_label": "S-EL1 · Trusty (TEE)",
-"func": "arm64_sync_exception",
-"phase": "tee",
-"anchor": 18
-},
-{
-"t": 12.304,
+"t": 12.359,
 "vcpu": 0,
 "kind": "ERET",
 "from": "s-el1",
-"from_label": "S-EL1 · Trusty (TEE)",
-"ctx": "S-EL1 Trusty (TEE)",
 "to": "s-el0-hwcryptohal",
-"to_label": "S-EL0 · hwcryptohal TA",
 "func": "_trusty_read_msg",
-"phase": "tee",
-"anchor": 18
-},
-{
-"t": 12.625,
-"vcpu": 0,
-"kind": "SVC",
-"from": "s-el0-hwcryptohal",
-"from_label": "S-EL0 · hwcryptohal TA",
-"ctx": "S-EL0 hwcryptohal",
-"call": "svc",
-"func": "_trusty_connect",
-"frames": [
-"<hwcryptohalplatform::device_keys::TrustyDeviceKeys as hwcryptohalinterfaces::device_keys::DeviceKeys>::derive_caller_unique_key",
-"<hwcryptohalserver::service_encryption_key::EncryptionHeader>::derive_raw_service_encryption_key",
-"<hwcryptohalserver::service_encryption_key::EncryptionHeader>::decrypt_content_service_encryption_key",
-"<hwcryptohalserver::hwcrypto_device_key::HwCryptoKey>::derive_dice_policy_bound_key",
-"<hwcryptohalserver::hwcrypto_device_key::HwCryptoKey as android_hardware_security_see_hwcrypto::aidl::android::hardware::security::see::hwcrypto::I...",
-"<binder::native::Binder<android_hardware_security_see_hwcrypto::aidl::android::hardware::security::see::hwcrypto::IHwCryptoKey::BnHwCryptoKey> as b...",
-"ABBinder::onTransact",
-"android::BBinder::transact"
-],
-"phase": "tee",
-"anchor": 19,
-"title": "DICE 정책에 묶인 key 유도",
-"note": "TrustyDeviceKeys::derive_caller_unique_key: 호출자(VM KeyMint)의 DICE 정책으로 key를 유도하려고 HWKEY 서비스에 연결한다.",
-"to": "s-el1",
-"to_label": "S-EL1 · Trusty (TEE)"
-},
-{
-"t": 12.638,
-"vcpu": 0,
-"kind": "EXC",
-"from": "s-el0-hwcryptohal",
-"from_label": "S-EL0 · hwcryptohal TA",
-"ctx": "S-EL1 Trusty (TEE)",
-"to": "s-el1",
-"to_label": "S-EL1 · Trusty (TEE)",
-"func": "arm64_sync_exc_lower_el_64",
-"ec": 21,
-"at": "_trusty_connect",
-"phase": "tee",
-"anchor": 19,
-"ec_name": "SVC"
-},
-{
-"t": 12.64,
-"vcpu": 0,
-"kind": "EXC",
-"from": "s-el1",
-"from_label": "S-EL1 · Trusty (TEE)",
-"ctx": "S-EL2 Hafnium",
-"to": "s-el2",
-"to_label": "S-EL2 · Hafnium (SPMC)",
-"func": "sync_lower_64",
-"ec": 24,
-"at": "arm64_sync_exception",
-"phase": "tee",
-"anchor": 19,
-"ec_name": "MSR/MRS trap"
-},
-{
-"t": 12.648,
-"vcpu": 0,
-"kind": "ERET",
-"from": "s-el2",
-"from_label": "S-EL2 · Hafnium (SPMC)",
-"ctx": "S-EL2 Hafnium",
-"to": "s-el1",
-"to_label": "S-EL1 · Trusty (TEE)",
-"func": "arm64_sync_exception",
-"phase": "tee",
-"anchor": 19
-},
-{
-"t": 12.786,
-"vcpu": 0,
-"kind": "ERET",
-"from": "s-el1",
-"from_label": "S-EL1 · Trusty (TEE)",
-"ctx": "S-EL1 Trusty (TEE)",
-"to": "s-el0-hwcrypto",
-"to_label": "S-EL0 · hwcrypto TA",
-"func": "_trusty_wait",
-"phase": "tee",
-"anchor": 19
-},
-{
-"t": 12.794,
-"vcpu": 0,
-"kind": "SVC",
-"from": "s-el0-hwcrypto",
-"from_label": "S-EL0 · hwcrypto TA",
-"ctx": "S-EL0 hwcrypto",
-"call": "svc",
-"func": "_trusty_accept2",
-"frames": [
-"port_event_handler_proc.cfi",
-"main",
-"libc_start_main_stage2"
-],
-"phase": "tee",
-"anchor": 20,
-"title": "HWKEY TA가 연결을 받음",
-"note": "hwcrypto TA(HWKEY 제공자)가 연결을 받는다. 장치 고유 key(HBK)는 이 TA 안에만 있다.",
-"to": "s-el1",
-"to_label": "S-EL1 · Trusty (TEE)"
-},
-{
-"t": 12.799,
-"vcpu": 0,
-"kind": "EXC",
-"from": "s-el0-hwcrypto",
-"from_label": "S-EL0 · hwcrypto TA",
-"ctx": "S-EL1 Trusty (TEE)",
-"to": "s-el1",
-"to_label": "S-EL1 · Trusty (TEE)",
-"func": "arm64_sync_exc_lower_el_64",
-"ec": 21,
-"at": "_trusty_accept2",
-"phase": "tee",
-"anchor": 20,
-"ec_name": "SVC"
-},
-{
-"t": 12.801,
-"vcpu": 0,
-"kind": "EXC",
-"from": "s-el1",
-"from_label": "S-EL1 · Trusty (TEE)",
-"ctx": "S-EL2 Hafnium",
-"to": "s-el2",
-"to_label": "S-EL2 · Hafnium (SPMC)",
-"func": "sync_lower_64",
-"ec": 24,
-"at": "arm64_sync_exception",
-"phase": "tee",
-"anchor": 20,
-"ec_name": "MSR/MRS trap"
-},
-{
-"t": 12.81,
-"vcpu": 0,
-"kind": "ERET",
-"from": "s-el2",
-"from_label": "S-EL2 · Hafnium (SPMC)",
-"ctx": "S-EL2 Hafnium",
-"to": "s-el1",
-"to_label": "S-EL1 · Trusty (TEE)",
-"func": "arm64_sync_exception",
-"phase": "tee",
-"anchor": 20
-},
-{
-"t": 12.858,
-"vcpu": 0,
-"kind": "ERET",
-"from": "s-el1",
-"from_label": "S-EL1 · Trusty (TEE)",
-"ctx": "S-EL1 Trusty (TEE)",
-"to": "s-el0-hwcrypto",
-"to_label": "S-EL0 · hwcrypto TA",
-"func": "_trusty_accept2",
-"phase": "tee",
-"anchor": 20
+"hop": "hal_read"
 },
 {
 "t": 14.431,
 "vcpu": 0,
 "kind": "SVC",
 "from": "s-el0-hwcryptohal",
-"from_label": "S-EL0 · hwcryptohal TA",
-"ctx": "S-EL0 hwcryptohal",
 "call": "svc",
 "func": "_trusty_send_msg",
 "frames": [
@@ -1494,78 +678,35 @@
 "<binder::native::Binder<android_hardware_security_see_hwcrypto::aidl::android::hardware::security::see::hwcrypto::IHwCryptoKey::BnHwCryptoKey> as b...",
 "ABBinder::onTransact"
 ],
-"phase": "tee",
-"anchor": 21,
-"title": "Hwkey::derive 요청",
-"note": "hwcryptohal이 key 유도 요청을 HWKEY에 보낸다.",
+"hop": "hk1_req",
+"ret": 92,
 "to": "s-el1",
-"to_label": "S-EL1 · Trusty (TEE)"
-},
-{
-"t": 14.445,
-"vcpu": 0,
-"kind": "EXC",
-"from": "s-el0-hwcryptohal",
-"from_label": "S-EL0 · hwcryptohal TA",
-"ctx": "S-EL1 Trusty (TEE)",
-"to": "s-el1",
-"to_label": "S-EL1 · Trusty (TEE)",
-"func": "arm64_sync_exc_lower_el_64",
-"ec": 21,
-"at": "_trusty_send_msg",
-"phase": "tee",
-"anchor": 21,
-"ec_name": "SVC"
-},
-{
-"t": 14.448,
-"vcpu": 0,
-"kind": "EXC",
-"from": "s-el1",
-"from_label": "S-EL1 · Trusty (TEE)",
-"ctx": "S-EL2 Hafnium",
-"to": "s-el2",
-"to_label": "S-EL2 · Hafnium (SPMC)",
-"func": "sync_lower_64",
-"ec": 24,
-"at": "arm64_sync_exception",
-"phase": "tee",
-"anchor": 21,
-"ec_name": "MSR/MRS trap"
-},
-{
-"t": 14.468,
-"vcpu": 0,
-"kind": "ERET",
-"from": "s-el2",
-"from_label": "S-EL2 · Hafnium (SPMC)",
-"ctx": "S-EL2 Hafnium",
-"to": "s-el1",
-"to_label": "S-EL1 · Trusty (TEE)",
-"func": "arm64_sync_exception",
-"phase": "tee",
-"anchor": 21
+"entry": "arm64_sync_exc_lower_el_64",
+"idtrap": "s-el2"
 },
 {
 "t": 14.509,
 "vcpu": 0,
 "kind": "ERET",
 "from": "s-el1",
-"from_label": "S-EL1 · Trusty (TEE)",
-"ctx": "S-EL1 Trusty (TEE)",
 "to": "s-el0-hwcryptohal",
-"to_label": "S-EL0 · hwcryptohal TA",
 "func": "_trusty_send_msg",
-"phase": "tee",
-"anchor": 21
+"hop": "hk1_req"
+},
+{
+"t": 14.621,
+"vcpu": 0,
+"kind": "ERET",
+"from": "s-el1",
+"to": "s-el0-hwcrypto",
+"func": "_trusty_wait",
+"hop": "hk1_wait"
 },
 {
 "t": 14.858,
 "vcpu": 0,
 "kind": "SVC",
 "from": "s-el0-hwcrypto",
-"from_label": "S-EL0 · hwcrypto TA",
-"ctx": "S-EL0 hwcrypto",
 "call": "svc",
 "func": "_trusty_send_msg",
 "frames": [
@@ -1573,78 +714,26 @@
 "main",
 "libc_start_main_stage2"
 ],
-"phase": "tee",
-"anchor": 22,
-"title": "HWKEY가 유도한 key를 돌려줌",
-"note": "hwkey_chan_handle_msg: HBK와 요청의 context로 key를 유도해 답한다.",
+"hop": "hk1_rep",
+"ret": 92,
 "to": "s-el1",
-"to_label": "S-EL1 · Trusty (TEE)"
-},
-{
-"t": 14.864,
-"vcpu": 0,
-"kind": "EXC",
-"from": "s-el0-hwcrypto",
-"from_label": "S-EL0 · hwcrypto TA",
-"ctx": "S-EL1 Trusty (TEE)",
-"to": "s-el1",
-"to_label": "S-EL1 · Trusty (TEE)",
-"func": "arm64_sync_exc_lower_el_64",
-"ec": 21,
-"at": "_trusty_send_msg",
-"phase": "tee",
-"anchor": 22,
-"ec_name": "SVC"
-},
-{
-"t": 14.866,
-"vcpu": 0,
-"kind": "EXC",
-"from": "s-el1",
-"from_label": "S-EL1 · Trusty (TEE)",
-"ctx": "S-EL2 Hafnium",
-"to": "s-el2",
-"to_label": "S-EL2 · Hafnium (SPMC)",
-"func": "sync_lower_64",
-"ec": 24,
-"at": "arm64_sync_exception",
-"phase": "tee",
-"anchor": 22,
-"ec_name": "MSR/MRS trap"
-},
-{
-"t": 14.885,
-"vcpu": 0,
-"kind": "ERET",
-"from": "s-el2",
-"from_label": "S-EL2 · Hafnium (SPMC)",
-"ctx": "S-EL2 Hafnium",
-"to": "s-el1",
-"to_label": "S-EL1 · Trusty (TEE)",
-"func": "arm64_sync_exception",
-"phase": "tee",
-"anchor": 22
+"entry": "arm64_sync_exc_lower_el_64",
+"idtrap": "s-el2"
 },
 {
 "t": 14.913,
 "vcpu": 0,
 "kind": "ERET",
 "from": "s-el1",
-"from_label": "S-EL1 · Trusty (TEE)",
-"ctx": "S-EL1 Trusty (TEE)",
 "to": "s-el0-hwcrypto",
-"to_label": "S-EL0 · hwcrypto TA",
 "func": "_trusty_send_msg",
-"phase": "tee",
-"anchor": 22
+"hop": "hk1_rep"
 },
 {
 "t": 15.193,
 "vcpu": 0,
 "kind": "SVC",
 "from": "s-el0-hwcryptohal",
-"from_label": "S-EL0 · hwcryptohal TA",
-"ctx": "S-EL0 hwcryptohal",
 "call": "svc",
 "func": "_trusty_read_msg",
 "frames": [
@@ -1657,326 +746,210 @@
 "<binder::native::Binder<android_hardware_security_see_hwcrypto::aidl::android::hardware::security::see::hwcrypto::IHwCryptoKey::BnHwCryptoKey> as b...",
 "ABBinder::onTransact"
 ],
-"phase": "tee",
-"anchor": 23,
-"title": "유도 결과 수신",
-"note": "hwcryptohal이 HWKEY의 답을 읽는다.",
+"hop": "hk1_read",
+"ret": 92,
 "to": "s-el1",
-"to_label": "S-EL1 · Trusty (TEE)"
-},
-{
-"t": 15.207,
-"vcpu": 0,
-"kind": "EXC",
-"from": "s-el0-hwcryptohal",
-"from_label": "S-EL0 · hwcryptohal TA",
-"ctx": "S-EL1 Trusty (TEE)",
-"to": "s-el1",
-"to_label": "S-EL1 · Trusty (TEE)",
-"func": "arm64_sync_exc_lower_el_64",
-"ec": 21,
-"at": "_trusty_read_msg",
-"phase": "tee",
-"anchor": 23,
-"ec_name": "SVC"
-},
-{
-"t": 15.209,
-"vcpu": 0,
-"kind": "EXC",
-"from": "s-el1",
-"from_label": "S-EL1 · Trusty (TEE)",
-"ctx": "S-EL2 Hafnium",
-"to": "s-el2",
-"to_label": "S-EL2 · Hafnium (SPMC)",
-"func": "sync_lower_64",
-"ec": 24,
-"at": "arm64_sync_exception",
-"phase": "tee",
-"anchor": 23,
-"ec_name": "MSR/MRS trap"
-},
-{
-"t": 15.227,
-"vcpu": 0,
-"kind": "ERET",
-"from": "s-el2",
-"from_label": "S-EL2 · Hafnium (SPMC)",
-"ctx": "S-EL2 Hafnium",
-"to": "s-el1",
-"to_label": "S-EL1 · Trusty (TEE)",
-"func": "arm64_sync_exception",
-"phase": "tee",
-"anchor": 23
+"entry": "arm64_sync_exc_lower_el_64",
+"idtrap": "s-el2"
 },
 {
 "t": 15.246,
 "vcpu": 0,
 "kind": "ERET",
 "from": "s-el1",
-"from_label": "S-EL1 · Trusty (TEE)",
-"ctx": "S-EL1 Trusty (TEE)",
 "to": "s-el0-hwcryptohal",
-"to_label": "S-EL0 · hwcryptohal TA",
 "func": "_trusty_read_msg",
-"phase": "tee",
-"anchor": 23
+"hop": "hk1_read"
 },
 {
-"t": 15.624,
+"t": 28.407,
 "vcpu": 0,
 "kind": "SVC",
 "from": "s-el0-hwcryptohal",
-"from_label": "S-EL0 · hwcryptohal TA",
-"ctx": "S-EL0 hwcryptohal",
-"call": "svc",
-"func": "_trusty_connect",
-"frames": [
-"rpcbinder::session::request_fd_wrapper",
-"android::RpcSession::setupPreconnectedClient::$_0::operator",
-"ARpcSession_setupPreconnectedClient",
-"authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
-"<hwcryptohalplatform::client_identification::TrustyDiceIdentification as hwcryptohalplatform::client_identification::TrustyClientIdentification>::c...",
-"<hwcryptohalplatform::client_identification::TrustyClientIdentificationImpl as hwcryptohalinterfaces::client_identification::ClientIdentification>:...",
-"<hwcryptohalserver::hwcrypto_device_key::HwCryptoKey>::derive_dice_policy_bound_key",
-"<hwcryptohalserver::hwcrypto_device_key::HwCryptoKey as android_hardware_security_see_hwcrypto::aidl::android::hardware::security::see::hwcrypto::I..."
-],
-"phase": "tee",
-"anchor": 24,
-"title": "AuthMgr-BE에 연결",
-"note": "RpcSession::setupPreconnectedClient: hwcryptohal이 AuthMgr-BE에 binder RPC 연결을 연다.",
-"to": "s-el1",
-"to_label": "S-EL1 · Trusty (TEE)"
-},
-{
-"t": 15.638,
-"vcpu": 0,
-"kind": "EXC",
-"from": "s-el0-hwcryptohal",
-"from_label": "S-EL0 · hwcryptohal TA",
-"ctx": "S-EL1 Trusty (TEE)",
-"to": "s-el1",
-"to_label": "S-EL1 · Trusty (TEE)",
-"func": "arm64_sync_exc_lower_el_64",
-"ec": 21,
-"at": "_trusty_connect",
-"phase": "tee",
-"anchor": 24,
-"ec_name": "SVC"
-},
-{
-"t": 15.641,
-"vcpu": 0,
-"kind": "EXC",
-"from": "s-el1",
-"from_label": "S-EL1 · Trusty (TEE)",
-"ctx": "S-EL2 Hafnium",
-"to": "s-el2",
-"to_label": "S-EL2 · Hafnium (SPMC)",
-"func": "sync_lower_64",
-"ec": 24,
-"at": "arm64_sync_exception",
-"phase": "tee",
-"anchor": 24,
-"ec_name": "MSR/MRS trap"
-},
-{
-"t": 15.662,
-"vcpu": 0,
-"kind": "ERET",
-"from": "s-el2",
-"from_label": "S-EL2 · Hafnium (SPMC)",
-"ctx": "S-EL2 Hafnium",
-"to": "s-el1",
-"to_label": "S-EL1 · Trusty (TEE)",
-"func": "arm64_sync_exception",
-"phase": "tee",
-"anchor": 24
-},
-{
-"t": 15.778,
-"vcpu": 0,
-"kind": "ERET",
-"from": "s-el1",
-"from_label": "S-EL1 · Trusty (TEE)",
-"ctx": "S-EL1 Trusty (TEE)",
-"to": "s-el0-authmgr-be",
-"to_label": "S-EL0 · authmgr-be TA",
-"func": "_trusty_wait",
-"phase": "tee",
-"anchor": 24
-},
-{
-"t": 15.785,
-"vcpu": 0,
-"kind": "SVC",
-"from": "s-el0-authmgr-be",
-"from_label": "S-EL0 · authmgr-be TA",
-"ctx": "S-EL0 authmgr-be",
-"call": "svc",
-"func": "_trusty_accept2",
-"frames": [
-"authmgr_be_app::main ",
-"std::rt::lang_start::<()>::{closure#0} ",
-"main",
-"libc_start_main_stage2"
-],
-"phase": "tee",
-"anchor": 25,
-"title": "AuthMgr-BE가 연결을 받음",
-"note": "authmgr_be_app::main → accept2 → ARpcServerTrusty_handleConnect.",
-"to": "s-el1",
-"to_label": "S-EL1 · Trusty (TEE)"
-},
-{
-"t": 15.792,
-"vcpu": 0,
-"kind": "EXC",
-"from": "s-el0-authmgr-be",
-"from_label": "S-EL0 · authmgr-be TA",
-"ctx": "S-EL1 Trusty (TEE)",
-"to": "s-el1",
-"to_label": "S-EL1 · Trusty (TEE)",
-"func": "arm64_sync_exc_lower_el_64",
-"ec": 21,
-"at": "_trusty_accept2",
-"phase": "tee",
-"anchor": 25,
-"ec_name": "SVC"
-},
-{
-"t": 15.794,
-"vcpu": 0,
-"kind": "EXC",
-"from": "s-el1",
-"from_label": "S-EL1 · Trusty (TEE)",
-"ctx": "S-EL2 Hafnium",
-"to": "s-el2",
-"to_label": "S-EL2 · Hafnium (SPMC)",
-"func": "sync_lower_64",
-"ec": 24,
-"at": "arm64_sync_exception",
-"phase": "tee",
-"anchor": 25,
-"ec_name": "MSR/MRS trap"
-},
-{
-"t": 15.815,
-"vcpu": 0,
-"kind": "ERET",
-"from": "s-el2",
-"from_label": "S-EL2 · Hafnium (SPMC)",
-"ctx": "S-EL2 Hafnium",
-"to": "s-el1",
-"to_label": "S-EL1 · Trusty (TEE)",
-"func": "arm64_sync_exception",
-"phase": "tee",
-"anchor": 25
-},
-{
-"t": 15.85,
-"vcpu": 0,
-"kind": "ERET",
-"from": "s-el1",
-"from_label": "S-EL1 · Trusty (TEE)",
-"ctx": "S-EL1 Trusty (TEE)",
-"to": "s-el0-authmgr-be",
-"to_label": "S-EL0 · authmgr-be TA",
-"func": "_trusty_accept2",
-"phase": "tee",
-"anchor": 25
-},
-{
-"t": 16.18,
-"vcpu": 0,
-"kind": "SVC",
-"from": "s-el0-hwcryptohal",
-"from_label": "S-EL0 · hwcryptohal TA",
-"ctx": "S-EL0 hwcryptohal",
 "call": "svc",
 "func": "_trusty_send_msg",
 "frames": [
 "android::RpcTransportTipcTrusty::interruptableWriteFully ",
-"android::RpcSession::setupPreconnectedClient::$_0::operator",
-"ARpcSession_setupPreconnectedClient",
-"authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
-"<hwcryptohalplatform::client_identification::TrustyDiceIdentification as hwcryptohalplatform::client_identification::TrustyClientIdentification>::c...",
-"<hwcryptohalplatform::client_identification::TrustyClientIdentificationImpl as hwcryptohalinterfaces::client_identification::ClientIdentification>:...",
-"<hwcryptohalserver::hwcrypto_device_key::HwCryptoKey>::derive_dice_policy_bound_key",
-"<hwcryptohalserver::hwcrypto_device_key::HwCryptoKey as android_hardware_security_see_hwcrypto::aidl::android::hardware::security::see::hwcrypto::I..."
+"android::RpcState::rpcSend",
+"android::RpcState::transactInternal",
+"android::RpcSession::transact",
+"android::BpBinder::transact",
+"AIBinder_transact",
+"<authmgr_dice_policy_matching_aidl::aidl::android::trusty::dice::policy::matching::IAuthMgrDICEPolicyMatching::BpAuthMgrDICEPolicyMatching as authm...",
+"<hwcryptohalplatform::client_identification::TrustyDiceIdentification as hwcryptohalplatform::client_identification::TrustyClientIdentification>::c..."
 ],
-"phase": "tee",
-"anchor": 26,
-"title": "hwcryptohal이 RPC를 보냄",
-"note": "RpcTransportTipcTrusty::interruptableWriteFully → send_msg.",
+"hop": "am_req",
+"ret": 608,
 "to": "s-el1",
-"to_label": "S-EL1 · Trusty (TEE)"
+"entry": "arm64_sync_exc_lower_el_64",
+"idtrap": "s-el2"
 },
 {
-"t": 16.194,
-"vcpu": 0,
-"kind": "EXC",
-"from": "s-el0-hwcryptohal",
-"from_label": "S-EL0 · hwcryptohal TA",
-"ctx": "S-EL1 Trusty (TEE)",
-"to": "s-el1",
-"to_label": "S-EL1 · Trusty (TEE)",
-"func": "arm64_sync_exc_lower_el_64",
-"ec": 21,
-"at": "_trusty_send_msg",
-"phase": "tee",
-"anchor": 26,
-"ec_name": "SVC"
-},
-{
-"t": 16.196,
-"vcpu": 0,
-"kind": "EXC",
-"from": "s-el1",
-"from_label": "S-EL1 · Trusty (TEE)",
-"ctx": "S-EL2 Hafnium",
-"to": "s-el2",
-"to_label": "S-EL2 · Hafnium (SPMC)",
-"func": "sync_lower_64",
-"ec": 24,
-"at": "arm64_sync_exception",
-"phase": "tee",
-"anchor": 26,
-"ec_name": "MSR/MRS trap"
-},
-{
-"t": 16.216,
-"vcpu": 0,
-"kind": "ERET",
-"from": "s-el2",
-"from_label": "S-EL2 · Hafnium (SPMC)",
-"ctx": "S-EL2 Hafnium",
-"to": "s-el1",
-"to_label": "S-EL1 · Trusty (TEE)",
-"func": "arm64_sync_exception",
-"phase": "tee",
-"anchor": 26
-},
-{
-"t": 16.243,
+"t": 28.458,
 "vcpu": 0,
 "kind": "ERET",
 "from": "s-el1",
-"from_label": "S-EL1 · Trusty (TEE)",
-"ctx": "S-EL1 Trusty (TEE)",
 "to": "s-el0-hwcryptohal",
-"to_label": "S-EL0 · hwcryptohal TA",
 "func": "_trusty_send_msg",
-"phase": "tee",
-"anchor": 26
+"hop": "am_req"
 },
 {
-"t": 22.898,
+"t": 28.551,
+"vcpu": 0,
+"kind": "ERET",
+"from": "s-el1",
+"to": "s-el0-authmgr-be",
+"func": "_trusty_wait",
+"hop": "am_wait"
+},
+{
+"t": 31.698,
+"vcpu": 0,
+"kind": "SVC",
+"from": "s-el0-authmgr-be",
+"call": "svc",
+"func": "_trusty_send_msg",
+"frames": [
+"android::RpcTransportTipcTrusty::interruptableWriteFully ",
+"android::RpcState::rpcSend",
+"android::RpcState::processCommand",
+"android::RpcState::getAndExecuteCommand",
+"android::RpcState::drainCommands",
+"ARpcServerTrusty_handleMessage",
+"authmgr_be_lib::server::main_loop",
+"authmgr_be_app::main "
+],
+"hop": "am_rep",
+"ret": 44,
+"to": "s-el1",
+"entry": "arm64_sync_exc_lower_el_64",
+"idtrap": "s-el2"
+},
+{
+"t": 31.748,
+"vcpu": 0,
+"kind": "ERET",
+"from": "s-el1",
+"to": "s-el0-authmgr-be",
+"func": "_trusty_send_msg",
+"hop": "am_rep"
+},
+{
+"t": 36.798,
+"vcpu": 1,
+"kind": "SVC",
+"from": "s-el0-hwcryptohal",
+"call": "svc",
+"func": "_trusty_send_msg",
+"frames": [
+"<hwkey::Hwkey>::derive ",
+"<hwcryptohalplatform::device_keys::TrustyDeviceKeys as hwcryptohalinterfaces::device_keys::DeviceKeys>::derive_caller_unique_key",
+"<hwcryptohalserver::hwcrypto_device_key::HwCryptoKey>::derive_dice_policy_bound_key",
+"<hwcryptohalserver::hwcrypto_device_key::HwCryptoKey as android_hardware_security_see_hwcrypto::aidl::android::hardware::security::see::hwcrypto::I...",
+"<binder::native::Binder<android_hardware_security_see_hwcrypto::aidl::android::hardware::security::see::hwcrypto::IHwCryptoKey::BnHwCryptoKey> as b...",
+"ABBinder::onTransact",
+"android::BBinder::transact",
+"android::RpcState::processCommand"
+],
+"hop": "hk2_req",
+"ret": 481,
+"to": "s-el1",
+"entry": "arm64_sync_exc_lower_el_64",
+"idtrap": "s-el2"
+},
+{
+"t": 36.849,
+"vcpu": 1,
+"kind": "ERET",
+"from": "s-el1",
+"to": "s-el0-hwcryptohal",
+"func": "_trusty_send_msg",
+"hop": "hk2_req"
+},
+{
+"t": 39.481,
+"vcpu": 1,
+"kind": "SVC",
+"from": "s-el0-hwcrypto",
+"call": "svc",
+"func": "_trusty_send_msg",
+"frames": [
+"chan_event_handler_proc.cfi",
+"main",
+"libc_start_main_stage2"
+],
+"hop": "hk2_rep",
+"ret": 92,
+"to": "s-el1",
+"entry": "arm64_sync_exc_lower_el_64",
+"idtrap": "s-el2"
+},
+{
+"t": 39.618,
+"vcpu": 1,
+"kind": "ERET",
+"from": "s-el1",
+"to": "s-el0-hwcrypto",
+"func": "_trusty_send_msg",
+"hop": "hk2_rep"
+},
+{
+"t": 39.868,
+"vcpu": 1,
+"kind": "ERET",
+"from": "s-el1",
+"to": "s-el0-hwcryptohal",
+"func": "_trusty_wait",
+"hop": "hk2_wait"
+},
+{
+"t": 40.971,
+"vcpu": 1,
+"kind": "SVC",
+"from": "s-el0-hwcryptohal",
+"call": "svc",
+"func": "_trusty_send_msg",
+"frames": [
+"android::RpcTransportTipcTrusty::interruptableWriteFully ",
+"android::RpcState::rpcSend",
+"android::RpcState::processCommand",
+"android::RpcState::getAndExecuteCommand",
+"android::RpcState::drainCommands",
+"ARpcServerTrusty_handleMessage",
+"<tipc::raw::event_loop::EventLoop<rpcbinder::server::trusty::RpcServer>>::run",
+"hwcryptohalserver_app::main "
+],
+"hop": "hal_rep",
+"ret": 72,
+"to": "s-el1",
+"entry": "arm64_sync_exc_lower_el_64",
+"idtrap": "s-el2"
+},
+{
+"t": 41.027,
+"vcpu": 1,
+"kind": "ERET",
+"from": "s-el1",
+"to": "s-el0-hwcryptohal",
+"func": "_trusty_send_msg",
+"hop": "hal_rep"
+},
+{
+"t": 46.056,
+"vcpu": 0,
+"kind": "IRQ",
+"from": "vm-el1",
+"to": "vm-el1",
+"func": "arm64_irq_current_el_SP0",
+"ec": 21,
+"at": "thread_become_idle",
+"hop": "vm_rx"
+},
+{
+"t": 46.197,
 "vcpu": 0,
 "kind": "HVC",
 "from": "vm-el1",
-"from_label": "EL1 · Trusty (security VM)",
-"ctx": "NS-EL1 Trusty (VM)",
 "call": "FFA_MSG_SEND_DIRECT_REQ2_64",
 "func": "arm_smccc_invoke18",
 "frames": [
@@ -1989,36 +962,16 @@
 "initial_thread_func",
 "initial_thread_func"
 ],
-"phase": "tee",
-"anchor": 27,
-"title": "VM이 TEE의 답을 가져옴",
-"note": "pKVM은 FF-A notification을 VM에 넘기지 않아 VM의 virtio-msg driver는 poll로 동작한다. 보낼 것이 있을 때, 그리고 vsock_rx_loop가 10 ms 대기에서 깰 때 direct request로 TEE에 쌓인 메시지를 가져간다.",
+"hop": "ffa_rx",
+"carries": "EVENT_AVAIL, queue 0 (RX)",
 "to": "el2",
-"to_label": "EL2 · pKVM"
+"entry": "__kvm_hyp_vector"
 },
 {
-"t": 22.912,
-"vcpu": 0,
-"kind": "EXC",
-"from": "vm-el1",
-"from_label": "EL1 · Trusty (security VM)",
-"ctx": "NS-EL2 pKVM",
-"to": "el2",
-"to_label": "EL2 · pKVM",
-"func": "__kvm_hyp_vector",
-"ec": 22,
-"at": "arm_smccc_invoke18",
-"phase": "tee",
-"anchor": 27,
-"ec_name": "HVC"
-},
-{
-"t": 22.927,
+"t": 46.223,
 "vcpu": 0,
 "kind": "SMC",
 "from": "el2",
-"from_label": "EL2 · pKVM",
-"ctx": "NS-EL2 pKVM",
 "call": "FFA_MSG_SEND_DIRECT_REQ2_64",
 "func": "arm_smccc_1_2_smc",
 "frames": [
@@ -2029,168 +982,88 @@
 "handle_trap",
 "__host_enter_restore_full"
 ],
-"phase": "tee",
-"anchor": 27,
+"hop": "ffa_rx",
 "to": "el3",
-"to_label": "EL3 · BL31 (SPMD)"
+"entry": "sync_exception_aarch64"
 },
 {
-"t": 22.93,
-"vcpu": 0,
-"kind": "EXC",
-"from": "el2",
-"from_label": "EL2 · pKVM",
-"ctx": "EL3 BL31",
-"to": "el3",
-"to_label": "EL3 · BL31 (SPMD)",
-"func": "sync_exception_aarch64",
-"ec": 23,
-"at": "arm_smccc_1_2_smc",
-"phase": "tee",
-"anchor": 27,
-"ec_name": "SMC"
-},
-{
-"t": 22.966,
+"t": 46.289,
 "vcpu": 0,
 "kind": "ERET",
 "from": "el3",
-"from_label": "EL3 · BL31 (SPMD)",
-"ctx": "EL3 BL31",
 "to": "s-el2",
-"to_label": "S-EL2 · Hafnium (SPMC)",
 "func": "restore_sys_regs",
-"phase": "tee",
-"anchor": 27
+"hop": "ffa_rx"
 },
 {
-"t": 23.021,
+"t": 46.378,
 "vcpu": 0,
 "kind": "ERET",
 "from": "s-el2",
-"from_label": "S-EL2 · Hafnium (SPMC)",
-"ctx": "S-EL2 Hafnium",
 "to": "s-el1",
-"to_label": "S-EL1 · Trusty (TEE)",
 "func": "arm_smccc_invoke8_ret18",
-"phase": "tee",
-"anchor": 27
+"hop": "ffa_rx"
 },
 {
-"t": 23.041,
+"t": 46.399,
 "vcpu": 0,
 "kind": "SMC",
 "from": "s-el1",
-"from_label": "S-EL1 · Trusty (TEE)",
-"ctx": "S-EL1 Trusty (TEE)",
 "call": "FFA_MSG_SEND_DIRECT_RESP2_64",
 "func": "arm_smccc_invoke18",
 "frames": [
-"sm_irq_return_ns",
-"sm_irq_loop.cfi",
+"sm_wait_for_smcall.cfi",
 "initial_thread_func",
 "initial_thread_func"
 ],
-"phase": "tee",
-"anchor": 27,
+"hop": "ffa_rx",
 "to": "s-el2",
-"to_label": "S-EL2 · Hafnium (SPMC)"
+"entry": "sync_lower_64"
 },
 {
-"t": 23.047,
-"vcpu": 0,
-"kind": "EXC",
-"from": "s-el1",
-"from_label": "S-EL1 · Trusty (TEE)",
-"ctx": "S-EL2 Hafnium",
-"to": "s-el2",
-"to_label": "S-EL2 · Hafnium (SPMC)",
-"func": "sync_lower_64",
-"ec": 23,
-"at": "arm_smccc_invoke18",
-"phase": "tee",
-"anchor": 27,
-"ec_name": "SMC"
-},
-{
-"t": 23.186,
+"t": 46.5,
 "vcpu": 0,
 "kind": "SMC",
 "from": "s-el2",
-"from_label": "S-EL2 · Hafnium (SPMC)",
-"ctx": "S-EL2 Hafnium",
 "call": "FFA_MSG_SEND_DIRECT_RESP2_64",
 "func": "restore_sys_regs",
 "frames": [],
-"phase": "tee",
-"anchor": 27,
+"hop": "ffa_rx",
 "to": "el3",
-"to_label": "EL3 · BL31 (SPMD)"
+"entry": "sync_exception_aarch64"
 },
 {
-"t": 23.189,
-"vcpu": 0,
-"kind": "EXC",
-"from": "s-el2",
-"from_label": "S-EL2 · Hafnium (SPMC)",
-"ctx": "EL3 BL31",
-"to": "el3",
-"to_label": "EL3 · BL31 (SPMD)",
-"func": "sync_exception_aarch64",
-"ec": 23,
-"at": "restore_sys_regs",
-"phase": "tee",
-"anchor": 27,
-"ec_name": "SMC"
-},
-{
-"t": 23.238,
+"t": 46.593,
 "vcpu": 0,
 "kind": "ERET",
 "from": "el3",
-"from_label": "EL3 · BL31 (SPMD)",
-"ctx": "EL3 BL31",
 "to": "el2",
-"to_label": "EL2 · pKVM",
 "func": "arm_smccc_1_2_smc",
-"phase": "tee",
-"anchor": 27
+"hop": "ffa_rx"
 },
 {
-"t": 23.263,
+"t": 46.609,
 "vcpu": 0,
 "kind": "ERET",
 "from": "el2",
-"from_label": "EL2 · pKVM",
-"ctx": "NS-EL2 pKVM",
 "to": "vm-el1",
-"to_label": "EL1 · Trusty (security VM)",
 "func": "arm_smccc_invoke18",
-"phase": "tee",
-"anchor": 27
+"hop": "ffa_rx"
 },
 {
 "t": 52.704,
 "vcpu": 0,
 "kind": "ERET",
 "from": "vm-el1",
-"from_label": "EL1 · Trusty (security VM)",
-"ctx": "NS-EL1 Trusty (VM)",
 "to": "vm-el0-keymint",
-"to_label": "EL0 · keymint TA (security VM)",
 "func": "_trusty_wait",
-"phase": "tee",
-"anchor": 28,
-"title": "KeyMint가 hwcrypto의 첫 답을 받음",
-"note": "첫 RPC는 연결 준비부터 한다: AuthMgr로 VM의 DICE 인증서를 확인하고 hwcrypto 세션을 연다. 그동안 VM과 TEE가 FF-A로 여러 번 주고받는다(아래 요약)."
+"hop": "km_wait2"
 },
 {
-"t": 52.809,
+"t": 53.804,
 "vcpu": 0,
 "kind": "SVC",
 "from": "vm-el0-keymint",
-"from_label": "EL0 · keymint TA (security VM)",
-"ctx": "NS-EL0 VM keymint",
 "call": "svc",
 "func": "_trusty_read_msg",
 "frames": [
@@ -2203,208 +1076,184 @@
 "<keymint::security_vm::retrieve_key_material::VmRetrieveKeyMaterial>::derive_dice_policy_bound_key",
 "<keymint::security_vm::retrieve_key_material::VmRetrieveKeyMaterial as kmr_ta::device::RetrieveKeyMaterial>::kek_context_is_outdated"
 ],
-"phase": "tee",
-"anchor": 29,
-"title": "TEE의 답 읽기 (VM)",
-"note": "read_msg: hwcrypto의 답 parcel을 읽는다.",
+"hop": "km_read2",
+"ret": 56,
 "to": "vm-el1",
-"to_label": "EL1 · Trusty (security VM)"
+"entry": "arm64_sync_exc_lower_el_64",
+"idtrap": "el2"
 },
 {
-"t": 52.824,
-"vcpu": 0,
-"kind": "EXC",
-"from": "vm-el0-keymint",
-"from_label": "EL0 · keymint TA (security VM)",
-"ctx": "NS-EL1 Trusty (VM)",
-"to": "vm-el1",
-"to_label": "EL1 · Trusty (security VM)",
-"func": "arm64_sync_exc_lower_el_64",
-"ec": 21,
-"at": "_trusty_read_msg",
-"phase": "tee",
-"anchor": 29,
-"ec_name": "SVC"
-},
-{
-"t": 52.835,
-"vcpu": 0,
-"kind": "EXC",
-"from": "vm-el1",
-"from_label": "EL1 · Trusty (security VM)",
-"ctx": "NS-EL2 pKVM",
-"to": "el2",
-"to_label": "EL2 · pKVM",
-"func": "__kvm_hyp_vector",
-"ec": 24,
-"at": "arm64_sync_exception",
-"phase": "tee",
-"anchor": 29,
-"ec_name": "MSR/MRS trap"
-},
-{
-"t": 52.849,
-"vcpu": 0,
-"kind": "ERET",
-"from": "el2",
-"from_label": "EL2 · pKVM",
-"ctx": "NS-EL2 pKVM",
-"to": "vm-el1",
-"to_label": "EL1 · Trusty (security VM)",
-"func": "arm64_sync_exception",
-"phase": "tee",
-"anchor": 29
-},
-{
-"t": 52.886,
+"t": 53.831,
 "vcpu": 0,
 "kind": "ERET",
 "from": "vm-el1",
-"from_label": "EL1 · Trusty (security VM)",
-"ctx": "NS-EL1 Trusty (VM)",
 "to": "vm-el0-keymint",
-"to_label": "EL0 · keymint TA (security VM)",
 "func": "_trusty_read_msg",
-"phase": "tee",
-"anchor": 29
+"hop": "km_read2"
 },
 {
-"t": 215.705,
+"t": 69.029,
 "vcpu": 0,
 "kind": "SVC",
 "from": "vm-el0-keymint",
-"from_label": "EL0 · keymint TA (security VM)",
-"ctx": "NS-EL0 VM keymint",
 "call": "svc",
 "func": "_trusty_send_msg",
 "frames": [
 "android::RpcState::rpcSend",
-"android::RpcState::maybeSendDecStrong",
+"android::RpcState::transactInternal",
+"android::RpcSession::transact",
+"android::BpBinder::transact",
+"AIBinder_transact",
+"<android_hardware_security_see_hwcrypto::aidl::android::hardware::security::see::hwcrypto::IHwCryptoKey::BpHwCryptoKey as android_hardware_security...",
+"<keymint::security_vm::retrieve_key_material::VmRetrieveKeyMaterial>::derive_dice_policy_bound_key",
+"<keymint::security_vm::retrieve_key_material::VmRetrieveKeyMaterial as kmr_ta::device::RetrieveKeyMaterial>::root_kek"
+],
+"hop": "km_rpc2",
+"ret": 696,
+"to": "vm-el1",
+"entry": "arm64_sync_exc_lower_el_64",
+"idtrap": "el2"
+},
+{
+"t": 69.094,
+"vcpu": 0,
+"kind": "ERET",
+"from": "vm-el1",
+"to": "vm-el0-keymint",
+"func": "_trusty_send_msg",
+"hop": "km_rpc2"
+},
+{
+"t": 124.033,
+"vcpu": 0,
+"kind": "SVC",
+"from": "vm-el0-keymint",
+"call": "svc",
+"func": "_trusty_send_msg",
+"frames": [
+"android::RpcState::rpcSend",
+"android::RpcState::transactInternal",
+"android::RpcSession::transact",
+"android::BpBinder::transact",
+"AIBinder_transact",
+"<android_hardware_security_see_hwcrypto::aidl::android::hardware::security::see::hwcrypto::IHwCryptoKey::BpHwCryptoKey as android_hardware_security...",
+"<keymint::security_vm::retrieve_key_material::VmRetrieveKeyMaterial as kmr_ta::device::RetrieveKeyMaterial>::root_kek",
+"<kmr_ta::KeyMintTa>::keyblob_parse_decrypt_backlevel"
+],
+"hop": "km_rpc3",
+"ret": 240,
+"to": "vm-el1",
+"entry": "arm64_sync_exc_lower_el_64",
+"idtrap": "el2"
+},
+{
+"t": 124.079,
+"vcpu": 0,
+"kind": "ERET",
+"from": "vm-el1",
+"to": "vm-el0-keymint",
+"func": "_trusty_send_msg",
+"hop": "km_rpc3"
+},
+{
+"t": 144.629,
+"vcpu": 0,
+"kind": "SVC",
+"from": "vm-el0-keymint",
+"call": "svc",
+"func": "_trusty_read_msg",
+"frames": [
+"android::RpcState::rpcRec",
+"android::RpcState::transactInternal",
+"android::RpcSession::transact",
+"android::BpBinder::transact",
+"AIBinder_transact",
+"<android_hardware_security_see_hwcrypto::aidl::android::hardware::security::see::hwcrypto::IHwCryptoKey::BpHwCryptoKey as android_hardware_security...",
+"<keymint::security_vm::retrieve_key_material::VmRetrieveKeyMaterial as kmr_ta::device::RetrieveKeyMaterial>::root_kek",
+"<kmr_ta::KeyMintTa>::keyblob_parse_decrypt_backlevel"
+],
+"hop": "km_read3",
+"ret": 52,
+"to": "vm-el1",
+"entry": "arm64_sync_exc_lower_el_64",
+"idtrap": "el2"
+},
+{
+"t": 144.655,
+"vcpu": 0,
+"kind": "ERET",
+"from": "vm-el1",
+"to": "vm-el0-keymint",
+"func": "_trusty_read_msg",
+"hop": "km_read3"
+},
+{
+"t": 219.594,
+"vcpu": 0,
+"kind": "SVC",
+"from": "vm-el0-keymint",
+"call": "svc",
+"func": "_trusty_send_msg",
+"frames": [
+"android::RpcState::rpcSend",
 "android::RpcState::processTransactInternal",
 "android::RpcState::processCommand",
 "android::RpcState::getAndExecuteCommand",
 "android::RpcState::drainCommands",
 "ARpcServerTrusty_handleMessage",
-"<tipc::service::Manager<keymint::security_vm::ipc_manager::KmServiceDispatcher<5>, [u8; 0], 5, 16>>::run_event_loop"
+"<tipc::service::Manager<keymint::security_vm::ipc_manager::KmServiceDispatcher<5>, [u8; 0], 5, 16>>::run_event_loop",
+"keymint::security_vm::ipc_manager::start_keymint_ta"
 ],
-"phase": "reply",
-"anchor": 30,
-"title": "KeyMint가 begin 결과를 보냄",
-"note": "여러 번의 TEE 왕복(아래 요약) 뒤, begin의 답(operation 핸들)을 keystore2로 보낸다.",
+"hop": "km_rep",
+"ret": 80,
 "to": "vm-el1",
-"to_label": "EL1 · Trusty (security VM)"
+"entry": "arm64_sync_exc_lower_el_64",
+"idtrap": "el2"
 },
 {
-"t": 215.719,
-"vcpu": 0,
-"kind": "EXC",
-"from": "vm-el0-keymint",
-"from_label": "EL0 · keymint TA (security VM)",
-"ctx": "NS-EL1 Trusty (VM)",
-"to": "vm-el1",
-"to_label": "EL1 · Trusty (security VM)",
-"func": "arm64_sync_exc_lower_el_64",
-"ec": 21,
-"at": "_trusty_send_msg",
-"phase": "reply",
-"anchor": 30,
-"ec_name": "SVC"
-},
-{
-"t": 215.721,
-"vcpu": 0,
-"kind": "EXC",
-"from": "vm-el1",
-"from_label": "EL1 · Trusty (security VM)",
-"ctx": "NS-EL2 pKVM",
-"to": "el2",
-"to_label": "EL2 · pKVM",
-"func": "__kvm_hyp_vector",
-"ec": 24,
-"at": "arm64_sync_exception",
-"phase": "reply",
-"anchor": 30,
-"ec_name": "MSR/MRS trap"
-},
-{
-"t": 215.725,
-"vcpu": 0,
-"kind": "ERET",
-"from": "el2",
-"from_label": "EL2 · pKVM",
-"ctx": "NS-EL2 pKVM",
-"to": "vm-el1",
-"to_label": "EL1 · Trusty (security VM)",
-"func": "arm64_sync_exception",
-"phase": "reply",
-"anchor": 30
-},
-{
-"t": 215.78,
+"t": 219.66,
 "vcpu": 0,
 "kind": "ERET",
 "from": "vm-el1",
-"from_label": "EL1 · Trusty (security VM)",
-"ctx": "NS-EL1 Trusty (VM)",
 "to": "vm-el0-keymint",
-"to_label": "EL0 · keymint TA (security VM)",
 "func": "_trusty_send_msg",
-"phase": "reply",
-"anchor": 30
+"hop": "km_rep"
 },
 {
-"t": 216.633,
+"t": 220.318,
 "vcpu": 0,
 "kind": "EXC",
 "from": "vm-el1",
-"from_label": "EL1 · Trusty (security VM)",
-"ctx": "NS-EL2 pKVM",
 "to": "el2",
-"to_label": "EL2 · pKVM",
 "func": "__kvm_hyp_vector",
 "ec": 36,
 "at": "<virtio_drivers_and_devices::queue::VirtQueue<vsock::pci::hal::PciHal, 8>>::add_notify_wait_pop::<virtio_drivers_and_devices::transport::some::Some...",
-"phase": "reply",
-"anchor": 31,
-"title": "virtqueue 알림이 pKVM에 trap",
-"note": "VM의 virtio-vsock(PCI)이 notify 레지스터에 쓴다. 이 쓰기는 stage-2 data abort(EC 0x24)로 pKVM에 들어오고, pKVM은 host로 나가 KVM이 처리한다.",
+"hop": "vm_notify",
 "ec_name": "data abort (lower EL)"
 },
 {
-"t": 216.674,
+"t": 220.385,
 "vcpu": 0,
 "kind": "ERET",
 "from": "el2",
-"from_label": "EL2 · pKVM",
-"ctx": "NS-EL2 pKVM",
 "to": "host-el1",
-"to_label": "EL1 · Linux (host)",
 "func": "kvm_arm_vcpu_enter_exit",
-"phase": "reply",
-"anchor": 31
+"hop": "vm_notify"
 },
 {
-"t": 217.499,
+"t": 221.014,
 "vcpu": 5,
 "kind": "ERET",
 "from": "host-el1",
-"from_label": "EL1 · Linux (host)",
-"ctx": "NS-EL1 Linux [keystore2]",
 "to": "host-el0-keystore2",
-"to_label": "EL0 · keystore2",
 "func": "__ppoll ",
-"phase": "reply",
-"anchor": 32,
-"title": "keystore2가 깨어남",
-"note": "host 쪽 vhost-vsock이 virtqueue의 데이터를 keystore2의 vsock 소켓에 넣는다(kernel 안이라 EL 전환이 없다). 기다리던 ppoll이 돌아온다."
+"hop": "ks_poll"
 },
 {
-"t": 217.518,
+"t": 221.123,
 "vcpu": 5,
 "kind": "SVC",
 "from": "host-el0-keystore2",
-"from_label": "EL0 · keystore2",
-"ctx": "NS-EL0 keystore2 [keystore2]",
 "call": "recvmsg",
 "func": "__recvmsg ",
 "frames": [
@@ -2417,49 +1266,25 @@
 "android::BpBinder::transact ",
 "AIBinder_transact "
 ],
-"phase": "reply",
-"anchor": 33,
-"title": "keystore2가 답을 읽음",
-"note": "receiveMessageFromSocket → recvmsg로 begin의 답을 읽는다.",
+"hop": "ks_read",
+"ret": 64,
 "to": "host-el1",
-"to_label": "EL1 · Linux (host)"
+"entry": "vectors"
 },
 {
-"t": 217.532,
-"vcpu": 5,
-"kind": "EXC",
-"from": "host-el0-keystore2",
-"from_label": "EL0 · keystore2",
-"ctx": "NS-EL1 Linux [keystore2]",
-"to": "host-el1",
-"to_label": "EL1 · Linux (host)",
-"func": "vectors",
-"ec": 21,
-"at": "__recvmsg ",
-"phase": "reply",
-"anchor": 33,
-"ec_name": "SVC"
-},
-{
-"t": 217.602,
+"t": 221.501,
 "vcpu": 5,
 "kind": "ERET",
 "from": "host-el1",
-"from_label": "EL1 · Linux (host)",
-"ctx": "NS-EL1 Linux [keystore2]",
 "to": "host-el0-keystore2",
-"to_label": "EL0 · keystore2",
 "func": "__recvmsg ",
-"phase": "reply",
-"anchor": 33
+"hop": "ks_read"
 },
 {
 "t": 232.204,
 "vcpu": 5,
 "kind": "SVC",
 "from": "host-el0-keystore2",
-"from_label": "EL0 · keystore2",
-"ctx": "NS-EL0 keystore2 [keystore2]",
 "call": "ioctl",
 "func": "__ioctl ",
 "frames": [
@@ -2472,727 +1297,1197 @@
 "main ",
 "__libc_init "
 ],
-"phase": "reply",
-"anchor": 34,
-"title": "keystore2가 앱에 답함",
-"note": "CreateOperationResponse(IKeystoreOperation 핸들)를 binder reply로 보낸다.",
+"hop": "ks_rep",
+"ret": 0,
 "to": "host-el1",
-"to_label": "EL1 · Linux (host)"
-},
-{
-"t": 232.217,
-"vcpu": 5,
-"kind": "EXC",
-"from": "host-el0-keystore2",
-"from_label": "EL0 · keystore2",
-"ctx": "NS-EL1 Linux [keystore2]",
-"to": "host-el1",
-"to_label": "EL1 · Linux (host)",
-"func": "vectors",
-"ec": 21,
-"at": "__ioctl ",
-"phase": "reply",
-"anchor": 34,
-"ec_name": "SVC"
+"entry": "vectors"
 },
 {
 "t": 232.478,
 "vcpu": 5,
 "kind": "ERET",
 "from": "host-el1",
-"from_label": "EL1 · Linux (host)",
-"ctx": "NS-EL1 Linux [keystore2]",
 "to": "host-el0-keystore2",
-"to_label": "EL0 · keystore2",
 "func": "__ioctl ",
-"phase": "reply",
-"anchor": 34
+"hop": "ks_rep"
 },
 {
 "t": 232.751,
 "vcpu": 1,
 "kind": "ERET",
 "from": "host-el1",
-"from_label": "EL1 · Linux (host)",
-"ctx": "NS-EL1 Linux [rtrace_app]",
 "to": "host-el0-app",
-"to_label": "EL0 · rtrace_app",
 "func": "__ioctl ",
-"phase": "app",
-"anchor": 35,
-"title": "앱이 깨어남",
-"note": "앱 스레드의 ioctl이 binder reply와 함께 돌아온다."
+"hop": "app_ret"
 },
 {
 "t": 234.595,
 "vcpu": 1,
 "kind": "MARK",
 "from": "host-el0-app",
-"from_label": "EL0 · rtrace_app",
-"ctx": "NS-EL0 rtrace_app [rtrace_app]",
 "func": "mark",
-"phase": "app",
-"anchor": 36,
-"title": "createOperation 끝",
-"note": "앱으로 돌아왔다. 이어서 update, finish가 같은 길로 간다(VM KeyMint 안에서 끝나며 TEE는 부르지 않음).",
-"to": "host-el0-app",
-"to_label": "EL0 · rtrace_app"
+"hop": "end",
+"to": "host-el0-app"
+}
+],
+"messages": [
+{
+"t": 8.145,
+"who": "vm-el0-keymint",
+"op": "read",
+"bytes": 16,
+"method": ""
+},
+{
+"t": 8.203,
+"who": "vm-el0-keymint",
+"op": "read",
+"bytes": 16,
+"method": ""
+},
+{
+"t": 8.843,
+"who": "vm-el0-keymint",
+"op": "read",
+"bytes": 16,
+"method": ""
+},
+{
+"t": 8.887,
+"who": "vm-el0-keymint",
+"op": "read",
+"bytes": 1436,
+"method": ""
+},
+{
+"t": 10.069,
+"who": "vm-el0-keymint",
+"op": "send",
+"bytes": 696,
+"method": "deriveDicePolicyBoundKey"
+},
+{
+"t": 12.255,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 16,
+"method": ""
+},
+{
+"t": 12.32,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 680,
+"method": ""
+},
+{
+"t": 14.431,
+"who": "s-el0-hwcryptohal",
+"op": "send",
+"bytes": 92,
+"method": "Hwkey::derive"
+},
+{
+"t": 14.721,
+"who": "s-el0-hwcrypto",
+"op": "read",
+"bytes": 92,
+"method": ""
+},
+{
+"t": 14.858,
+"who": "s-el0-hwcrypto",
+"op": "send",
+"bytes": 92,
+"method": ""
+},
+{
+"t": 15.193,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 92,
+"method": "Hwkey::derive"
+},
+{
+"t": 16.18,
+"who": "s-el0-hwcryptohal",
+"op": "send",
+"bytes": 16,
+"method": "setupPreconnectedClient"
+},
+{
+"t": 16.528,
+"who": "s-el0-authmgr-be",
+"op": "read",
+"bytes": 16,
+"method": ""
+},
+{
+"t": 16.654,
+"who": "s-el0-authmgr-be",
+"op": "send",
+"bytes": 8,
+"method": ""
+},
+{
+"t": 17.021,
+"who": "s-el0-hwcryptohal",
+"op": "send",
+"bytes": 8,
+"method": "setupPreconnectedClient"
+},
+{
+"t": 18.346,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 8,
+"method": "setupPreconnectedClient"
+},
+{
+"t": 18.649,
+"who": "s-el0-authmgr-be",
+"op": "read",
+"bytes": 8,
+"method": ""
+},
+{
+"t": 19.008,
+"who": "s-el0-hwcryptohal",
+"op": "send",
+"bytes": 56,
+"method": "setupPreconnectedClient"
+},
+{
+"t": 19.356,
+"who": "s-el0-authmgr-be",
+"op": "read",
+"bytes": 16,
+"method": ""
+},
+{
+"t": 19.408,
+"who": "s-el0-authmgr-be",
+"op": "read",
+"bytes": 40,
+"method": ""
+},
+{
+"t": 19.513,
+"who": "s-el0-authmgr-be",
+"op": "send",
+"bytes": 40,
+"method": ""
+},
+{
+"t": 19.953,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 16,
+"method": "setupPreconnectedClient"
+},
+{
+"t": 20.003,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 24,
+"method": "setupPreconnectedClient"
+},
+{
+"t": 20.107,
+"who": "s-el0-hwcryptohal",
+"op": "send",
+"bytes": 56,
+"method": "setupPreconnectedClient"
+},
+{
+"t": 20.375,
+"who": "s-el0-authmgr-be",
+"op": "read",
+"bytes": 16,
+"method": ""
+},
+{
+"t": 20.423,
+"who": "s-el0-authmgr-be",
+"op": "read",
+"bytes": 40,
+"method": ""
+},
+{
+"t": 20.529,
+"who": "s-el0-authmgr-be",
+"op": "send",
+"bytes": 72,
+"method": ""
+},
+{
+"t": 20.783,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 16,
+"method": "setupPreconnectedClient"
+},
+{
+"t": 20.828,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 56,
+"method": "setupPreconnectedClient"
+},
+{
+"t": 20.936,
+"who": "s-el0-hwcryptohal",
+"op": "send",
+"bytes": 56,
+"method": "setupPreconnectedClient"
+},
+{
+"t": 23.24,
+"who": "s-el0-authmgr-be",
+"op": "read",
+"bytes": 16,
+"method": ""
+},
+{
+"t": 23.327,
+"who": "s-el0-authmgr-be",
+"op": "read",
+"bytes": 40,
+"method": ""
+},
+{
+"t": 23.704,
+"who": "s-el0-authmgr-be",
+"op": "send",
+"bytes": 56,
+"method": ""
+},
+{
+"t": 24.348,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 16,
+"method": "setupPreconnectedClient"
+},
+{
+"t": 24.411,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 40,
+"method": "setupPreconnectedClient"
+},
+{
+"t": 24.624,
+"who": "s-el0-hwcryptohal",
+"op": "send",
+"bytes": 56,
+"method": "getInterfaceDescriptor"
+},
+{
+"t": 24.933,
+"who": "s-el0-authmgr-be",
+"op": "read",
+"bytes": 16,
+"method": ""
+},
+{
+"t": 24.98,
+"who": "s-el0-authmgr-be",
+"op": "read",
+"bytes": 40,
+"method": ""
+},
+{
+"t": 27.39,
+"who": "s-el0-authmgr-be",
+"op": "send",
+"bytes": 32,
+"method": "maybeSendDecStrong"
+},
+{
+"t": 27.672,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 16,
+"method": "getInterfaceDescriptor"
+},
+{
+"t": 27.719,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 16,
+"method": "getInterfaceDescriptor"
+},
+{
+"t": 27.905,
+"who": "s-el0-authmgr-be",
+"op": "send",
+"bytes": 168,
+"method": ""
+},
+{
+"t": 28.189,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 16,
+"method": "getInterfaceDescriptor"
+},
+{
+"t": 28.238,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 152,
+"method": "getInterfaceDescriptor"
+},
+{
+"t": 28.407,
+"who": "s-el0-hwcryptohal",
+"op": "send",
+"bytes": 608,
+"method": "matchPolicy"
+},
+{
+"t": 28.669,
+"who": "s-el0-authmgr-be",
+"op": "read",
+"bytes": 16,
+"method": ""
+},
+{
+"t": 28.718,
+"who": "s-el0-authmgr-be",
+"op": "read",
+"bytes": 592,
+"method": ""
+},
+{
+"t": 31.17,
+"who": "s-el0-authmgr-be",
+"op": "send",
+"bytes": 32,
+"method": "maybeSendDecStrong"
+},
+{
+"t": 31.454,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 16,
+"method": "matchPolicy"
+},
+{
+"t": 31.51,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 16,
+"method": "matchPolicy"
+},
+{
+"t": 31.698,
+"who": "s-el0-authmgr-be",
+"op": "send",
+"bytes": 44,
+"method": ""
+},
+{
+"t": 31.955,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 16,
+"method": "matchPolicy"
+},
+{
+"t": 32.0,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 28,
+"method": "matchPolicy"
+},
+{
+"t": 36.798,
+"who": "s-el0-hwcryptohal",
+"op": "send",
+"bytes": 481,
+"method": "Hwkey::derive"
+},
+{
+"t": 39.189,
+"who": "s-el0-hwcrypto",
+"op": "read",
+"bytes": 481,
+"method": ""
+},
+{
+"t": 39.481,
+"who": "s-el0-hwcrypto",
+"op": "send",
+"bytes": 92,
+"method": ""
+},
+{
+"t": 40.099,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 92,
+"method": "Hwkey::derive"
+},
+{
+"t": 40.621,
+"who": "s-el0-hwcryptohal",
+"op": "send",
+"bytes": 32,
+"method": "maybeSendDecStrong"
+},
+{
+"t": 40.971,
+"who": "s-el0-hwcryptohal",
+"op": "send",
+"bytes": 72,
+"method": ""
+},
+{
+"t": 52.809,
+"who": "vm-el0-keymint",
+"op": "read",
+"bytes": 16,
+"method": "deriveDicePolicyBoundKey"
+},
+{
+"t": 52.894,
+"who": "vm-el0-keymint",
+"op": "read",
+"bytes": 16,
+"method": "deriveDicePolicyBoundKey"
+},
+{
+"t": 53.745,
+"who": "vm-el0-keymint",
+"op": "read",
+"bytes": 16,
+"method": "deriveDicePolicyBoundKey"
+},
+{
+"t": 53.804,
+"who": "vm-el0-keymint",
+"op": "read",
+"bytes": 56,
+"method": "deriveDicePolicyBoundKey"
+},
+{
+"t": 54.026,
+"who": "vm-el0-keymint",
+"op": "send",
+"bytes": 56,
+"method": "getInterfaceDescriptor"
+},
+{
+"t": 55.792,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 16,
+"method": ""
+},
+{
+"t": 55.851,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 40,
+"method": ""
+},
+{
+"t": 56.052,
+"who": "s-el0-hwcryptohal",
+"op": "send",
+"bytes": 32,
+"method": "maybeSendDecStrong"
+},
+{
+"t": 56.376,
+"who": "s-el0-hwcryptohal",
+"op": "send",
+"bytes": 140,
+"method": ""
+},
+{
+"t": 64.371,
+"who": "vm-el0-keymint",
+"op": "read",
+"bytes": 16,
+"method": "getInterfaceDescriptor"
+},
+{
+"t": 64.43,
+"who": "vm-el0-keymint",
+"op": "read",
+"bytes": 16,
+"method": "getInterfaceDescriptor"
+},
+{
+"t": 64.753,
+"who": "vm-el0-keymint",
+"op": "read",
+"bytes": 16,
+"method": "getInterfaceDescriptor"
+},
+{
+"t": 64.791,
+"who": "vm-el0-keymint",
+"op": "read",
+"bytes": 124,
+"method": "getInterfaceDescriptor"
+},
+{
+"t": 64.96,
+"who": "vm-el0-keymint",
+"op": "send",
+"bytes": 32,
+"method": "maybeSendDecStrong"
+},
+{
+"t": 67.821,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 16,
+"method": ""
+},
+{
+"t": 67.891,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 16,
+"method": ""
+},
+{
+"t": 69.029,
+"who": "vm-el0-keymint",
+"op": "send",
+"bytes": 696,
+"method": "deriveDicePolicyBoundKey"
+},
+{
+"t": 71.502,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 16,
+"method": ""
+},
+{
+"t": 71.573,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 680,
+"method": ""
+},
+{
+"t": 72.635,
+"who": "s-el0-hwcryptohal",
+"op": "send",
+"bytes": 92,
+"method": "Hwkey::derive"
+},
+{
+"t": 72.904,
+"who": "s-el0-hwcrypto",
+"op": "read",
+"bytes": 92,
+"method": ""
+},
+{
+"t": 73.043,
+"who": "s-el0-hwcrypto",
+"op": "send",
+"bytes": 92,
+"method": ""
+},
+{
+"t": 74.222,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 92,
+"method": "Hwkey::derive"
+},
+{
+"t": 75.015,
+"who": "s-el0-hwcryptohal",
+"op": "send",
+"bytes": 16,
+"method": "setupPreconnectedClient"
+},
+{
+"t": 75.271,
+"who": "s-el0-authmgr-be",
+"op": "read",
+"bytes": 16,
+"method": ""
+},
+{
+"t": 75.364,
+"who": "s-el0-authmgr-be",
+"op": "send",
+"bytes": 8,
+"method": ""
+},
+{
+"t": 75.641,
+"who": "s-el0-hwcryptohal",
+"op": "send",
+"bytes": 8,
+"method": "setupPreconnectedClient"
+},
+{
+"t": 75.823,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 8,
+"method": "setupPreconnectedClient"
+},
+{
+"t": 76.11,
+"who": "s-el0-authmgr-be",
+"op": "read",
+"bytes": 8,
+"method": ""
+},
+{
+"t": 76.359,
+"who": "s-el0-hwcryptohal",
+"op": "send",
+"bytes": 56,
+"method": "setupPreconnectedClient"
+},
+{
+"t": 76.611,
+"who": "s-el0-authmgr-be",
+"op": "read",
+"bytes": 16,
+"method": ""
+},
+{
+"t": 76.659,
+"who": "s-el0-authmgr-be",
+"op": "read",
+"bytes": 40,
+"method": ""
+},
+{
+"t": 76.766,
+"who": "s-el0-authmgr-be",
+"op": "send",
+"bytes": 40,
+"method": ""
+},
+{
+"t": 80.326,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 16,
+"method": "setupPreconnectedClient"
+},
+{
+"t": 80.454,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 24,
+"method": "setupPreconnectedClient"
+},
+{
+"t": 80.713,
+"who": "s-el0-hwcryptohal",
+"op": "send",
+"bytes": 56,
+"method": "setupPreconnectedClient"
+},
+{
+"t": 82.499,
+"who": "s-el0-authmgr-be",
+"op": "read",
+"bytes": 16,
+"method": ""
+},
+{
+"t": 82.554,
+"who": "s-el0-authmgr-be",
+"op": "read",
+"bytes": 40,
+"method": ""
+},
+{
+"t": 82.692,
+"who": "s-el0-authmgr-be",
+"op": "send",
+"bytes": 72,
+"method": ""
+},
+{
+"t": 83.105,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 16,
+"method": "setupPreconnectedClient"
+},
+{
+"t": 83.165,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 56,
+"method": "setupPreconnectedClient"
+},
+{
+"t": 83.387,
+"who": "s-el0-hwcryptohal",
+"op": "send",
+"bytes": 56,
+"method": "setupPreconnectedClient"
+},
+{
+"t": 83.664,
+"who": "s-el0-authmgr-be",
+"op": "read",
+"bytes": 16,
+"method": ""
+},
+{
+"t": 83.712,
+"who": "s-el0-authmgr-be",
+"op": "read",
+"bytes": 40,
+"method": ""
+},
+{
+"t": 83.842,
+"who": "s-el0-authmgr-be",
+"op": "send",
+"bytes": 56,
+"method": ""
+},
+{
+"t": 84.102,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 16,
+"method": "setupPreconnectedClient"
+},
+{
+"t": 84.147,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 40,
+"method": "setupPreconnectedClient"
+},
+{
+"t": 84.312,
+"who": "s-el0-hwcryptohal",
+"op": "send",
+"bytes": 56,
+"method": "getInterfaceDescriptor"
+},
+{
+"t": 84.561,
+"who": "s-el0-authmgr-be",
+"op": "read",
+"bytes": 16,
+"method": ""
+},
+{
+"t": 84.606,
+"who": "s-el0-authmgr-be",
+"op": "read",
+"bytes": 40,
+"method": ""
+},
+{
+"t": 84.796,
+"who": "s-el0-authmgr-be",
+"op": "send",
+"bytes": 32,
+"method": "maybeSendDecStrong"
+},
+{
+"t": 85.115,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 16,
+"method": "getInterfaceDescriptor"
+},
+{
+"t": 86.753,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 16,
+"method": "getInterfaceDescriptor"
+},
+{
+"t": 87.003,
+"who": "s-el0-authmgr-be",
+"op": "send",
+"bytes": 168,
+"method": ""
+},
+{
+"t": 87.483,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 16,
+"method": "getInterfaceDescriptor"
+},
+{
+"t": 87.534,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 152,
+"method": "getInterfaceDescriptor"
+},
+{
+"t": 87.696,
+"who": "s-el0-hwcryptohal",
+"op": "send",
+"bytes": 608,
+"method": "matchPolicy"
+},
+{
+"t": 87.958,
+"who": "s-el0-authmgr-be",
+"op": "read",
+"bytes": 16,
+"method": ""
+},
+{
+"t": 88.007,
+"who": "s-el0-authmgr-be",
+"op": "read",
+"bytes": 592,
+"method": ""
+},
+{
+"t": 88.723,
+"who": "s-el0-authmgr-be",
+"op": "send",
+"bytes": 32,
+"method": "maybeSendDecStrong"
+},
+{
+"t": 89.056,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 16,
+"method": "matchPolicy"
+},
+{
+"t": 89.115,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 16,
+"method": "matchPolicy"
+},
+{
+"t": 90.669,
+"who": "s-el0-authmgr-be",
+"op": "send",
+"bytes": 44,
+"method": ""
+},
+{
+"t": 91.036,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 16,
+"method": "matchPolicy"
+},
+{
+"t": 91.11,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 28,
+"method": "matchPolicy"
+},
+{
+"t": 98.446,
+"who": "s-el0-hwcryptohal",
+"op": "send",
+"bytes": 481,
+"method": "Hwkey::derive"
+},
+{
+"t": 98.757,
+"who": "s-el0-hwcrypto",
+"op": "read",
+"bytes": 481,
+"method": ""
+},
+{
+"t": 98.906,
+"who": "s-el0-hwcrypto",
+"op": "send",
+"bytes": 92,
+"method": ""
+},
+{
+"t": 99.348,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 92,
+"method": "Hwkey::derive"
+},
+{
+"t": 99.72,
+"who": "s-el0-hwcryptohal",
+"op": "send",
+"bytes": 32,
+"method": "maybeSendDecStrong"
+},
+{
+"t": 100.063,
+"who": "s-el0-hwcryptohal",
+"op": "send",
+"bytes": 72,
+"method": ""
+},
+{
+"t": 112.956,
+"who": "vm-el0-keymint",
+"op": "read",
+"bytes": 16,
+"method": "deriveDicePolicyBoundKey"
+},
+{
+"t": 113.019,
+"who": "vm-el0-keymint",
+"op": "read",
+"bytes": 16,
+"method": "deriveDicePolicyBoundKey"
+},
+{
+"t": 113.764,
+"who": "vm-el0-keymint",
+"op": "read",
+"bytes": 16,
+"method": "deriveDicePolicyBoundKey"
+},
+{
+"t": 113.818,
+"who": "vm-el0-keymint",
+"op": "read",
+"bytes": 56,
+"method": "deriveDicePolicyBoundKey"
+},
+{
+"t": 114.02,
+"who": "vm-el0-keymint",
+"op": "send",
+"bytes": 56,
+"method": "getInterfaceDescriptor"
+},
+{
+"t": 115.635,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 16,
+"method": ""
+},
+{
+"t": 115.694,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 40,
+"method": ""
+},
+{
+"t": 115.894,
+"who": "s-el0-hwcryptohal",
+"op": "send",
+"bytes": 32,
+"method": "maybeSendDecStrong"
+},
+{
+"t": 116.212,
+"who": "s-el0-hwcryptohal",
+"op": "send",
+"bytes": 140,
+"method": ""
+},
+{
+"t": 123.414,
+"who": "vm-el0-keymint",
+"op": "read",
+"bytes": 16,
+"method": "getInterfaceDescriptor"
+},
+{
+"t": 123.466,
+"who": "vm-el0-keymint",
+"op": "read",
+"bytes": 16,
+"method": "getInterfaceDescriptor"
+},
+{
+"t": 123.773,
+"who": "vm-el0-keymint",
+"op": "read",
+"bytes": 16,
+"method": "getInterfaceDescriptor"
+},
+{
+"t": 123.815,
+"who": "vm-el0-keymint",
+"op": "read",
+"bytes": 124,
+"method": "getInterfaceDescriptor"
+},
+{
+"t": 124.033,
+"who": "vm-el0-keymint",
+"op": "send",
+"bytes": 240,
+"method": "deriveKey"
+},
+{
+"t": 126.561,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 16,
+"method": ""
+},
+{
+"t": 126.62,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 224,
+"method": ""
+},
+{
+"t": 126.727,
+"who": "s-el0-hwcryptohal",
+"op": "send",
+"bytes": 32,
+"method": "maybeSendDecStrong"
+},
+{
+"t": 127.356,
+"who": "s-el0-hwcryptohal",
+"op": "send",
+"bytes": 32,
+"method": "maybeSendDecStrong"
+},
+{
+"t": 127.657,
+"who": "s-el0-hwcryptohal",
+"op": "send",
+"bytes": 68,
+"method": ""
+},
+{
+"t": 135.241,
+"who": "vm-el0-keymint",
+"op": "read",
+"bytes": 16,
+"method": "deriveKey"
+},
+{
+"t": 135.297,
+"who": "vm-el0-keymint",
+"op": "read",
+"bytes": 16,
+"method": "deriveKey"
+},
+{
+"t": 135.605,
+"who": "vm-el0-keymint",
+"op": "read",
+"bytes": 16,
+"method": "deriveKey"
+},
+{
+"t": 135.639,
+"who": "vm-el0-keymint",
+"op": "read",
+"bytes": 16,
+"method": "deriveKey"
+},
+{
+"t": 144.567,
+"who": "vm-el0-keymint",
+"op": "read",
+"bytes": 16,
+"method": "deriveKey"
+},
+{
+"t": 144.629,
+"who": "vm-el0-keymint",
+"op": "read",
+"bytes": 52,
+"method": "deriveKey"
+},
+{
+"t": 144.799,
+"who": "vm-el0-keymint",
+"op": "send",
+"bytes": 32,
+"method": "maybeSendDecStrong"
+},
+{
+"t": 154.572,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 16,
+"method": ""
+},
+{
+"t": 154.629,
+"who": "s-el0-hwcryptohal",
+"op": "read",
+"bytes": 16,
+"method": ""
+},
+{
+"t": 215.705,
+"who": "vm-el0-keymint",
+"op": "send",
+"bytes": 32,
+"method": "maybeSendDecStrong"
+},
+{
+"t": 219.594,
+"who": "vm-el0-keymint",
+"op": "send",
+"bytes": 80,
+"method": ""
+},
+{
+"t": 224.636,
+"who": "vm-el0-keymint",
+"op": "read",
+"bytes": 16,
+"method": ""
+},
+{
+"t": 224.691,
+"who": "vm-el0-keymint",
+"op": "read",
+"bytes": 40,
+"method": ""
+},
+{
+"t": 224.852,
+"who": "vm-el0-keymint",
+"op": "send",
+"bytes": 32,
+"method": "maybeSendDecStrong"
+},
+{
+"t": 230.094,
+"who": "vm-el0-keymint",
+"op": "send",
+"bytes": 144,
+"method": ""
 }
 ],
 "summary": {
 "el2_entries": 1613,
-"pkvm_share": 38,
 "el3_entries": 269,
-"vm_keymint_tee_rpc": 14,
-"vm_ffa_req": 36,
+"vm_ffa_tx": 18,
 "s_el2_entries": 1031,
 "notif_get": 31,
 "host_ffa_run": 50,
-"hwcryptohal_rpc": 44,
-"hwkey_derive": 4,
-"authmgr_accept": 2,
+"vm_ffa_rx": 18,
 "ms": 234.6
-},
-"middle": [
-{
-"t": 23.085,
-"t1": 23.219,
-"who": "s-el0-hwcrypto",
-"what": "tipc_chan_close",
-"call": "handle_set_ctrl",
-"n": 2
-},
-{
-"t": 23.24,
-"t1": 23.875,
-"who": "s-el0-authmgr-be",
-"what": "authmgr_be_lib::server::main_loop",
-"call": "read_msg",
-"n": 5
-},
-{
-"t": 24.03,
-"t1": 24.718,
-"who": "s-el0-hwcryptohal",
-"what": "authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
-"call": "get_msg",
-"n": 6
-},
-{
-"t": 24.82,
-"t1": 27.498,
-"who": "s-el0-authmgr-be",
-"what": "authmgr_be_lib::server::main_loop",
-"call": "wait",
-"n": 10
-},
-{
-"t": 27.603,
-"t1": 27.82,
-"who": "s-el0-hwcryptohal",
-"what": "authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
-"call": "get_msg",
-"n": 5
-},
-{
-"t": 27.905,
-"t1": 27.979,
-"who": "s-el0-authmgr-be",
-"what": "authmgr_be_lib::server::main_loop",
-"call": "send_msg",
-"n": 2
-},
-{
-"t": 28.104,
-"t1": 28.28,
-"who": "s-el0-hwcryptohal",
-"what": "authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
-"call": "get_msg",
-"n": 4
-},
-{
-"t": 28.407,
-"t1": 28.467,
-"who": "s-el0-hwcryptohal",
-"what": "<authmgr_dice_policy_matching_aidl::aidl::android::trusty::dice::policy::matching::IAuthMgrDICEPolicyMatching::BpAuthMgrDICEPolicyMatching as authm...",
-"call": "send_msg",
-"n": 2
-},
-{
-"t": 28.559,
-"t1": 31.287,
-"who": "s-el0-authmgr-be",
-"what": "authmgr_be_lib::server::main_loop",
-"call": "wait",
-"n": 10
-},
-{
-"t": 31.385,
-"t1": 31.611,
-"who": "s-el0-hwcryptohal",
-"what": "<authmgr_dice_policy_matching_aidl::aidl::android::trusty::dice::policy::matching::IAuthMgrDICEPolicyMatching::BpAuthMgrDICEPolicyMatching as authm...",
-"call": "get_msg",
-"n": 5
-},
-{
-"t": 31.698,
-"t1": 31.767,
-"who": "s-el0-authmgr-be",
-"what": "authmgr_be_lib::server::main_loop",
-"call": "send_msg",
-"n": 2
-},
-{
-"t": 31.891,
-"t1": 32.087,
-"who": "s-el0-hwcryptohal",
-"what": "<authmgr_dice_policy_matching_aidl::aidl::android::trusty::dice::policy::matching::IAuthMgrDICEPolicyMatching::BpAuthMgrDICEPolicyMatching as authm...",
-"call": "get_msg",
-"n": 4
-},
-{
-"t": 32.197,
-"t1": 32.197,
-"who": "s-el0-hwcryptohal",
-"what": "__fwritex",
-"call": "writev",
-"n": 1
-},
-{
-"t": 36.209,
-"t1": 36.209,
-"who": "s-el0-hwcryptohal",
-"what": "virtual thunk to android::RpcSession::~RpcSession",
-"call": "close",
-"n": 1
-},
-{
-"t": 36.341,
-"t1": 36.341,
-"who": "s-el0-hwcryptohal",
-"what": "<hwcryptohalplatform::device_keys::TrustyDeviceKeys as hwcryptohalinterfaces::device_keys::DeviceKeys>::derive_caller_unique_key",
-"call": "connect",
-"n": 1
-},
-{
-"t": 36.798,
-"t1": 36.855,
-"who": "s-el0-hwcryptohal",
-"what": "<hwkey::Hwkey>::derive ",
-"call": "send_msg",
-"n": 2
-},
-{
-"t": 39.34,
-"t1": 39.619,
-"who": "s-el0-authmgr-be",
-"what": "authmgr_be_lib::server::main_loop",
-"call": "handle_set_ctrl",
-"n": 3
-},
-{
-"t": 39.95,
-"t1": 40.218,
-"who": "s-el0-hwcryptohal",
-"what": "<hwkey::Hwkey>::derive ",
-"call": "get_msg",
-"n": 3
-},
-{
-"t": 40.303,
-"t1": 40.303,
-"who": "s-el0-hwcryptohal",
-"what": "<hwcryptohalserver::hwcrypto_device_key::HwCryptoKey>::derive_dice_policy_bound_key",
-"call": "close",
-"n": 1
-},
-{
-"t": 40.561,
-"t1": 41.106,
-"who": "s-el0-hwcryptohal",
-"what": "hwcryptohalserver_app::main ",
-"call": "gettime",
-"n": 7
-},
-{
-"t": 42.697,
-"t1": 42.758,
-"who": "s-el0-hwcrypto",
-"what": "tipc_chan_close",
-"call": "handle_set_ctrl",
-"n": 2
-},
-{
-"t": 52.713,
-"t1": 54.026,
-"who": "vm-el0-keymint",
-"what": "<keymint::security_vm::retrieve_key_material::VmRetrieveKeyMaterial>::derive_dice_policy_bound_key",
-"call": "get_msg",
-"n": 10
-},
-{
-"t": 55.67,
-"t1": 56.501,
-"who": "s-el0-hwcryptohal",
-"what": "hwcryptohalserver_app::main ",
-"call": "wait",
-"n": 13
-},
-{
-"t": 64.371,
-"t1": 64.791,
-"who": "vm-el0-keymint",
-"what": "<keymint::security_vm::retrieve_key_material::VmRetrieveKeyMaterial>::derive_dice_policy_bound_key",
-"call": "read_msg",
-"n": 3
-},
-{
-"t": 64.96,
-"t1": 64.96,
-"who": "vm-el0-keymint",
-"what": "virtual thunk to ABpBinder::~ABpBinder",
-"call": "send_msg",
-"n": 1
-},
-{
-"t": 65.187,
-"t1": 65.905,
-"who": "vm-el0-keymint",
-"what": "<keymint::security_vm::retrieve_key_material::VmRetrieveKeyMaterial>::derive_dice_policy_bound_key",
-"call": "send_msg",
-"n": 2
-},
-{
-"t": 67.65,
-"t1": 68.129,
-"who": "s-el0-hwcryptohal",
-"what": "hwcryptohalserver_app::main ",
-"call": "wait",
-"n": 7
-},
-{
-"t": 69.029,
-"t1": 69.108,
-"who": "vm-el0-keymint",
-"what": "<keymint::security_vm::retrieve_key_material::VmRetrieveKeyMaterial>::derive_dice_policy_bound_key",
-"call": "send_msg",
-"n": 2
-},
-{
-"t": 71.333,
-"t1": 71.71,
-"who": "s-el0-hwcryptohal",
-"what": "hwcryptohalserver_app::main ",
-"call": "wait",
-"n": 6
-},
-{
-"t": 71.922,
-"t1": 71.922,
-"who": "s-el0-hwcryptohal",
-"what": "<hwcryptohalplatform::device_keys::TrustyDeviceKeys as hwcryptohalinterfaces::device_keys::DeviceKeys>::derive_caller_unique_key",
-"call": "connect",
-"n": 1
-},
-{
-"t": 72.635,
-"t1": 74.263,
-"who": "s-el0-hwcryptohal",
-"what": "<hwkey::Hwkey>::derive ",
-"call": "send_msg",
-"n": 5
-},
-{
-"t": 74.316,
-"t1": 74.316,
-"who": "s-el0-hwcryptohal",
-"what": "<hwcryptohalserver::service_encryption_key::EncryptionHeader>::derive_raw_service_encryption_key",
-"call": "close",
-"n": 1
-},
-{
-"t": 74.599,
-"t1": 74.599,
-"who": "s-el0-hwcryptohal",
-"what": "authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
-"call": "connect",
-"n": 1
-},
-{
-"t": 74.841,
-"t1": 74.899,
-"who": "s-el0-authmgr-be",
-"what": "authmgr_be_lib::server::main_loop",
-"call": "dup",
-"n": 2
-},
-{
-"t": 75.015,
-"t1": 75.122,
-"who": "s-el0-hwcryptohal",
-"what": "authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
-"call": "send_msg",
-"n": 3
-},
-{
-"t": 75.206,
-"t1": 75.542,
-"who": "s-el0-authmgr-be",
-"what": "authmgr_be_lib::server::main_loop",
-"call": "get_msg",
-"n": 5
-},
-{
-"t": 75.641,
-"t1": 75.963,
-"who": "s-el0-hwcryptohal",
-"what": "authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
-"call": "send_msg",
-"n": 7
-},
-{
-"t": 76.046,
-"t1": 76.232,
-"who": "s-el0-authmgr-be",
-"what": "authmgr_be_lib::server::main_loop",
-"call": "get_msg",
-"n": 4
-},
-{
-"t": 76.359,
-"t1": 76.415,
-"who": "s-el0-hwcryptohal",
-"what": "authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
-"call": "send_msg",
-"n": 2
-},
-{
-"t": 76.504,
-"t1": 76.831,
-"who": "s-el0-authmgr-be",
-"what": "authmgr_be_lib::server::main_loop",
-"call": "wait",
-"n": 7
-},
-{
-"t": 76.968,
-"t1": 80.636,
-"who": "s-el0-hwcryptohal",
-"what": "authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
-"call": "get_msg",
-"n": 4
-},
-{
-"t": 80.652,
-"t1": 80.652,
-"who": "s-el0-hwcrypto",
-"what": "tipc_chan_close",
-"call": "handle_set_ctrl",
-"n": 1
-},
-{
-"t": 80.713,
-"t1": 80.713,
-"who": "s-el0-hwcryptohal",
-"what": "authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
-"call": "send_msg",
-"n": 1
-},
-{
-"t": 80.718,
-"t1": 80.718,
-"who": "s-el0-hwcrypto",
-"what": "tipc_chan_close",
-"call": "close",
-"n": 1
-},
-{
-"t": 80.81,
-"t1": 80.81,
-"who": "s-el0-hwcryptohal",
-"what": "authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
-"call": "wait",
-"n": 1
-},
-{
-"t": 81.044,
-"t1": 82.775,
-"who": "s-el0-authmgr-be",
-"what": "authmgr_be_lib::server::main_loop",
-"call": "wait",
-"n": 7
-},
-{
-"t": 82.906,
-"t1": 83.451,
-"who": "s-el0-hwcryptohal",
-"what": "authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
-"call": "get_msg",
-"n": 6
-},
-{
-"t": 83.55,
-"t1": 83.906,
-"who": "s-el0-authmgr-be",
-"what": "authmgr_be_lib::server::main_loop",
-"call": "wait",
-"n": 7
-},
-{
-"t": 84.036,
-"t1": 84.366,
-"who": "s-el0-hwcryptohal",
-"what": "authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
-"call": "get_msg",
-"n": 6
-},
-{
-"t": 84.454,
-"t1": 84.889,
-"who": "s-el0-authmgr-be",
-"what": "authmgr_be_lib::server::main_loop",
-"call": "wait",
-"n": 10
-},
-{
-"t": 84.972,
-"t1": 86.886,
-"who": "s-el0-hwcryptohal",
-"what": "authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
-"call": "get_msg",
-"n": 5
-},
-{
-"t": 87.003,
-"t1": 87.097,
-"who": "s-el0-authmgr-be",
-"what": "authmgr_be_lib::server::main_loop",
-"call": "send_msg",
-"n": 2
-},
-{
-"t": 87.416,
-"t1": 87.575,
-"who": "s-el0-hwcryptohal",
-"what": "authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
-"call": "get_msg",
-"n": 4
-},
-{
-"t": 87.696,
-"t1": 87.756,
-"who": "s-el0-hwcryptohal",
-"what": "<authmgr_dice_policy_matching_aidl::aidl::android::trusty::dice::policy::matching::IAuthMgrDICEPolicyMatching::BpAuthMgrDICEPolicyMatching as authm...",
-"call": "send_msg",
-"n": 2
-},
-{
-"t": 87.85,
-"t1": 88.823,
-"who": "s-el0-authmgr-be",
-"what": "authmgr_be_lib::server::main_loop",
-"call": "wait",
-"n": 10
-},
-{
-"t": 88.914,
-"t1": 90.572,
-"who": "s-el0-hwcryptohal",
-"what": "<authmgr_dice_policy_matching_aidl::aidl::android::trusty::dice::policy::matching::IAuthMgrDICEPolicyMatching::BpAuthMgrDICEPolicyMatching as authm...",
-"call": "get_msg",
-"n": 5
-},
-{
-"t": 90.669,
-"t1": 90.825,
-"who": "s-el0-authmgr-be",
-"what": "authmgr_be_lib::server::main_loop",
-"call": "send_msg",
-"n": 2
-},
-{
-"t": 90.885,
-"t1": 91.16,
-"who": "s-el0-hwcryptohal",
-"what": "<authmgr_dice_policy_matching_aidl::aidl::android::trusty::dice::policy::matching::IAuthMgrDICEPolicyMatching::BpAuthMgrDICEPolicyMatching as authm...",
-"call": "get_msg",
-"n": 4
-},
-{
-"t": 91.277,
-"t1": 91.277,
-"who": "s-el0-hwcryptohal",
-"what": "__fwritex",
-"call": "writev",
-"n": 1
-},
-{
-"t": 96.606,
-"t1": 96.606,
-"who": "s-el0-hwcryptohal",
-"what": "virtual thunk to android::RpcSession::~RpcSession",
-"call": "close",
-"n": 1
-},
-{
-"t": 96.737,
-"t1": 96.737,
-"who": "s-el0-hwcryptohal",
-"what": "<hwcryptohalplatform::device_keys::TrustyDeviceKeys as hwcryptohalinterfaces::device_keys::DeviceKeys>::derive_caller_unique_key",
-"call": "connect",
-"n": 1
-},
-{
-"t": 98.446,
-"t1": 98.513,
-"who": "s-el0-hwcryptohal",
-"what": "<hwkey::Hwkey>::derive ",
-"call": "send_msg",
-"n": 2
-},
-{
-"t": 98.744,
-"t1": 98.886,
-"who": "s-el0-authmgr-be",
-"what": "authmgr_be_lib::server::main_loop",
-"call": "handle_set_ctrl",
-"n": 3
-},
-{
-"t": 99.285,
-"t1": 99.391,
-"who": "s-el0-hwcryptohal",
-"what": "<hwkey::Hwkey>::derive ",
-"call": "get_msg",
-"n": 3
-},
-{
-"t": 99.496,
-"t1": 99.496,
-"who": "s-el0-hwcryptohal",
-"what": "<hwcryptohalserver::hwcrypto_device_key::HwCryptoKey>::derive_dice_policy_bound_key",
-"call": "close",
-"n": 1
-},
-{
-"t": 99.667,
-"t1": 100.194,
-"who": "s-el0-hwcryptohal",
-"what": "hwcryptohalserver_app::main ",
-"call": "gettime",
-"n": 7
-},
-{
-"t": 100.46,
-"t1": 100.514,
-"who": "s-el0-hwcrypto",
-"what": "tipc_chan_close",
-"call": "handle_set_ctrl",
-"n": 2
-},
-{
-"t": 112.845,
-"t1": 114.02,
-"who": "vm-el0-keymint",
-"what": "<keymint::security_vm::retrieve_key_material::VmRetrieveKeyMaterial>::derive_dice_policy_bound_key",
-"call": "get_msg",
-"n": 10
-},
-{
-"t": 115.513,
-"t1": 116.357,
-"who": "s-el0-hwcryptohal",
-"what": "hwcryptohalserver_app::main ",
-"call": "wait",
-"n": 13
-},
-{
-"t": 123.414,
-"t1": 123.815,
-"who": "vm-el0-keymint",
-"what": "<keymint::security_vm::retrieve_key_material::VmRetrieveKeyMaterial>::derive_dice_policy_bound_key",
-"call": "read_msg",
-"n": 3
-},
-{
-"t": 124.033,
-"t1": 124.083,
-"who": "vm-el0-keymint",
-"what": "<keymint::security_vm::retrieve_key_material::VmRetrieveKeyMaterial as kmr_ta::device::RetrieveKeyMaterial>::root_kek",
-"call": "send_msg",
-"n": 2
-},
-{
-"t": 126.436,
-"t1": 127.79,
-"who": "s-el0-hwcryptohal",
-"what": "hwcryptohalserver_app::main ",
-"call": "wait",
-"n": 16
-},
-{
-"t": 135.158,
-"t1": 144.656,
-"who": "vm-el0-keymint",
-"what": "<keymint::security_vm::retrieve_key_material::VmRetrieveKeyMaterial as kmr_ta::device::RetrieveKeyMaterial>::root_kek",
-"call": "get_msg",
-"n": 14
-},
-{
-"t": 144.799,
-"t1": 144.799,
-"who": "vm-el0-keymint",
-"what": "virtual thunk to ABpBinder::~ABpBinder",
-"call": "send_msg",
-"n": 1
-},
-{
-"t": 144.888,
-"t1": 148.31,
-"who": "vm-el0-keymint",
-"what": "<&std::io::stdio::Stderr as std::io::Write>::write_fmt",
-"call": "writev",
-"n": 2
-},
-{
-"t": 154.449,
-"t1": 154.816,
-"who": "s-el0-hwcryptohal",
-"what": "hwcryptohalserver_app::main ",
-"call": "wait",
-"n": 7
-},
-{
-"t": 157.881,
-"t1": 197.542,
-"who": "vm-el0-keymint",
-"what": "<&std::io::stdio::Stderr as std::io::Write>::write_fmt",
-"call": "writev",
-"n": 2
-},
-{
-"t": 198.185,
-"t1": 198.185,
-"who": "vm-el0-keymint",
-"what": "<u32 as core::fmt::Display>::fmt",
-"call": "writev",
-"n": 1
-},
-{
-"t": 199.294,
-"t1": 211.639,
-"who": "vm-el0-keymint",
-"what": "<&std::io::stdio::Stderr as std::io::Write>::write_fmt",
-"call": "writev",
-"n": 3
-},
-{
-"t": 215.631,
-"t1": 215.705,
-"who": "vm-el0-keymint",
-"what": "keymint_app::main",
-"call": "gettime",
-"n": 2
 }
-]
 }
