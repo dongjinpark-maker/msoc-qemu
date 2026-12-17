@@ -285,6 +285,13 @@ EOF
   cp $TT/hardware/interfaces/security/keymint/aidl/default/android.hardware.hardware_keystore_V5.xml \
      $W/root/odm/etc/permissions/android.hardware.hardware_keystore.xml
 fi
+# both: attestation with the keys provisioned into KeyMint (scripts/attestation_provision.sh: the
+# AOSP test keybox), not keys from the RKP server. Cuttlefish's vendor build.prop makes the device
+# RKP-only (remote_provisioning.tee.rkp_only=1): keystore2 then asks RKPD, which needs the RKP
+# server and this device has none ("OUT_OF_KEYS_PENDING_INTERNET_CONNECTIVITY", 14 CTS failures).
+# odm's build.prop is read after vendor's; a development device setting, not a product one.
+printf '\n# msoc: attestation with the provisioned keys, no RKP server (scripts/trusty_hals_build.sh)\nremote_provisioning.tee.rkp_only=0\n' \
+  >> $W/root/odm/etc/build.prop
 # both: the Secretkeeper HAL (scripts/keymint_hal_build.sh) for the Secretkeeper TA of the TEE,
 # declared as ISecretkeeper/default. Its domain, its service and its access to the Trusty device
 # are in the stock policy (hal_secretkeeper_default, hal_secretkeeper_server); Cuttlefish's own

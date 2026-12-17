@@ -8,6 +8,11 @@
  *   secretkeeper  the public key of the Secretkeeper TA, a new one at every boot; it goes to
  *                 the VM reference DT of pvmfw and to /avf/reference of the kernel's DT
  *                 (system/secretkeeper README, "Bootloader")
+ *   keymaster     the root of trust for the TEE's KeyMint (legacy SetBootParams and
+ *                 ConfigureBootPatchlevel, accepted once each before Android's HAL configures
+ *                 the TA): verified boot state, lock state, the vbmeta digest and key digest
+ *                 Android gets too, the boot patch level. As AOSP's HAL does, the Verified Boot
+ *                 key is 32 zero bytes when the device is unlocked (VTS 16 and later).
  *   hwbcc         deprivilege: no later normal-world client gets DICE artifacts
  *
  * Then everything is given back: channels closed, the IPC device shut down and its shared
@@ -26,6 +31,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <trusty/hwbcc.h>
+#include <trusty/keymaster.h>
 #include <trusty/secretkeeper.h>
 #include <trusty/trusty_dev.h>
 #include <trusty/trusty_ipc.h>
@@ -48,7 +54,38 @@ static int connect_retry(tipc_init_fn init, struct trusty_ipc_dev *dev, const ch
     return rc;
 }
 
-int tee_boot_session(struct tee_boot_info *info, bool want_secretkeeper) {
+static void send_keymint_boot(struct trusty_ipc_dev *idev, const struct tee_keymint_boot *km,
+                              struct tee_boot_info *info) {
+    static const uint8_t zero[32];
+    const struct boot_rot *rot = km->rot;
+    int rc;
+
+    if (!rot || !rot->valid) {
+        printf("tee: no root of trust from AVB for KeyMint\n");
+        return;
+    }
+    if (connect_retry(km_tipc_init, idev, "KeyMint") != 0) {
+        return;
+    }
+    rc = trusty_set_boot_params(km->os_version, km->os_patchlevel,
+                                (keymaster_verified_boot_t)rot->verified_boot_state, rot->locked,
+                                rot->locked ? rot->key_digest : zero, 32, rot->vbmeta_digest, 32);
+    if (rc == 0) {
+        rc = trusty_configure_boot_patchlevel(rot->boot_patchlevel);
+    }
+    if (rc) {
+        printf("tee: KeyMint refused the root of trust (%d)\n", rc);
+    } else {
+        info->keymint_rot = true;
+        printf("tee: KeyMint root of trust: state %u, %s, boot patch level %u\n",
+               rot->verified_boot_state, rot->locked ? "locked" : "unlocked",
+               rot->boot_patchlevel);
+    }
+    km_tipc_shutdown();
+}
+
+int tee_boot_session(struct tee_boot_info *info, bool want_secretkeeper,
+                     const struct tee_keymint_boot *km) {
     static struct trusty_dev tdev;
     struct trusty_ipc_dev *idev = NULL;
     const lk_time_t start = current_time();
@@ -85,6 +122,10 @@ int tee_boot_session(struct tee_boot_info *info, bool want_secretkeeper) {
             info->secretkeeper_key_size = 0;
         }
         secretkeeper_tipc_shutdown();
+    }
+
+    if (km) {
+        send_keymint_boot(idev, km, info);
     }
 
     /* asked even when the artifacts did not come, so that nobody else gets them later */

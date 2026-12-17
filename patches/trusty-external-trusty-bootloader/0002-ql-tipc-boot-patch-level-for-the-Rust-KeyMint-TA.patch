@@ -1,0 +1,52 @@
+ql-tipc: ConfigureBootPatchlevel for the Rust KeyMint TA.
+
+The Rust KeyMint TA (trusty/user/app/keymint, system/keymint) takes the boot information from
+the bootloader in two legacy commands, SetBootParams and ConfigureBootPatchlevel, and sets it only
+when both have come. ql-tipc sends only the first. trusty_configure_boot_patchlevel() sends the
+second, with the TA's command code (0xd0000, system/keymint/wire/src/legacy.rs; the C++
+keymaster's header has 0xd000).
+
+--- a/interface/include/interface/keymaster/keymaster.h
++++ b/interface/include/interface/keymaster/keymaster.h
+@@ -62,7 +62,9 @@
+     KM_ATAP_SET_CA_RESPONSE_UPDATE = (0x6000 << KEYMASTER_REQ_SHIFT),
+     KM_ATAP_SET_CA_RESPONSE_FINISH = (0x7000 << KEYMASTER_REQ_SHIFT),
+     KM_ATAP_READ_UUID = (0x8000 << KEYMASTER_REQ_SHIFT),
+-    KM_SET_PRODUCT_ID = (0x9000 << KEYMASTER_REQ_SHIFT)
++    KM_SET_PRODUCT_ID = (0x9000 << KEYMASTER_REQ_SHIFT),
++    /* the code of the Rust KeyMint TA (system/keymint/wire/src/legacy.rs) */
++    KM_CONFIGURE_BOOT_PATCHLEVEL = (0xd0000 << KEYMASTER_REQ_SHIFT)
+ };
+ 
+ typedef enum {
+--- a/ql-tipc/include/trusty/keymaster.h
++++ b/ql-tipc/include/trusty/keymaster.h
+@@ -127,4 +127,13 @@
+  */
+ int trusty_set_product_id(const uint8_t* product_id, uint32_t size);
+ 
++/*
++ * Set the boot patch level (YYYYMMDD) that goes with the boot parameters. The
++ * Rust KeyMint TA takes the boot information only when it has both, each once,
++ * before the Android HAL has configured it. Returns one of trusty_err.
++ *
++ * @boot_patchlevel: patch level of the boot image, YYYYMMDD
++ */
++int trusty_configure_boot_patchlevel(uint32_t boot_patchlevel);
++
+ #endif /* TRUSTY_KEYMASTER_H_ */
+--- a/ql-tipc/keymaster.c
++++ b/ql-tipc/keymaster.c
+@@ -336,6 +336,12 @@
+     return rc;
+ }
+ 
++int trusty_configure_boot_patchlevel(uint32_t boot_patchlevel) {
++    /* the request is the patch level alone, as a 32-bit value */
++    return km_do_tipc(KM_CONFIGURE_BOOT_PATCHLEVEL, &boot_patchlevel,
++                      sizeof(boot_patchlevel), NULL, NULL);
++}
++
+ static int trusty_send_attestation_data(uint32_t cmd,
+                                         const uint8_t* data,
+                                         uint32_t data_size,

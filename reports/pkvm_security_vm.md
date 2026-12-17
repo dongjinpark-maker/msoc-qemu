@@ -11,6 +11,7 @@
 - **계획**: AOSP porting guide의 4단계(placeholder trusted HAL → TEE trusted HAL → RoT → provisioning) 앞에 이 플랫폼 고유의 3단계(부팅 속성, pvmfw, VM↔TEE 통로)를 둔다. 위험이 큰 곳은 pKVM guest FF-A와 Hafnium SPMC의 조합(P2)이다.
 - **진행 (2026-12-15 저녁)**: P0, P1a, P2, P3 완료. KeyMint·Gatekeeper가 security VM에서 동작하고(TEE trusted HAL 사용, porting guide 2단계), 동시 사용과 재부팅 뒤 PIN 해제까지 시험을 통과한다. 동시 사용 멈춤의 원인은 Trusty virtio crate의 PCI 알림 경쟁이었다. 조사 중에 QEMU가 Arm의 store-release → load-acquire 순서를 x86 host에서 지키지 않는 것도 찾아 고쳤다(5절 P3, 6절).
 - **P1b (2026-12-17)**: LK가 pvmfw를 AVB로 검증해 pKVM에 넘긴다(Android 표준 경로). LK는 AOSP의 bootloader용 Trusty client(`ql-tipc`, FF-A 1.2)로 TEE에 한 번 붙어 hwbcc의 DICE와 Secretkeeper key를 받고, pvmfw reference DT에 Secretkeeper key와 RoT를 넣는다. Secretkeeper TA·HAL을 넣어 Microdroid가 비밀을 Secretkeeper에 둔다. TEE 구성에도 pvmfw가 생겼다(5절 P1b).
+- **P5a·b·c (2026-12-17)**: LK가 TEE KeyMint에도 RoT를 넘긴다(AOSP `ql-tipc` keymaster). attestation ID·key를 AOSP 도구와 test keybox로 넣는다. TEE 구성 KeyMint VTS 실패 0, CTS Keystore 실패 15 → 3. 남은 것은 locked 기기와 DICE의 뿌리(P5d, 5절 P5).
 - **P4 (2026-12-17)**: VTS와 CTS Keystore를 TEE 구성과 같은 binary로 비교. 기능상 실패는 두 구성이 같고, VM 구성에만 있는 실패는 시간 제한이다(CTS 실패 21 대 15, 그중 고정 5건). 원인은 key blob을 여는 KeyMint 호출의 고정 비용 0.25 ~ 0.3초다. 그중 0.1초는 userdebug payload의 DEBUG 줄을 UART로 내는 시간이다(5절 P4 결과, 6절).
 
 ## 2. AOSP 구성 (Android 17)
@@ -221,6 +222,42 @@ AVF APEX의 `etc/u-boot.bin`을 bootloader로, 메모리 64 MiB로 띄웠다.
 - bootloader가 verified boot 상태, 부팅 key, patch level을 pvmfw reference DT와 host DT의 `/avf/reference`에 같은 값으로 넣는다. 그 뒤 `keymint_rot_nonsecure`를 끈다.
 - attestation key·ID provisioning(`trusty/keymint/provisioning`), RKP 시험.
 
+**P5a·P5b·P5c 완료 (2026-12-17)**: 사용자 지시 "P5a, P5b, P5c 까지 진행하자"(`logs/356`). P5d(DICE의 뿌리와 lock 상태를 RoT 블록 모델로)는 남겼다.
+
+- **P5a: TEE KeyMint의 RoT를 bootloader가**
+  - 방식: AOSP 방식대로 TEE 세션에서 KeyMint TA의 legacy port에 `SetBootParams`, `ConfigureBootPatchlevel`을 한 번씩 보낸다(`ql-tipc` keymaster client).
+  - 값
+    - AVB에서: lock 상태, verified boot 상태, vbmeta digest, 공개 key digest(unlocked면 0), boot patch level(vbmeta 속성 `com.android.build.boot.security_patch`).
+    - boot image header에서: OS version과 patch level.
+  - Rust TA의 `ConfigureBootPatchlevel` 명령 번호는 `0xd0000`이다. `ql-tipc` header에는 이 번호가 없어 `patches/trusty-external-trusty-bootloader/0002`로 더했다.
+  - vendor HAL(`trusty_tee`)은 nonsecure 없이 빌드해 Android 속성으로 boot 값을 보내지 않는다.
+  - TEE 세션 시간: 56 ms → 97 ~ 109 ms.
+  - VM 구성의 RoT는 P1b의 reference DT 경로 그대로다. boot patch level은 AOSP처럼 고정값(TODO b/461481417)이다.
+- **P5b·P5c: attestation ID와 key**
+  - 도구는 Android 17 release의 AOSP 것을 AOSP 없이 빌드했다.
+    - TEE: `trusty_keymaster_set_attestation_ids`, `trusty_keymaster_set_attestation_key`(`scripts/attestation_tools_build.sh`).
+    - VM: `keymint_provisioning_tool`(`scripts/security_vm_android_build.sh`).
+  - key는 AOSP test keybox(`keymaster_soft_attestation_keys.xml`, software attestation key와 chain)다.
+  - `scripts/attestation_provision.sh`가 구성을 보고 도구를 넣고 돌린다. 기기당 한 번 하며, 새로 만든 기기는 secure storage가 비어 있다.
+  - TEE: ID는 기기 속성과 `cmd phone get-imei` 값이다. 이 기기는 telephony에 IMEI가 없다. TA는 ID를 시작할 때 읽으므로 처음 넣은 뒤 재부팅이 필요하다.
+  - VM: Android 17 security VM 설정(`KEYMINT_PROVISIONING_VIA_HAL`)대로 ID는 system_ext HAL이 부팅 때 넣고 key만 도구로 넣는다. AOSP가 전용 front-end가 생길 때까지로 둔 설정이라 그대로 따랐다.
+    - IProvisioning에는 chain을 비우는 명령이 없어, 두 번 넣으면 인증서가 덧붙는다. script가 한 번만 넣는다.
+    - keybox의 key는 VM KeyMint의 software fallback과 같은 AOSP key다. VM log에 fallback 줄이 없는 것으로 저장된 key를 읽는 것을 확인했다.
+  - RKP-only 해제: Cuttlefish vendor `build.prop`의 `remote_provisioning.tee.rkp_only=1`이면 keystore2가 RKP 서버에서 온 key만 쓴다. 이 기기에는 서버가 없으므로 두 이미지 셋 모두 odm `build.prop`에서 0으로 바꿨다.
+- **결과** (`logs/356`)
+
+  | 시험 | TEE 구성 | VM 구성 |
+  |---|---|---|
+  | KeyMint VTS | 355건: 313 통과, 42 skip, **0 실패**(전: `CANNOT_ATTEST_IDS` 3건) | attestation 52건: 41 통과, 11 skip, 0 실패 |
+  | RKP VTS | 35 / 26 / **2 실패**(전 6: manufacturer 4건 해결) | 31 / 24 / 8 실패(P1b와 같음: DICE profile "android.18") |
+  | CTS Keystore | 1,969건: 통과 1,362, **실패 3**(전 15: attestation 14건 중 12건 해결) | attestation class 3개: 통과 24, 실패 2(TEE와 같은 locked 조건, 전 14) |
+
+  - TEE 구성 CTS에 남은 실패
+    - `KeyAttestationTest#test{Ec,Rsa}Attestation_DeviceLocked`: bootloader가 locked여야 한다(unlocked 개발 기기).
+    - `CipherTest#testEmptyPlaintext...`: 전과 같은 화면 잠금 해제 시간.
+  - RKP의 TEE 실패 2건(`verifyDiceIsImplementedWhenRequired`, `equalUdsPub...`): TEE KeyMint의 DICE chain이 UDS 하나뿐이다(sample hwbcc). P5d.
+  - `scripts/trusty_hals_test.sh --reboot`: 두 구성 통과. TEE 구성에 "TEE KeyMint가 bootloader에서 RoT를 받음" 항목을 더했다.
+
 ## 6. 순서와 규모
 
 - 순서 제안(처음): P0 → P1a → P2 → P3 → P4 → P1b·P5(RoT 블록 모델과 함께). P0~P3은 끝났다(2026-12-15).
@@ -239,10 +276,9 @@ AVF APEX의 `etc/u-boot.bin`을 bootloader로, 메모리 64 MiB로 띄웠다.
      - (나) VM의 10 ms poll 대기 53 ms: pKVM이 FF-A notification을 guest에 넘기지 않아서다(GKI).
      - (다) exit 한 번 약 0.5 ms: QEMU에서 EL2 world switch와 crosvm까지의 경로 비용. QEMU 쪽 일이고 VM 구성 전체에 듣는다.
   4. **P1b (2026-12-17에 끝냄, 5절 P1b)**: LK가 pvmfw를 pKVM에 넘기고, DICE와 Secretkeeper key를 TEE에서 받는다. 하는 김에 VM의 RoT도 bootloader 경로가 됐다(아래 P5의 앞부분).
-  5. **P5 (남은 것)**: VM 구성의 RoT는 P1b에서 bootloader → pvmfw reference DT → VM KeyMint로 바뀌었다(`keymint_rot_nonsecure` 끔). 남은 것:
-     - TEE 구성의 RoT: TEE KeyMint는 아직 vendor HAL이 Android 속성으로 보낸다. bootloader가 `ql-tipc`의 KeyMint client로 넘기는 것이 AOSP 방식이다(같은 TEE 세션).
-     - boot patch level: DT 경로는 고정값 2020-10-10이다(AOSP TODO b/461481417).
-     - provisioning(attestation key·ID), RKP. DICE의 UDS를 RoT 블록 모델로(지금은 TEE hwbcc의 fake hwkey에서 나온다).
+  5. **P5**: VM 구성의 RoT는 P1b에서 bootloader → pvmfw reference DT → VM KeyMint로 바뀌었다(`keymint_rot_nonsecure` 끔).
+     - **P5a·b·c (2026-12-17에 끝냄, 5절 P5)**: TEE KeyMint의 RoT를 bootloader가(`ql-tipc` keymaster), attestation ID와 key provisioning(AOSP 도구, test keybox), RKP-only 해제.
+     - **P5d (남은 것)**: DICE의 UDS를 RoT 블록 모델로(지금은 TEE hwbcc의 fake hwkey에서 나오고 chain이 UDS 하나뿐), lock 상태(locked 기기의 attestation). VM 경로의 boot patch level 고정값(AOSP TODO b/461481417)은 AOSP를 따른다.
   6. QEMU `0011`: upstream에 merge되면 그 commit으로 바꾼다.
 - 플랫폼 고유의 일은 P0~P2와 P1b(bootloader, pKVM–Hafnium FF-A)다. P3 이후는 AOSP 구성 요소를 AOSP 없이 빌드하고 넣는 일로, 지금까지 HAL 셋을 넣은 방식의 연장이다.
 - 규모는 추정이다.

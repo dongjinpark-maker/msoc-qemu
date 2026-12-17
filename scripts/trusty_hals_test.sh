@@ -54,6 +54,13 @@ check_proc() {   # service, program, domain, devices it has to hold open
 if [ $CFG = tee ]; then
   check_proc vendor.keymint-rust       /odm/bin/hw/$KM        hal_keymint_default    "/dev/trusty-ipc-dev0"
   check_proc vendor.gatekeeper_default /odm/bin/hw/$GK        hal_gatekeeper_default "/dev/trusty-ipc-dev0"
+  # the root of trust comes from the bootloader's TEE session (the HAL is built without
+  # "nonsecure" and sends none); the last boot's line in the console log
+  rot=$(grep -a -E '^tee: KeyMint (root of trust|refused)|^tee: no root of trust' "$inst/kernel.log" 2>/dev/null | tail -1)
+  case "$rot" in
+    "tee: KeyMint root of trust:"*) ok "the TEE's KeyMint took the root of trust from the bootloader (${rot#tee: KeyMint root of trust: })" ;;
+    *) bad "the TEE's KeyMint did not get the root of trust from the bootloader: \"$rot\"" ;;
+  esac
 else
   KM=android.hardware.security.keymint-service.trusty_system_vm
   GK=trusty_security_vm_launcher

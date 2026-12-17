@@ -23,7 +23,9 @@
 #
 # Usage: scripts/security_vm_android_build.sh
 #   -> build/security-vm-android/{trusty_security_vm_launcher,
-#      android.hardware.security.keymint-service.trusty_system_vm}
+#      android.hardware.security.keymint-service.trusty_system_vm,
+#      keymint_provisioning_tool (attestation IDs and keys for the VM's KeyMint,
+#      system/core/trusty/keymint/provisioning; scripts/attestation_provision.sh runs it)}
 #        scripts/security_vm_android_build.sh vts
 #   -> the VTS parts in Rust of the same workspace (scripts/vts_build.sh calls it):
 #      build/security-vm-android/vts/VtsAidlSecureClockTargetTest
@@ -194,9 +196,11 @@ if [ "${1:-}" = vts ]; then
   echo "hwtrust: $(stat -c %s $HW/libhwtrust_cxx_bridge.a) bytes"
   exit 0
 fi
-cargo build --offline --release --bin trusty_security_vm_launcher --bin keymint_hal_system_vm
+cargo build --offline --release --bin trusty_security_vm_launcher --bin keymint_hal_system_vm \
+  --bin keymint_provisioning_tool
 $CLANG_DIR/bin/llvm-strip -o $OUT/trusty_security_vm_launcher $OUT/target/$TARGET/release/trusty_security_vm_launcher
 $CLANG_DIR/bin/llvm-strip -o $OUT/$KMNAME $OUT/target/$TARGET/release/keymint_hal_system_vm
-for p in trusty_security_vm_launcher $KMNAME; do
+$CLANG_DIR/bin/llvm-strip -o $OUT/keymint_provisioning_tool $OUT/target/$TARGET/release/keymint_provisioning_tool
+for p in trusty_security_vm_launcher $KMNAME keymint_provisioning_tool; do
   echo "$p: $(stat -c %s $OUT/$p) bytes, needs: $($CLANG_DIR/bin/llvm-readelf -d $OUT/$p | awk '/NEEDED/ {gsub(/[][]/, "", $5); printf "%s ", $5}')"
 done

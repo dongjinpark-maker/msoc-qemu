@@ -2,10 +2,11 @@
 # Build the Android 17 KeyMint HAL for Trusty without an Android build, and with it the
 # Secretkeeper HAL for Trusty (system/core/trusty/secretkeeper, same workspace).
 #
-# The program is android.hardware.security.keymint-service.trusty_tee.nonsecure of the Android 17
-# release (system/core/trusty/keymint, feature "nonsecure": the HAL reads the root-of-trust
-# values from Android properties and passes them to the KeyMint app). It speaks KeyMint
-# interface V5, which has ML-DSA; the HAL of the Trusty prebuilt used before is V4.
+# The program is android.hardware.security.keymint-service.trusty_tee of the Android 17 release
+# (system/core/trusty/keymint, without the feature "nonsecure": the root of trust comes from the
+# bootloader, bootloader/app/exynos_main/boot/tee_session.c, not from Android properties; until
+# 2026-12-17 it was the nonsecure variant). It speaks KeyMint interface V5, which has ML-DSA; the
+# HAL of the Trusty prebuilt used before is V4.
 #
 #   1. AIDL: Rust sources of the frozen interfaces (keymint V5, rkp V3, secureclock V1,
 #      sharedsecret V1) with the aidl compiler of the Trusty tree, wrapped into crates the way

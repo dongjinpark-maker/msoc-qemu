@@ -507,7 +507,15 @@ int cmd_boot(int argc, const console_cmd_args *argv) {
      */
     {
         static struct tee_boot_info tee;
-        const int tee_ret = tee_boot_session(&tee, true);
+        /* boot image header: os_version = (A << 25 | B << 18 | C << 11) | ((Y - 2000) << 4 | M) */
+        const uint32_t osv = ((struct boot_img_hdr_v4 *)boot_phys_to_virt(BOOT_BASE))->os_version;
+        const struct tee_keymint_boot km = {
+            .rot = avb_boot_rot(),
+            .os_version = ((osv >> 25) & 0x7f) * 10000 + ((osv >> 18) & 0x7f) * 100 +
+                          ((osv >> 11) & 0x7f),
+            .os_patchlevel = (2000 + ((osv >> 4) & 0x7f)) * 100 + (osv & 0xf),
+        };
+        const int tee_ret = tee_boot_session(&tee, true, &km);
 
         pvmfw_set_dice_handover(tee.dice_handover, tee_ret ? 0 : tee.dice_handover_size);
         pvmfw_set_secretkeeper_key(tee.secretkeeper_key, tee.secretkeeper_key_size);

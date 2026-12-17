@@ -19,6 +19,8 @@
 #                       (scripts/vts_build.sh) and the headers it needs; external/jsoncpp,
 #                       external/avb, platform_testing, tools/security, external/rust/cxx: the
 #                       other parts of the KeyMint, RKP and Rust VTS tests
+#   src/a17/external/libxml2 (headers) and the device's libxml2.so: the attestation key
+#                       provisioning tool of the TEE's KeyMint (scripts/attestation_tools_build.sh)
 #   src/a17/crates.io   crates that Android does not ship because Soong does not need them
 #                       (build-script helpers), from crates.io, checked by SHA-256
 #   src/a17/device-libs libbinder_ndk.so, liblog.so and libbinder_rpc_unstable.so of the device
@@ -99,6 +101,7 @@ sparse_repo system/libcppbor platform/system/libcppbor
 sparse_repo platform_testing platform/platform_testing libraries/rdroidtest
 sparse_repo tools/security platform/tools/security remote_provisioning/hwtrust
 sparse_repo external/rust/cxx platform/external/rust/cxx
+sparse_repo external/libxml2 platform/external/libxml2 include
 
 mkdir -p $A17/crates.io
 echo "$CRATES_IO" | while read -r name ver sum; do
@@ -124,6 +127,8 @@ mkdir -p $A17/device-libs
     'SYSTEM/lib64/(libbinder|libutils|libc\+\+|libbase|libcutils|libvintf|libvendorsupport|libcrypto)\.so'
 [ -f $A17/device-libs/SYSTEM/lib64/libjsoncpp.so ] || \
   $ZR get $DEVICE_TF $A17/device-libs 'SYSTEM/lib64/libjsoncpp\.so'
+[ -f $A17/device-libs/SYSTEM/lib64/libxml2.so ] || \
+  $ZR get $DEVICE_TF $A17/device-libs 'SYSTEM/lib64/libxml2\.so'
 mkdir -p $ROOT/src/ndk
 [ -f $ROOT/src/ndk/android-ndk-r29/source.properties ] || \
   $ZR get $NDK_ZIP $ROOT/src/ndk 'android-ndk-r29/(toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/(include/.+|lib/aarch64-linux-android/(35/[^/]+|libc\+\+_static\.a|libc\+\+abi\.a))|source\.properties|NOTICE)'

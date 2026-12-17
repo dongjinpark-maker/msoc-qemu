@@ -45,6 +45,8 @@ HERE = ROOT / "android/security-vm"
 DEP = {
     "android_logger": '{ version = "*", default-features = false, features = ["regex"] }',
     "anyhow": '{ version = "*", features = ["std"] }',
+    "base64": '{ version = "*", features = ["alloc", "std"] }',
+    "der": '{ version = "*", features = ["alloc", "derive", "flagset", "oid", "std", "zeroize"] }',
     "async-trait": '"*"',
     "cfg-if": '"*"',
     "ciborium": '{ version = "*", default-features = false, features = ["std"] }',
@@ -68,6 +70,8 @@ DEP = {
     "thiserror": '"*"',
     "zerocopy": '{ version = "*", features = ["alloc", "derive", "std"] }',
     "zeroize": '{ version = "*", default-features = false, features = ["alloc", "zeroize_derive"] }',
+    "x509-cert": '{ version = "*", default-features = false }',
+    "xml-rs": '"*"',
 }
 
 AIDL_DEPS = ["async-trait", "binder", "zerocopy"]
@@ -125,6 +129,14 @@ LOCAL = {
                               ["android_logger", "android_trusty_commservice", "android_trusty_provisioning",
                                "anyhow", "binder", "clap", "kmr_hal", "kmr_hal_nonsecure", "kmr_wire", "log",
                                "rustutils"], None),
+    # system/core/trusty/keymint/provisioning: attestation IDs and keys for the VM's KeyMint
+    # through IProvisioning (scripts/attestation_provision.sh)
+    "cbor_util": ("lib", VIRT / "libs/cborutil/src/lib.rs", ["std"],
+                  ["ciborium", "coset", "log", "serde"], None),
+    "keymint_provisioning_tool": ("bin", HAL / "provisioning/src/main.rs", [],
+                                  ["android_logger", "android_trusty_provisioning", "anyhow", "base64",
+                                   "binder", "cbor_util", "ciborium", "clap", "der", "log", "rustutils",
+                                   "x509-cert", "xml-rs"], None),
     # AVF client and the launcher
     "hypervisor_props": ("lib", VIRT / "libs/hypervisor_props/src/lib.rs", [],
                          ["anyhow", "platformproperties", "rustutils"], None),
@@ -224,14 +236,19 @@ def relax(path):
 # Crates that only Windows targets use and Android does not ship: cargo resolves the
 # dependencies of every target, so an empty package stands in (never built for Android).
 WINDOWS_STUBS = ["anstyle-wincon", "winapi-util"]
+# Optional dependencies of x509-cert, der, spki and their dependencies that Android does not
+# ship (Soong builds them without the features that use them); cargo still resolves them. Stubs
+# with the features those crates name.
+OPTIONAL_STUBS = ["base64ct", "blobby", "pem-rfc7468", "scale-info", "sha1", "sha2-asm", "signature", "time",
+                  "tls_codec"]
 
 
 def windows_stubs():
-    for name in WINDOWS_STUBS:
+    for name in WINDOWS_STUBS + OPTIONAL_STUBS:
         d = VENDOR / name
         if d.exists():
             continue
-        write(d / "Cargo.toml", f'[package]\nname = "{name}"\nversion = "99.0.0"\nedition = "2021"\n\n[lib]\npath = "lib.rs"\n')
+        write(d / "Cargo.toml", f'[package]\nname = "{name}"\nversion = "99.0.0"\nedition = "2021"\n\n[lib]\npath = "lib.rs"\n\n[features]\ndefault = []\nstd = []\nalloc = []\n')
         write(d / "lib.rs", "")
         (d / ".cargo-checksum.json").write_text(json.dumps({"files": {}}))
 

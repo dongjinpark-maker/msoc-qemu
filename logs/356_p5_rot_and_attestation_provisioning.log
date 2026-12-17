@@ -1,0 +1,121 @@
+# 2026-12-17 P5a-c: the bootloader gives the TEE's KeyMint its root of trust; attestation IDs and
+# keys provisioned with the AOSP tools and the AOSP test keybox (reports/pkvm_security_vm.md
+# section 5 P5). Firmware: scripts/tfa_build.sh msoc with MSOC_SECURE_OS=hafnium MSOC_SP=trusty.
+# Android build 17174557.
+
+## 1. P5a: root of trust from the bootloader (device, TEE configuration)
+LK's TEE session (bootloader/app/exynos_main/boot/tee_session.c) now also connects to the
+KeyMint TA's legacy port and sends SetBootParams and ConfigureBootPatchlevel before hwbcc
+deprivilege (ql-tipc keymaster client; patches/trusty-external-trusty-bootloader/0002 adds the
+Rust TA's command code 0xd0000 for ConfigureBootPatchlevel). Values from AVB: lock state,
+verified boot state, vbmeta digest, public key digest (zero when unlocked), boot patch level of
+the vbmeta property com.android.build.boot.security_patch; OS version and patch level from the
+boot image header. The vendor HAL (trusty_tee) is built without the nonsecure feature, so it no
+longer sends boot values from Android properties.
+AVB: suffix[_a] OK, device unlocked (812 ms)
+trusty_dev_common.c: INFO selected trusty api version: 5 (requested 5)
+[8001 0] INFO: trusty/user/app/keymint/ipc_manager_common.rs:246 not all boot information available yet
+[8001 0] INFO: system/keymint/ta/src/lib.rs:630 Setting boot_info to BootInfo { verified_boot_key: [0 x 32], device_boot_locked: false, verified_boot_state: Unverified, verified_boot_hash: [8, 208, 158, 228, ...], boot_patchlevel: 20261205 }
+tee: KeyMint root of trust: state 2, unlocked, boot patch level 20261205
+tee: DICE artifacts 71 bytes, Secretkeeper key 42 bytes (97 ms)
+pvmfw: VM reference DT (544 bytes): root of trust (unlocked, orange), Secretkeeper's key
+Starting kernel at 0x88000000 in EL2, dtb at 0x98000000 (1066 ms in the bootloader app)
+The TEE session takes 97 - 109 ms (56 ms without KeyMint). No "boot info already set" or
+"Failed to send" from the TA or the HAL.
+
+## 2. tools
+scripts/attestation_tools_build.sh (C++, libkeymaster_messages and libtrusty linked in; device
+libcrypto, libxml2):
+  trusty_keymaster_set_attestation_ids: 223608 bytes
+  trusty_keymaster_set_attestation_key: 210632 bytes
+scripts/security_vm_android_build.sh (Rust, system/core/trusty/keymint/provisioning):
+  keymint_provisioning_tool: 1123936 bytes, needs: liblog.so libbinder_ndk.so libdl.so libc.so
+Cuttlefish's vendor build.prop sets remote_provisioning.tee.rkp_only=1: keystore2 then takes
+attestation keys only from RKPD, which needs the RKP server. Both image sets now set it to 0 in
+odm's build.prop (scripts/trusty_hals_build.sh), so keystore2 uses the provisioned keys.
+
+## 3. provisioning, TEE configuration (scripts/attestation_provision.sh)
+configuration: tee
+IMEI value from command ('cmd phone get-imei 0') is null, skipping
+Setting:
+  brand:        generic
+  device:       vsoc_arm64_only
+  product:      aosp_cf_arm64_only_phone
+  serial:       CUTTLEFISHCVD01
+  manufacturer: Google
+  model:        Cuttlefish arm64 phone 64-bit only
+  IMEI:         (none: the telephony service of this device has no IMEI)
+done
+PrivateKey, algorithm rsa, format pem: Cmd 0x8000 done
+CertificateChain, algorithm rsa: Clear cert chain cmd done
+Certificate, algorithm rsa, format pem: Cmd 0xc000 done      (x2)
+PrivateKey, algorithm ecdsa, format pem: Cmd 0x8000 done
+CertificateChain, algorithm ecdsa: Clear cert chain cmd done
+Certificate, algorithm ecdsa, format pem: Cmd 0xc000 done    (x2)
+provision_ids failed -38      (the key tool ends by setting placeholder IDs "trusty"; the TA
+                               takes IDs once and answers KM_ERROR_INVALID_ARGUMENT)
+RESULT PASS
+Run again: "SET_ATTESTATION_IDS failed: -38 (attestation IDs were provisioned before)", RESULT PASS.
+The TA reads the IDs when it starts ("AttestationIds" NotFound at boot): the ID tests failed
+with CANNOT_ATTEST_IDS until a reboot. The keys are read at each use.
+
+## 4. VTS, TEE configuration, after the reboot (build/vts/results-tee-p5)
+KeyMint  355 in 7 min 52 s: 313 passed, 42 skipped, 0 failed
+         (before: 310 / 42 / 3, AttestKeyTest.EcdsaAttestationID, EcdsaAttestationIdTags,
+         EcdsaAttestationIdAllTags: CANNOT_ATTEST_IDS)
+RKP      35 passed, 26 skipped, 2 failed (before: 31 / 26 / 6; "Unable to parse CsrPayload:
+         manufacturer must not be empty" gone):
+           verifyDiceIsImplementedWhenRequired: the TEE KeyMint's DICE chain is degenerate (UDS
+             only; the sample hwbcc has no chain)
+           equalUdsPubInDiceCertChainForAvfAndPrimaryKeyMintInstances: AVF's chain starts at the
+             hwbcc CDI, not at the TEE KeyMint's UDS
+         Both are P5d (DICE from the root-of-trust block model).
+
+## 5. CTS CtsKeystoreTestCases, TEE configuration (2026-12-17 08:29:28 - 09:35:44, 66 min)
+total 1969: pass 1362, fail 3, not applicable 603, ignored 1 (before, logs/337: 1350 / 15)
+attestation: 12 of the 14 failures pass now (keystore2 used RKPD only; now the provisioned keys)
+  KeyAttestationTest#testEcAttestation_DeviceLocked, testRsaAttestation_DeviceLocked:
+    "The device's bootloader must be locked. This may not be the default for pre-production
+    devices." The device is unlocked (P5d: lock state).
+  CipherTest#testEmptyPlaintextEncryptsAndDecryptsWhenUnlockedRequired: as before (unlock through
+    the screen not seen in time).
+
+## 6. provisioning, security VM configuration (scripts/attestation_provision.sh, new device)
+configuration: vm
+attestation keys and certificate chains provisioned
+  (keymint_provisioning_tool set-attestation-keys: 6 IProvisioning calls, 2 keys and 4
+  certificates, 41 s: "Completed command successfully")
+attestation IDs: from the system_ext KeyMint HAL at boot (KEYMINT_PROVISIONING_VIA_HAL)
+RESULT PASS
+Run again: "(attestation keys were provisioned before)", RESULT PASS.
+Why only once: IProvisioning has no call to clear a chain and provisionAttestationKey keeps it,
+so a second run appends the certificates again. Seen on the first VM device: the second run
+stored one RSA certificate twice (3 in the chain) and the next append was refused ("cannot
+accept more certificates", MAX_CERT_CHAIN_LEN 3; the tool panics on FAILED_TRANSACTION). That
+device was dropped; the script now marks the provisioning on /data.
+getAttestationIds of IProvisioning reads secure storage and shows the IDs empty: with
+KEYMINT_PROVISIONING_VIA_HAL the TA keeps the IDs the HAL sends and does not store them.
+The keybox's keys are the same AOSP software keys as the VM KeyMint's fallback
+(soft_attestation_fallback). The VM KeyMint's INFO lines reach kernel.log ("vm: INFO: km-in-vm:
+... empty IMEI"); "fall back to test key" did not appear during the attestation tests below:
+the TA reads the stored keys.
+
+## 7. VTS and CTS, security VM configuration (build/vts/results-vm-p5)
+KeyMint --gtest_filter=*ttest*:*ttestation*: 52 tests, 41 passed, 11 skipped, 0 failed
+RKP 31 passed, 24 skipped, 8 failed: the same 8 as P1b (DICE profile "android.18" is above the
+    range the release VTS accepts)
+CTS CtsKeystoreTestCases, the attestation classes one by one (-t):
+  KeyAttestationTest            10:13:59 - 11:01:07  pass 19, fail 2, not applicable 11
+    testEcAttestation_DeviceLocked, testRsaAttestation_DeviceLocked: bootloader must be locked
+  AttestKeyTest                 11:01:11 - 11:02:57  pass 4, not applicable 4
+  DeviceOwnerKeyManagementTest  11:03:00 - 11:04:50  pass 1, ignored 1
+The same as the TEE configuration (before, logs/353: these 3 classes had 14 failures in both).
+
+## 8. scripts/trusty_hals_test.sh --reboot, both configurations
+The test now also checks, in the TEE configuration, that the bootloader's TEE session gave
+KeyMint the root of trust (the console's "tee: KeyMint root of trust" line).
+VM configuration (device of 09:44, provisioned): 22 PASS, RESULT PASS
+TEE configuration (new device, scripts/attestation_provision.sh, "attestation IDs set: ...
+reboot the device", adb reboot):
+  PASS  the TEE's KeyMint took the root of trust from the bootloader (state 2, unlocked, boot patch level 20261205)
+  20 PASS, RESULT PASS

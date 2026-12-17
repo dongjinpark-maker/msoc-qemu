@@ -86,7 +86,9 @@ LOCAL = {
     "kmr_hal_nonsecure": ("lib", A17 / "hardware/interfaces/security/keymint/aidl/default/hal/lib.rs", [],
                           ["binder", "hex", "kmr_hal", "kmr_wire", "libc", "log"], False),
     "trusty": ("lib", A17 / "system/core/trusty/libtrusty-rs/src/lib.rs", [], ["libc", "log", "nix"], False),
-    "keymint_hal_trusty": ("bin", HAL / "src/keymint_hal_main.rs", ["nonsecure"],
+    # android.hardware.security.keymint-service.trusty_tee: without "nonsecure" the HAL sends no
+    # root of trust; the bootloader gives it to the TA (bootloader/app/exynos_main/boot/tee_session.c)
+    "keymint_hal_trusty": ("bin", HAL / "src/keymint_hal_main.rs", [],
                            ["android_logger", "binder", "clap", "kmr_hal", "kmr_hal_nonsecure", "kmr_wire",
                             "log", "trusty"], False),
     # Secretkeeper HAL (system/core/trusty/secretkeeper): AIDL secretkeeper V2 over authgraph V1

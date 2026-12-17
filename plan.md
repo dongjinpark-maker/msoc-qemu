@@ -418,6 +418,16 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
 - **고친 것**: Trusty의 호환 VM(client 0)과 host VM 충돌(`patches/trusty-trusty-kernel/0001`), reference DT의 RoT(VM KeyMint가 DT에서 받고 HAL의 `vm_rot_nonsecure` 끔), unlocked 기기의 verified boot key(`trusty-trusty-user-app-keymint/0004`), Secretkeeper HAL을 필요할 때 시작, TEE의 sample TA 4개 제외(boot storage slot 12.5 MiB).
 - **시험**: 두 구성 모두 `scripts/pvmfw_test.sh`(Microdroid, Secretkeeper, 변조 거부)·`trusty_hals_test.sh` 통과. VM 구성 KeyMint attestation VTS 통과, RKP VTS는 12-16과 같은 8건 실패(profile). TEE 구성 RKP는 avf가 멈추지 않고 6건 실패(manufacturer 5건, AVF와 TEE KeyMint의 UDS 비교 1건: sample hwbcc가 chain을 주지 않음).
 
+### 2026-12-17 — security VM P5a·b·c: TEE KeyMint의 RoT, attestation provisioning
+
+사용자 지시: "P5a, P5b, P5c 까지 진행하자." 설계와 결과: `reports/pkvm_security_vm.md` 5절 P5, 기록 `logs/356`.
+
+- **RoT**: LK의 TEE 세션이 KeyMint TA에 `SetBootParams`·`ConfigureBootPatchlevel`을 보낸다(`ql-tipc` keymaster, `patches/trusty-external-trusty-bootloader/0002`). TEE용 vendor HAL은 nonsecure 없이 빌드한다. 세션 97 ~ 109 ms.
+- **provisioning**: AOSP 도구(`scripts/attestation_tools_build.sh`, VM용 `keymint_provisioning_tool`)와 AOSP test keybox. `scripts/attestation_provision.sh`, 기기당 한 번. TEE는 ID를 넣은 뒤 재부팅. VM의 ID는 Android 17 설정대로 system_ext HAL이 넣는다.
+- **RKP-only 해제**: odm `build.prop`에 `remote_provisioning.tee.rkp_only=0`(RKP 서버 없음).
+- **시험**: TEE 구성 KeyMint VTS 실패 0(전 3), RKP 2(전 6), CTS Keystore 1,362 / 3(전 1,350 / 15; 남은 attestation 2건은 locked 기기 조건). VM 구성 KeyMint attestation VTS 0 실패, RKP는 P1b와 같은 8건(profile), CTS attestation class 3개 24 / 2(TEE와 같음). `scripts/trusty_hals_test.sh --reboot` 두 구성 통과(TEE 구성에 bootloader RoT 항목 추가).
+- **남은 것(P5d)**: DICE의 뿌리와 lock 상태를 RoT 블록 모델로.
+
 ### 2026-12-15 — QEMU: store-release 뒤의 load-acquire 순서 (`patches/qemu/0011`)
 
 위 조사에서 VM의 virtqueue code가 Release store 뒤 Acquire load에 기대는 것을 보고 시험했다. Arm은 `STLR` 뒤의 `LDAR`을 순서대로 보이게 한다(RCsc). QEMU translator는 store 앞에만 barrier를 두어, x86 host에서 C11 `seq_cst` store buffering 시험(`scripts/sb_litmus.c`)의 금지된 결과가 200,000회 중 114,336회 나왔다. upstream에 같은 보고(issue #4872)와 수정 series(2026-11 target-arm.next)가 있어 그 방식대로 store 뒤에 full barrier를 더했다. 고친 뒤 0회(`logs/347_qemu_store_release_ordering.log`). C·C++·Rust의 `seq_cst` atomic과 unlock 뒤 lock 순서가 이것에 기댄다.
@@ -435,7 +445,7 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
   | (없음) | EL3_Monitor만 | S3f까지의 구성 |
 
   값을 바꾸면 기기를 내린 뒤 다시 빌드하고 다시 띄운다. `MACHINE_SELECT=virt`로 바꾸면 S3d 구성이다.
-- **기기 상태** (2026-12-17 07:35): 기기가 떠 있다(07:27 새로 만듦, security VM 구성: `scripts/trusty_hals_build.sh vm` 뒤 `scripts/s1_launch.sh`, P1b firmware: LK가 pvmfw를 넘기고 TEE에 Secretkeeper, vCPU 8개). `build/android-secvm`에도 같은 VM 셋이 있다. TEE 구성은 `scripts/trusty_hals_build.sh tee` 뒤 같은 명령. 기본 구성(TEE의 KeyMint·Gatekeeper)은 `scripts/s1_launch.sh`. 내릴 때 상태를 남기려면 `cvd stop`, 올릴 때는 만들 때와 같은 flag를 준 `cvd start`(4절 "부팅 시간 확인과 `cvd start`").
+- **기기 상태** (2026-12-17 11:30): 기기가 떠 있다(11:24 새로 만듦, security VM 구성: `scripts/trusty_hals_build.sh vm` 뒤 `scripts/s1_launch.sh`, P5 firmware: LK가 pvmfw를 넘기고 TEE에 Secretkeeper, TEE KeyMint에 RoT, vCPU 8개). attestation key는 `scripts/attestation_provision.sh`로 넣었다(새로 만든 기기는 다시). TEE 구성은 `scripts/trusty_hals_build.sh tee` 뒤 같은 명령, provisioning 뒤 한 번 재부팅. 기본 구성(TEE의 KeyMint·Gatekeeper)은 `scripts/s1_launch.sh`. 내릴 때 상태를 남기려면 `cvd stop`, 올릴 때는 만들 때와 같은 flag를 준 `cvd start`(4절 "부팅 시간 확인과 `cvd start`").
 - **동작 시간** (2026-12-13): reset → 홈 화면이 약 414초에서 234 ~ 266초가 됐다. 더 줄일 후보와 예상은 다음과 같다. 1 ~ 4는 guest가 보는 구성이 바뀌므로 사용자가 정한다. **사용자 결정(2026-12-13): 3은 나빠지는 것이 없으면 진행, 1·2·4는 기존 동작이 달라지므로 하지 않는다.** 그 뒤의 값은 `sys.boot_completed`까지 104 ~ 116초, 홈 화면까지 177 ~ 187초다(처음 268.6초, 413.6초).
   1. guest 그래픽을 host에서 그리기(`--gpu_mode=gfxstream_guest_angle_host_swiftshader` 계열). 지금은 guest 안의 SwiftShader가 TCG 위에서 화면을 그린다. `sys.boot_completed` 뒤 launcher가 뜰 때까지의 110초가 대부분 SystemUI와 launcher의 시작이고, composer와 SurfaceFlinger도 부팅 동안 CPU 100초를 쓴다. 우리 QEMU 빌드에 rutabaga(gfxstream) 지원을 넣어야 하고(Cuttlefish 호스트 패키지에 library는 있다) 동작 여부는 해 봐야 안다. 가장 큰 폭이 기대되는 항목이다.
   2. boot animation 끄기(`--enable_bootanimation=false`). 부팅 동안 animation을 그리는 CPU가 빠진다.

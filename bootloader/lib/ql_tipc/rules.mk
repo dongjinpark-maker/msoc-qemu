@@ -1,8 +1,8 @@
 # ql-tipc: AOSP's Trusty IPC client for bootloaders (external/trusty/bootloader/ql-tipc), over
 # FF-A to Trusty as a secure partition. Only the transport and the clients this bootloader uses
-# (hwbcc, secretkeeper) are built. The source is not part of this repository
+# (hwbcc, secretkeeper, keymaster) are built. The source is not part of this repository
 # (scripts/trusty_fetch.sh puts it in src/trusty and applies
-# patches/trusty-external-trusty-bootloader: FF-A version 1.2).
+# patches/trusty-external-trusty-bootloader: FF-A version 1.2, ConfigureBootPatchlevel).
 LOCAL_DIR := $(GET_LOCAL_DIR)
 
 MODULE := $(LOCAL_DIR)
@@ -30,6 +30,8 @@ MODULE_SRCS += \
     $(QL_SRC)/hwbcc.c \
     $(QL_SRC)/ipc.c \
     $(QL_SRC)/ipc_dev.c \
+    $(QL_SRC)/keymaster.c \
+    $(QL_SRC)/keymaster_serializable.c \
     $(QL_SRC)/secretkeeper.c \
     $(QL_SRC)/trusty_dev_common.c \
     $(QL_SRC)/util.c

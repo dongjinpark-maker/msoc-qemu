@@ -41,6 +41,21 @@ uint32_t avb_main(const char *suffix, char *cmdline, char *verifiedbootstate,
                   uint32_t recovery_mode);
 
 /*
+ * The root of trust avb_main() found, as the TEE's KeyMint takes it (tee_session.c). The two
+ * digests are those of AVB's command line, the values Android gets as ro.boot.vbmeta.*.
+ */
+struct boot_rot {
+    bool valid;
+    bool locked;
+    uint32_t verified_boot_state;   /* KeyMint: 0 verified (green), 1 self-signed (yellow),
+                                       2 unverified (orange), 3 failed (red) */
+    uint8_t vbmeta_digest[32];      /* androidboot.vbmeta.digest */
+    uint8_t key_digest[32];         /* androidboot.vbmeta.public_key_digest */
+    uint32_t boot_patchlevel;       /* YYYYMMDD, vbmeta property com.android.build.boot.security_patch */
+};
+const struct boot_rot *avb_boot_rot(void);
+
+/*
  * avb_ops.c
  * Tell libavb which images are already in memory (full partition name, physical base, bytes
  * read so far, bytes reserved).
