@@ -1,3 +1,11 @@
+lib/bio: keep 64-bit offsets in the default read and write
+
+Project patch for upstream LK 40e76e4.
+
+bio_default_read() and bio_default_write() passed the byte offset to divpow2(), which takes 32
+bits: everything past 4 GB was read from the wrong place. The Android disk has partitions
+behind 16 GB (vendor_boot), which came back as zeros.
+
 diff --git a/lib/bio/bio.c b/lib/bio/bio.c
 index 84407a7..22a2e63 100644
 --- a/lib/bio/bio.c

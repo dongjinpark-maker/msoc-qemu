@@ -282,7 +282,7 @@ AVF APEX의 `etc/u-boot.bin`을 bootloader로, 메모리 64 MiB로 띄웠다.
   5. **P5**: VM 구성의 RoT는 P1b에서 bootloader → pvmfw reference DT → VM KeyMint로 바뀌었다(`keymint_rot_nonsecure` 끔).
      - **P5a·b·c (2026-12-17에 끝냄, 5절 P5)**: TEE KeyMint의 RoT를 bootloader가(`ql-tipc` keymaster), attestation ID와 key provisioning(AOSP 도구, test keybox), RKP-only 해제.
      - **P5d (남은 것)**: DICE의 UDS를 RoT 블록 모델로(지금은 TEE hwbcc의 fake hwkey에서 나오고 chain이 UDS 하나뿐), lock 상태(locked 기기의 attestation). VM 경로의 boot patch level 고정값(AOSP TODO b/461481417)은 AOSP를 따른다.
-  6. QEMU `0011`, `0012`: upstream의 v11.1.4와 v11.2.0에 들어갔다. QEMU를 올리면 뺀다(plan.md 5절).
+  6. QEMU `0011`, `0012`: v11.1.4로 올리면서 뺐다(2026-12-17, 그 version에 들어 있다).
 - 플랫폼 고유의 일은 P0~P2와 P1b(bootloader, pKVM–Hafnium FF-A)다. P3 이후는 AOSP 구성 요소를 AOSP 없이 빌드하고 넣는 일로, 지금까지 HAL 셋을 넣은 방식의 연장이다.
 - 규모는 추정이다.
   - P0: 작음.

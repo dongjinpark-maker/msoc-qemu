@@ -1,6 +1,6 @@
 target/arm: read the counter registers without the BQL
 
-Project patch for v11.1.0, not from upstream.
+Project patch for v11.1.4, not from upstream.
 
 A read of a register marked ARM_CP_IO takes the BQL around the read function
 (HELPER(get_cp_reg64)). The counters CNTVCT_EL0 and CNTPCT_EL0 are marked so because a
@@ -31,9 +31,10 @@ index 391c0e3..385d4ba 100644
  
  /*
 diff --git a/target/arm/helper.c b/target/arm/helper.c
+index 20ad89c..fa01591 100644
 --- a/target/arm/helper.c
 +++ b/target/arm/helper.c
-@@ -2167,23 +2167,27 @@ static const ARMCPRegInfo generic_timer_
+@@ -2168,23 +2168,27 @@ static const ARMCPRegInfo generic_timer_cp_reginfo[] = {
      },
      /* The counter itself */
      { .name = "CNTPCT", .cp = 15, .crm = 14, .opc1 = 0,
@@ -65,7 +66,7 @@ diff --git a/target/arm/helper.c b/target/arm/helper.c
        .accessfn = gt_vct_access, .readfn = gt_virt_cnt_read,
      },
      /* Comparison value, indicating when the timer goes off */
-@@ -2268,23 +2272,27 @@ static const ARMCPRegInfo generic_timer_
+@@ -2269,23 +2273,27 @@ static const ARMCPRegInfo generic_timer_cp_reginfo[] = {
   */
  static const ARMCPRegInfo gen_timer_ecv_cp_reginfo[] = {
      { .name = "CNTVCTSS", .cp = 15, .crm = 14, .opc1 = 9,
@@ -98,7 +99,7 @@ diff --git a/target/arm/helper.c b/target/arm/helper.c
      },
  };
 diff --git a/target/arm/tcg/op_helper.c b/target/arm/tcg/op_helper.c
-index c4433be..e58d86b 100644
+index ace95bf..2ffd644 100644
 --- a/target/arm/tcg/op_helper.c
 +++ b/target/arm/tcg/op_helper.c
 @@ -19,6 +19,7 @@
@@ -109,7 +110,7 @@ index c4433be..e58d86b 100644
  #include "exec/target_page.h"
  #include "helper.h"
  #include "internals.h"
-@@ -1269,7 +1270,8 @@ uint64_t HELPER(get_cp_reg64)(CPUARMState *env, const void *rip)
+@@ -1278,7 +1279,8 @@ uint64_t HELPER(get_cp_reg64)(CPUARMState *env, const void *rip)
      const ARMCPRegInfo *ri = rip;
      uint64_t res;
  

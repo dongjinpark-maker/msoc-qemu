@@ -1,6 +1,6 @@
 accel/tcg: no tlb flush work for a cpu that is idle with clean tlbs
 
-Project patch for v11.1.0, not from upstream. Needs 0003.
+Project patch for v11.1.4, not from upstream. Needs 0003.
 
 A flush for all cpus (the TLBI ...IS forms, and every TLBI under HCR_EL2.FB) queues work on
 every other cpu and kicks its thread. A cpu that is powered off or waits in WFI is woken
@@ -22,22 +22,11 @@ after waiting for an exclusive section, gets the same barrier.
 
 The cpu that asks for the flush is treated as before.
 
-diff --git a/cpu-common.c b/cpu-common.c
---- a/cpu-common.c
-+++ b/cpu-common.c
-@@ -280,6 +280,8 @@
-             exclusive_idle();
-             /* Now pending_cpus is zero.  */
-             qatomic_set(&cpu->running, true);
-+            /* Write cpu->running before reading what a tlb flush is for.  */
-+            smp_mb();
-         } else {
-             /* Counted in pending_cpus, go ahead and release the
-              * waiter at cpu_exec_end.
 diff --git a/accel/tcg/cputlb.c b/accel/tcg/cputlb.c
+index 19a198e..a9e6068 100644
 --- a/accel/tcg/cputlb.c
 +++ b/accel/tcg/cputlb.c
-@@ -383,6 +383,27 @@
+@@ -383,6 +383,27 @@ void tlb_destroy(CPUState *cpu)
      }
  }
  
@@ -65,7 +54,7 @@ diff --git a/accel/tcg/cputlb.c b/accel/tcg/cputlb.c
  /* flush_all_helper: run fn across all cpus
   *
   * If the wait flag is set then the src cpu's helper will be queued as
-@@ -390,13 +411,13 @@
+@@ -390,13 +411,13 @@ void tlb_destroy(CPUState *cpu)
   * where all queued work will be finished before execution starts
   * again.
   */
@@ -82,7 +71,7 @@ diff --git a/accel/tcg/cputlb.c b/accel/tcg/cputlb.c
              async_run_on_cpu(cpu, fn, d);
          }
      }
-@@ -462,7 +483,7 @@
+@@ -462,7 +483,7 @@ void tlb_flush_by_mmuidx_all_cpus_synced(CPUState *src_cpu, MMUIdxMap idxmap)
  
      tlb_debug("mmu_idx: 0x%"PRIx16"\n", idxmap);
  
@@ -91,7 +80,7 @@ diff --git a/accel/tcg/cputlb.c b/accel/tcg/cputlb.c
      async_safe_run_on_cpu(src_cpu, fn, RUN_ON_CPU_HOST_INT(idxmap));
  }
  
-@@ -664,7 +685,7 @@
+@@ -664,7 +685,7 @@ void tlb_flush_page_by_mmuidx_all_cpus_synced(CPUState *src_cpu,
       * See tlb_flush_page_by_mmuidx for details.
       */
      if (idxmap < TARGET_PAGE_SIZE) {
@@ -100,7 +89,7 @@ diff --git a/accel/tcg/cputlb.c b/accel/tcg/cputlb.c
                           RUN_ON_CPU_TARGET_PTR(addr | idxmap));
          async_safe_run_on_cpu(src_cpu, tlb_flush_page_by_mmuidx_async_1,
                                RUN_ON_CPU_TARGET_PTR(addr | idxmap));
-@@ -674,7 +695,7 @@
+@@ -674,7 +695,7 @@ void tlb_flush_page_by_mmuidx_all_cpus_synced(CPUState *src_cpu,
  
          /* Allocate a separate data block for each destination cpu.  */
          CPU_FOREACH(dst_cpu) {
@@ -109,7 +98,7 @@ diff --git a/accel/tcg/cputlb.c b/accel/tcg/cputlb.c
                  d = g_new(TLBFlushPageByMMUIdxData, 1);
                  d->addr = addr;
                  d->idxmap = idxmap;
-@@ -986,7 +1007,7 @@
+@@ -986,7 +1007,7 @@ void tlb_flush_range_by_mmuidx_all_cpus_synced(CPUState *src_cpu,
  
      /* Allocate a separate data block for each destination cpu.  */
      CPU_FOREACH(dst_cpu) {
@@ -118,3 +107,16 @@ diff --git a/accel/tcg/cputlb.c b/accel/tcg/cputlb.c
              p = g_memdup(&d, sizeof(d));
              async_run_on_cpu(dst_cpu, tlb_flush_range_by_mmuidx_async_1,
                               RUN_ON_CPU_HOST_PTR(p));
+diff --git a/cpu-common.c b/cpu-common.c
+index adb76b3..64503d7 100644
+--- a/cpu-common.c
++++ b/cpu-common.c
+@@ -280,6 +280,8 @@ void cpu_exec_start(CPUState *cpu)
+             exclusive_idle();
+             /* Now pending_cpus is zero.  */
+             qatomic_set(&cpu->running, true);
++            /* Write cpu->running before reading what a tlb flush is for.  */
++            smp_mb();
+         } else {
+             /* Counted in pending_cpus, go ahead and release the
+              * waiter at cpu_exec_end.

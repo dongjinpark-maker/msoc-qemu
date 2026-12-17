@@ -1,3 +1,10 @@
+rules.mk: let a project set the hardware addresses
+
+Project patch for android-17.0.0_r2.
+
+The GIC, PL011 and load addresses of the secure_qemu_aarch64 platform were fixed to QEMU's virt
+machine. HAFNIUM_HW_* variables override them; msoc has the same devices at other addresses.
+
 diff --git a/rules.mk b/rules.mk
 index 3e5c1ca..358c1ec 100644
 --- a/rules.mk

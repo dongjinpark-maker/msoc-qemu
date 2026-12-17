@@ -1,6 +1,6 @@
 fpu: compare normal float32 operands of min and max directly
 
-Project patch for v11.1.0, not from upstream.
+Project patch for v11.1.4, not from upstream.
 
 float32_minmax() unpacks both operands, compares the parts and packs the result again. In
 the Android boot on msoc 5 to 6 % of the CPU time QEMU used was in it, from the vector

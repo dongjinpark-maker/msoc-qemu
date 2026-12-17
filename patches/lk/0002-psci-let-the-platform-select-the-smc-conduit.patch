@@ -1,3 +1,11 @@
+dev/power/psci: let the platform select the SMC conduit
+
+Project patch for upstream LK 40e76e4.
+
+psci_call() uses SMC when LK was entered at EL2 and HVC otherwise. Started at EL1 by EL3
+firmware on a machine without EL2, HVC is undefined. The board reads the method of the device
+tree's psci node and calls psci_set_conduit_smc().
+
 diff --git a/dev/power/psci/include/dev/power/psci.h b/dev/power/psci/include/dev/power/psci.h
 index 8ab43d0..1777cc3 100644
 --- a/dev/power/psci/include/dev/power/psci.h

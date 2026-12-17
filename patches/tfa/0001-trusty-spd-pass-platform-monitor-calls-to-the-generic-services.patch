@@ -1,3 +1,11 @@
+services/spd/trusty: pass platform monitor calls to the generic services
+
+Project patch for TF-A v2.14.0.
+
+The dispatcher and the generic services (debug console, GIC base addresses) register for the
+same SMC entity, and the link order decides which one gets the calls. With the dispatcher
+first, Trusty got no GIC address and stopped without output.
+
 diff --git a/services/spd/trusty/generic-arm64-smcall.c b/services/spd/trusty/generic-arm64-smcall.c
 index 5c3a628..b5690f5 100644
 --- a/services/spd/trusty/generic-arm64-smcall.c

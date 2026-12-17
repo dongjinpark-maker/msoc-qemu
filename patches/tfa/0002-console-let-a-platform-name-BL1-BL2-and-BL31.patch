@@ -1,3 +1,11 @@
+console: let a platform name BL1, BL2 and BL31
+
+Project patch for TF-A v2.14.0.
+
+STAGE_NAME_BL1, _BL2, _BL31 and _BL1_NEXT of platform_def.h are used in the NOTICE and ERROR
+messages of a normal boot; msoc calls the stages iROM, EPBL and EL3_Monitor. Without them the
+messages are as before.
+
 diff --git a/bl1/bl1_main.c b/bl1/bl1_main.c
 index 56d4efa..d297f6b 100644
 --- a/bl1/bl1_main.c

@@ -14,7 +14,7 @@ iROM → BL1 → EPBL → BL2 → EL3_Monitor → Hafnium (S-EL2) → Trusty (S-
 - Android의 KeyMint, Gatekeeper, secure storage가 Trusty에서 동작 (RPMB는 host의 mock)
 - Trusty tree와 Android 쪽 HAL 셋(KeyMint V5, Gatekeeper, `storageproxyd`)은 Android 17 release. HAL은 AOSP 빌드 없이 소스에서 빌드. CTS Keystore module 통과 1,362, 실패 3(locked 기기 조건 2, 잠금 해제 시험 1)
 - KeyMint와 Gatekeeper를 pKVM의 protected VM(security VM)으로 옮긴 구성도 있다(VM 구성). 이미지 셋을 바꿔 고른다
-- vCPU 8개. reboot부터 `sys.boot_completed`까지 TEE 구성 109초, VM 구성 125초쯤이고, 부팅에 따라 13초쯤 더 걸린다(`logs/357`). launcher 화면까지 185~210초
+- vCPU 8개. reboot부터 `sys.boot_completed`까지 TEE 구성 107초, VM 구성 125초쯤이고, 부팅에 따라 13초쯤 더 걸린다(`logs/357`, `358`). launcher 화면까지 185~210초
 
 ## 문서
 
@@ -23,6 +23,7 @@ iROM → BL1 → EPBL → BL2 → EL3_Monitor → Hafnium (S-EL2) → Trusty (S-
 | `README.md` | 이 파일. 처음 받아서 부팅까지 가는 순서 |
 | `plan.md` | 목표와 제약(1~3절), 단계별 진행 기록(4절), 현재 상태와 다음 할 일(5절), script 설명과 작업 규칙(6절) |
 | `architecture.md` | 층 구조, 단계별 구성, 머신과 firmware의 구조, 동작 시간 |
+| `patches/README.md` | 받아 온 소스(QEMU, LK, TF-A, Trusty 등)에 얹는 patch의 목록과 upstream 상태 |
 | `HISTORY.md` | 2026-12-13에 history를 하나로 합치기 전의 변경을 줄여 적은 것 |
 | `overview/brief/index.html` | 한 장 요약: 구성, 주요 성과, 해결한 이슈, 현재 한계, 다음 단계 (browser에서 직접 연다) |
 

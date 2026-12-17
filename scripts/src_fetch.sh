@@ -4,9 +4,28 @@
 #
 # Usage: scripts/src_fetch.sh [qemu] [lk] [lk-exynos] [avb] [tfa] [mbedtls] [wycheproof]
 #        (no argument: all)
-# An existing src/<name> is left alone except for applying patches that are not applied yet.
+# An existing src/<name> is left alone except for applying patches that are not applied yet; one
+# at another revision is refused.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)   # the repository
+
+# True when the files the patches of src/<name> touch are as the whole series leaves them. A
+# later patch may change what an earlier one did, so the patches cannot be looked at one by one.
+series_applied() {   # name
+  local dir=$ROOT/src/$1 idx p rc=0
+  idx=$(mktemp -u)
+  GIT_INDEX_FILE=$idx git -C "$dir" read-tree HEAD
+  for p in "$ROOT"/patches/"$1"/*.patch; do
+    GIT_INDEX_FILE=$idx git -C "$dir" apply --cached "$p" || rc=1
+  done
+  if [ $rc = 0 ]; then
+    GIT_INDEX_FILE=$idx git -C "$dir" update-index -q --refresh > /dev/null || true
+    GIT_INDEX_FILE=$idx git -C "$dir" diff-index --cached --name-only HEAD \
+      | GIT_INDEX_FILE=$idx xargs -d '\n' git -C "$dir" diff-files --quiet -- || rc=1
+  fi
+  rm -f "$idx"
+  return $rc
+}
 
 fetch() {   # name url revision
   local name=$1 url=$2 rev=$3 dir=$ROOT/src/$1
@@ -18,8 +37,17 @@ fetch() {   # name url revision
     git -C "$dir" checkout -q FETCH_HEAD
   fi
   echo "$name: $(git -C "$dir" rev-parse HEAD)"
+  if [ "$(git -C "$dir" rev-parse HEAD)" != "$rev" ]; then
+    echo "  src/$name is at another revision than $rev: the patches are made for that one." >&2
+    echo "  Remove src/$name and run this script again." >&2
+    return 1
+  fi
+  ls "$ROOT"/patches/"$name"/*.patch > /dev/null 2>&1 || return 0
+  if series_applied "$name"; then
+    echo "  already applied: all of patches/$name"
+    return 0
+  fi
   for p in "$ROOT"/patches/"$name"/*.patch; do
-    [ -e "$p" ] || continue
     if git -C "$dir" apply --reverse --check "$p" 2>/dev/null; then
       echo "  already applied: $(basename "$p")"
     else
@@ -48,8 +76,8 @@ link() {    # path inside src/, target relative to the project root
 want=("$@"); [ ${#want[@]} -eq 0 ] && want=(qemu lk lk-exynos avb tfa mbedtls wycheproof)
 for n in "${want[@]}"; do
   case "$n" in
-    # QEMU v11.1.0 (S3a). Build: see plan.md.
-    qemu)      fetch qemu https://gitlab.com/qemu-project/qemu.git 84f07211cc5b4fc6a371559bf8a5de4fb068e648
+    # QEMU v11.1.4 (S3a; v11.1.0 until 2026-12-17). Build: scripts/qemu_build.sh
+    qemu)      fetch qemu https://gitlab.com/qemu-project/qemu.git d82d183997549b1c62836a19621dad1cb48fbaf5
                link qemu/hw/arm/msoc.c machine/hw/arm/msoc.c ;;
     # upstream LK, base of the bootloader (S3b/S3c). Build: scripts/lk_build.sh
     lk)        fetch lk https://github.com/littlekernel/lk.git 40e76e412bbb9cb02a8d5ffa3f7847d6d24a5b68 ;;

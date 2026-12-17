@@ -1,6 +1,6 @@
 accel/tcg: flush a range of a tlb without flushing all of it
 
-Project patch for v11.1.0, not from upstream. Written for the Android boot on msoc
+Project patch for v11.1.4, not from upstream. Written for the Android boot on msoc
 (plan.md, "2026-12-13 동작 시간"); nothing in it is specific to Arm.
 
 tlb_flush_range_locked() gave up and flushed the whole tlb of an mmu index in two cases:
@@ -36,7 +36,7 @@ With 0004 to 0006 the same boot enters 203 million pages into the tlbs instead o
 million (kernel mode index: 25 million instead of 182 million).
 
 diff --git a/accel/tcg/cputlb.c b/accel/tcg/cputlb.c
-index 7f7c208..d057307 100644
+index dc83f3b..19a198e 100644
 --- a/accel/tcg/cputlb.c
 +++ b/accel/tcg/cputlb.c
 @@ -147,7 +147,37 @@ static void tlb_window_reset(CPUTLBDesc *desc, int64_t ns,

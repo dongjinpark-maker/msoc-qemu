@@ -18,7 +18,7 @@
 │ 펌웨어: iROM → BL1 → EPBL → BL2 → EL3_Monitor, 서명 검증          │  ← S3d, S3f. ECDSA P-384, GICv3
 │ Secure world: Hafnium (S-EL2) → Trusty (S-EL1 partition)          │  ← S5. S4 구성에서는 Hafnium 없이 Trusty를 S-EL1에서 직접 실행
 ├──────────────────────────────────────────────────────────────────┤
-│ QEMU 머신: `msoc` (자체 머신, `virt` 파생), 자체 빌드 QEMU 11.1.0 │  ← S3e에서 추가. `virt`도 선택 가능
+│ QEMU 머신: `msoc` (자체 머신, `virt` 파생), 자체 빌드 QEMU 11.1.4 │  ← S3e에서 추가. `virt`도 선택 가능
 ├──────────────────────────────────────────────────────────────────┤
 │ 호스트: Cuttlefish 호스트 도구(cvd) + QEMU wrapper (TCG) on WSL2  │
 └──────────────────────────────────────────────────────────────────┘
@@ -108,15 +108,15 @@ cvd create (scripts/s1_launch.sh)
 
 ### S3a: 자체 빌드 QEMU — 2026-12-10 확인
 
-- QEMU `v11.1.0` 소스 빌드(`build/qemu/qemu-system-aarch64`)를 wrapper가 실행한다. 선택은 `scripts/qemu-wrap/config.sh`의 `QEMU_SELECT`(`bundled` / `built`)로 한다.
+- QEMU `v11.1.4`(2026-12-17까지는 `v11.1.0`) 소스 빌드(`build/qemu/qemu-system-aarch64`)를 wrapper가 실행한다. 선택은 `scripts/qemu-wrap/config.sh`의 `QEMU_SELECT`(`bundled` / `built`)로 한다.
 - 머신과 장치 구성은 S1과 같다(Cuttlefish가 넘기는 인자 그대로). `-L`은 Cuttlefish 호스트 패키지의 firmware 경로를 그대로 쓴다.
 - 이 시점부터 QEMU 소스를 고칠 수 있다. 머신 추가나 장치 모델은 `src/qemu`에서 작업하고 변경분은 패치로 프로젝트 저장소에 둔다.
-- v11.1.0 위에 올린 패치(`patches/qemu/`, `scripts/src_fetch.sh`가 적용):
+- v11.1.4 위에 올린 패치(모든 소스의 patch 목록은 `patches/README.md`, `patches/qemu/`, `scripts/src_fetch.sh`가 적용):
 
   | 패치 | 내용 |
   |---|---|
   | `0001` | `virt`의 memory map을 파생 머신이 바꿀 수 있게 한다(S3e) |
-  | `0002` | upstream `5a050f59`(v11.2.0-rc)의 backport. 실패한 `STXR` 뒤의 `WFE`가 잠들지 않게 Event Register를 세운다. v11.1.0부터 TCG의 `WFE`는 실제로 CPU를 재우는데, 다른 CPU의 store로 exclusive가 깨진 경우를 깨어날 사건으로 치지 않았다. LK(Trusty)의 spin lock이 이 순서(`wfe` → `ldaxr` → `stxr` 실패 → `wfe`)라서, interrupt가 막힌 채 lock을 다투던 Trusty CPU가 깨어나지 못했다("FF-A" 절의 "Trusty driver와 TIPC") |
+  | `0002` | upstream `5a050f59`(v11.2.0. v11.1.x에는 없다)의 backport. 실패한 `STXR` 뒤의 `WFE`가 잠들지 않게 Event Register를 세운다. v11.1.0부터 TCG의 `WFE`는 실제로 CPU를 재우는데, 다른 CPU의 store로 exclusive가 깨진 경우를 깨어날 사건으로 치지 않았다. LK(Trusty)의 spin lock이 이 순서(`wfe` → `ldaxr` → `stxr` 실패 → `wfe`)라서, interrupt가 막힌 채 lock을 다투던 Trusty CPU가 깨어나지 못했다("FF-A" 절의 "Trusty driver와 TIPC") |
 
   | `0003` | soft TLB의 범위 flush가 index 전체를 비우지 않게 한다(`accel/tcg/cputlb.c`). 범위에 든 entry가 없으면 아무것도 하지 않고, 4096 entry 이하의 TLB는 entry를 하나씩 검사해 범위의 것만 지운다. jump cache도 해당 page의 것만 지운다(5절) |
   | `0004` | ASID가 바뀔 때 global이 아닌 translation만 지운다(`target/arm`). kernel의 global mapping, stage 2, EL2·EL3의 TLB는 남는다. `0003`이 필요하다 |
@@ -126,8 +126,8 @@ cvd create (scripts/s1_launch.sh)
   | `0008` | counter register(`CNTVCT_EL0` 등)를 읽을 때 BQL을 잡지 않는다 |
   | `0009` | 모든 CPU에 대한 flush를, 실행 중이 아니고 해당 TLB에 넣은 것이 없는 CPU에는 보내지 않는다. 꺼져 있거나 잠든 CPU를 그 일로 깨우지 않는다(5절) |
   | `0010` | 모든 CPU에 대한 flush(`TLBI ...IS`)를 CPU들을 세우지 않고 처리한다. 요청한 CPU는 자기 TLB를 바로 비우고 다른 CPU의 요청 목록에 넣은 뒤, 실행 중이던 CPU가 처리할 때까지만 기다린다. `0003`, `0009`가 필요하다(5절) |
-  | `0011` | Store-Release(`STLR`, `STLUR`, A32 `STL`)를 그 뒤의 Load-Acquire보다 먼저 보이게 한다(RCsc). 이전 translator는 store 앞에만 barrier를 두어 x86 host에서 store가 뒤의 load에 추월당했다(C11 `seq_cst`의 store buffering 시험에서 금지된 결과가 200,000회 중 114,336회). store 뒤에 full barrier를 더하고, A32 `LDA` 뒤 barrier의 방향 표시를 고친다. upstream series "Fix RCsc store->load ordering of release stores"(QEMU issue #4872, 2026-11 target-arm.next)와 같은 변경을 그 설명대로 썼다(`scripts/sb_litmus.c`) |
-  | `0012` | TCG optimizer의 계산 오류 넷(upstream backport, v11.1.1 ~ v11.1.3에 들어감). "1 × 값"의 상위 64비트가 틀려 clang의 곱셈 overflow 검사가 잘못 걸렸고, 부팅 뒤 `mediaextractor`가 crash를 되풀이했다(`logs/357`) |
+
+  v11.1.4로 올리면서 뺀 것(그 version에 들어 있다): `0011` Store-Release와 그 뒤 Load-Acquire의 순서(RCsc, `logs/347_qemu_store_release_ordering.log`), `0012` TCG optimizer의 계산 오류(`logs/357`). 확인 프로그램은 `scripts/sb_litmus.c`, `scripts/tcg_mul_check.c`.
 
   exception return 뒤의 `WFE`도 같은 문제가 있고 upstream에 아직 수정이 없다(확인 프로그램: `logs/143_wfe_microtest.log`). LK의 lock은 `sevl`로 시작하고 lock을 기다리는 동안 exclusive 구간 안에 있어 이 경우에 걸리지 않는다. interrupt를 막은 채 `WFE`로 기다리는 firmware를 새로 올릴 때는 이 점을 먼저 의심한다.
 
@@ -902,12 +902,12 @@ CPU는 TB를 실행하지 않는 자리에서 자기 요청을 처리한다: TB 
 
 ### 2026-12-17의 값
 
-재부팅에서 `sys.boot_completed`까지(`logs/357_boot_time_and_tcg_multiply.log`, vCPU 8개):
+재부팅에서 `sys.boot_completed`까지(`logs/357_boot_time_and_tcg_multiply.log`, `logs/358_qemu_11.1.4.log`, vCPU 8개):
 
 | 구성 | zygote 시작 | `sys.boot_completed` (빠른 쪽) | 느린 쪽 |
 |---|---|---|---|
-| TEE | 35초 | 109초(12-15 값. 12-17에는 빠른 쪽을 재지 못했다) | 121 ~ 125초 |
-| VM | 49초(줄이기 전 53초) | 123 ~ 127초(줄이기 전 128 ~ 131초) | 141초 |
+| TEE | 35초 | 107초 | 119 ~ 125초 |
+| VM | 49초(줄이기 전 53초) | 123 ~ 129초(줄이기 전 128 ~ 131초) | 135 ~ 141초 |
 
 부팅은 구성과 관계없이 두 무리로 갈린다. Android가 첫 activity(`FallbackHome`)를 overlay 설정 변경 때문에 다시 띄우는데, 첫 화면을 그리는 때와 겹치면 11초가 걸린다. 구성을 비교할 때는 zygote까지의 시간을 쓴다. VM 구성의 나머지 차이 14초는 VM이 KeyMint를 준비할 때까지의 대기(약 11초)와 `/data`의 key 처리다.
 

@@ -1,3 +1,11 @@
+hw/arm/virt: let a derived machine provide the memory map
+
+Project patch for v11.1.4, not from upstream.
+
+VirtMachineState.base_memmap replaces the low memory map of virt when a machine type derived
+from it sets the field (hw/arm/msoc.c, linked from machine/ by scripts/src_fetch.sh). The MSI
+doorbell addresses are taken from the map in use. virt itself does not change.
+
 diff --git a/hw/arm/meson.build b/hw/arm/meson.build
 index 4233a80..049bf10 100644
 --- a/hw/arm/meson.build

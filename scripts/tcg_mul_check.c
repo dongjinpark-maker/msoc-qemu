@@ -2,8 +2,8 @@
  * Check of QEMU's TCG: the overflow check clang emits for a 64-bit multiplication by 1.
  *
  * "mov w9, #1; smulh x9, x9, x10" gave 1 with QEMU v11.1.0 (optimizer, fold_multiply2), so code
- * built with the integer sanitizer aborted on "ubsan: mul-overflow". patches/qemu/0012 has the
- * upstream fix.
+ * built with the integer sanitizer aborted on "ubsan: mul-overflow". Fixed upstream in v11.1.2
+ * (issue #4448).
  *
  *   aarch64-linux-gnu-gcc -static -O2 -o build/apps/tcg_mul_check scripts/tcg_mul_check.c
  *   adb push build/apps/tcg_mul_check /data/local/tmp/ && adb shell /data/local/tmp/tcg_mul_check

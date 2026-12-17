@@ -1,3 +1,10 @@
+lib/minip: let a target override the netif registration callback
+
+Project patch for upstream LK 40e76e4.
+
+The callback starts DHCP on every new interface. It is weak now, so the bootloader brings the
+network up only for fastboot and not in a normal boot.
+
 diff --git a/lib/minip/include/lib/minip/netif.h b/lib/minip/include/lib/minip/netif.h
 index 8bdee48..2e13745 100644
 --- a/lib/minip/include/lib/minip/netif.h

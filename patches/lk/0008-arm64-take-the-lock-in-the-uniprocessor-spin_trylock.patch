@@ -1,3 +1,10 @@
+arch/arm64: take the lock in the uniprocessor arch_spin_trylock()
+
+Project patch for upstream LK 40e76e4.
+
+With WITH_SMP=0 the function reported success without writing the lock. A wait that ends by
+timeout then hit the assert spin_lock_held(&thread_lock).
+
 diff --git a/arch/arm64/include/arch/spinlock.h b/arch/arm64/include/arch/spinlock.h
 index 3582cff..6a90c98 100644
 --- a/arch/arm64/include/arch/spinlock.h

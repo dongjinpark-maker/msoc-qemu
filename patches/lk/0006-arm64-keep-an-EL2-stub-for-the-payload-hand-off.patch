@@ -1,3 +1,11 @@
+arch/arm64: keep an EL2 stub for the payload hand-off
+
+Project patch for upstream LK 40e76e4.
+
+LK drops from EL2 to EL1 and left nothing at EL2, so a kernel could not be started at EL2 (pKVM
+needs that). A vector with one service stays there: HVC with an entry point continues at that
+address in EL2. EL1 also gets the timers and the GICv3 system registers without traps.
+
 diff --git a/arch/arm64/asm.S b/arch/arm64/asm.S
 index 1bb2811..31b6ec8 100644
 --- a/arch/arm64/asm.S

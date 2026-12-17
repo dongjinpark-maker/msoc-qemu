@@ -1,7 +1,8 @@
 target/arm: set the event register on a failed store-exclusive
 
 Backport of QEMU commit 5a050f59c1b9e4f97253d5028a72aa3d45ba5e8a ("target/arm: set the
-event register on a failed store-exclusive", 2026-12-01, in v11.2.0-rc) to v11.1.0.
+event register on a failed store-exclusive", 2026-12-01) to v11.1.4. It is in v11.2.0 and not in
+v11.1.x.
 The diff is the upstream one, unchanged.
 
 Since v11.1.0 a WFE on an A-profile CPU really sleeps when the Event Register is clear and
@@ -28,7 +29,7 @@ unlock is a plain store. The two CPUs never woke up, the lock was free, and Linu
 reported a hard lockup (logs/138, logs/140).
 
 diff --git a/target/arm/tcg/translate-a64.c b/target/arm/tcg/translate-a64.c
-index 1780490..23340aa 100644
+index 8606475..c3dd07f 100644
 --- a/target/arm/tcg/translate-a64.c
 +++ b/target/arm/tcg/translate-a64.c
 @@ -3517,10 +3517,19 @@ static void gen_store_exclusive(DisasContext *s, int rd, int rt, int rt2,
@@ -53,10 +54,10 @@ index 1780490..23340aa 100644
      tcg_gen_movi_i64(cpu_exclusive_addr, -1);
  }
 diff --git a/target/arm/tcg/translate.c b/target/arm/tcg/translate.c
-index 055f3c5..56503a1 100644
+index 8ebfc6c..7f1e9c9 100644
 --- a/target/arm/tcg/translate.c
 +++ b/target/arm/tcg/translate.c
-@@ -2118,10 +2118,19 @@ static void gen_store_exclusive(DisasContext *s, int rd, int rt, int rt2,
+@@ -2119,10 +2119,19 @@ static void gen_store_exclusive(DisasContext *s, int rd, int rt, int rt2,
          tcg_gen_setcond_i32(TCG_COND_NE, t0, t0, t2);
      }
      tcg_gen_mov_i32(cpu_R[rd], t0);

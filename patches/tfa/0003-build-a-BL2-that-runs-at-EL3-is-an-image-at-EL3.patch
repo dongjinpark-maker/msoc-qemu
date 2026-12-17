@@ -1,3 +1,11 @@
+build: a BL2 that runs at EL3 is an image at EL3
+
+Project patch for TF-A v2.14.0. Upstream master had the same line on 2026-12-12 (commit not
+looked up).
+
+With BL2_RUNS_AT_EL3=1 and RESET_TO_BL2=0, BL2 was compiled with IMAGE_AT_EL1 and got translation
+tables of the wrong regime.
+
 diff --git a/make_helpers/cflags.mk b/make_helpers/cflags.mk
 index 6efd4ae..edb54ba 100644
 --- a/make_helpers/cflags.mk

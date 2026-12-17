@@ -1,3 +1,10 @@
+dev/interrupt/arm_gic: accept a 4K distributor region for GICv2
+
+Project patch for upstream LK 40e76e4.
+
+The driver panicked on a distributor smaller than 64K, which is the GICv3 size. A GIC-400
+(msoc with GICv2) has one 4K page.
+
 diff --git a/dev/interrupt/arm_gic/arm_gic.c b/dev/interrupt/arm_gic/arm_gic.c
 index 1ad23d6..3eddc5f 100644
 --- a/dev/interrupt/arm_gic/arm_gic.c

@@ -1,0 +1,45 @@
+# 2026-12-17 QEMU v11.1.0 -> v11.1.4 (stable), patches/qemu made for it, all tests again
+
+## 1. patches
+v11.1.4 (d82d18399754) is 345 commits of fixes after v11.1.0. Left out, because it has them:
+  0011 store-release ordering   3391d0d0, cb0ea83a (the same barriers at the same places)
+  0012 TCG optimizer            5fe51606, 20d62bf3, 99d5f67c, 3edfef09
+0001 - 0010 apply unchanged (git tree after the old and the rewritten files: both 7099187153d1).
+0002 (WFE after a failed store-exclusive) is upstream in v11.2.0 only.
+scripts/src_fetch.sh failed when run again on patched sources: 0010 changes lines 0009 added, so
+0009 alone looked neither applied nor applicable. It now compares with the whole series, and
+refuses a source at another revision than the pinned one.
+
+## 2. bare firmware
+scripts/msoc_tamper_test.sh: RESULT PASS (22)
+scripts/fw_time.py --runs 5: first output -> LK starts: median 0.333 s (min 0.331, max 0.342)
+
+## 3. boot (reboot command -> zygote / sys.boot_completed / launcher, host seconds)
+tee     36.0   120.8   187.2   zygote->completed  84.7  vCPU 473.9 s
+tee     34.6   107.3   186.7   zygote->completed  72.7  vCPU 394.3 s
+tee     34.3   119.1   180.5   zygote->completed  84.8  vCPU 471.2 s
+vm      51.6   128.6   209.3   zygote->completed  77.0  vCPU 436.5 s
+vm      48.1   135.0   243.3   zygote->completed  86.9  vCPU 498.8 s
+vm      47.7   123.6   204.8   zygote->completed  75.8  vCPU 434.5 s
+As with v11.1.0 (logs/357): two kinds of boot; the fast kind is there for the TEE configuration too
+(107.3 s; 109 s on 12-15). Host system time of the vCPU threads until sys.boot_completed: tee 42.5,
+22.3, 19.5 s, vm 56.2, 67.6, 23.7 s (about 20 in most boots of logs/357); the VM run with the most
+also has the late launcher. Not looked into.
+
+## 4. TEE configuration
+scripts/trusty_hals_test.sh --reboot        RESULT PASS
+scripts/tcg_mul_check.c                     RESULT PASS; no ubsan crash after the boots
+scripts/sb_litmus.c sc 200000               forbidden outcome 0 times
+scripts/ko_test.sh trusty                   RESULT PASS
+scripts/pvmfw_test.sh                       RESULT PASS (Microdroid, changed kernel refused)
+scripts/s1_smoke.sh                         RESULT PASS, 136 s
+VTS KeyMint 313 / 42 skipped / 0 failed; SecureClock 2 / 2; SharedSecret 7 (+1 skipped); Gatekeeper
+  14 / 14; RKP 35 / 26 / 2 failed (verifyDiceIsImplementedWhenRequired, equalUdsPub...: P5d, as before)
+CTS CtsKeystoreTestCases 14:50:02 - 15:52:04: pass 1362, fail 3, not applicable 603, ignored 1; the
+  same 3 as with v11.1.0 (logs/356). 62 min (66 min before).
+
+## 5. security VM configuration
+scripts/trusty_hals_test.sh --reboot        RESULT PASS
+scripts/pvmfw_test.sh                       RESULT PASS
+VTS KeyMint attestation 41 / 11 skipped / 0 failed; Gatekeeper 14 / 14; SharedSecret 7 (+1 skipped);
+  RKP 31 / 24 / 8 failed, the same 8 (DICE profile). The whole CTS module (9.5 h) was not run.

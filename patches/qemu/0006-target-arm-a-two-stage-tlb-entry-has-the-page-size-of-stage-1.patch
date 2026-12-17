@@ -1,6 +1,6 @@
 target/arm: a two-stage tlb entry has the page size of stage 1
 
-Project patch for v11.1.0, not from upstream.
+Project patch for v11.1.4, not from upstream.
 
 get_phys_addr_twostage() gave the combined result the larger of the stage 1 and stage 2
 page sizes. The size is used for one thing: an invalidation of one address takes out all
@@ -16,9 +16,10 @@ ALLE1* that has to follow it for the combined entries flushes those tlbs whole. 
 combined result now has the stage 1 size.
 
 diff --git a/target/arm/ptw.c b/target/arm/ptw.c
+index 9814c4f..2ac5459 100644
 --- a/target/arm/ptw.c
 +++ b/target/arm/ptw.c
-@@ -3766,17 +3766,22 @@ static bool get_phys_addr_twostage(CPUAR
+@@ -3770,17 +3770,22 @@ static bool get_phys_addr_twostage(CPUARMState *env, S1Translate *ptw,
       * If either S1 or S2 returned a result smaller than TARGET_PAGE_SIZE,
       * this means "don't put this in the TLB"; in this case, return a
       * result with lg_page_size == 0 to achieve that. Otherwise,

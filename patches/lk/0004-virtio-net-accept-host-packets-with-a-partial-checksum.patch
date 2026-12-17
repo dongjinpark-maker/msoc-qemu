@@ -1,3 +1,10 @@
+dev/virtio/net: accept host packets with a partial checksum
+
+Project patch for upstream LK 40e76e4.
+
+Packets the host generates itself arrive with NEEDS_CSUM and a partial checksum. LK dropped
+them as broken, so no TCP connection from the host (fastboot) came up.
+
 diff --git a/dev/virtio/net/virtio-net.cpp b/dev/virtio/net/virtio-net.cpp
 index 4eba60a..5c7570a 100644
 --- a/dev/virtio/net/virtio-net.cpp

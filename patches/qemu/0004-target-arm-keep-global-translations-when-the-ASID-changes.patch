@@ -1,6 +1,6 @@
 target/arm: keep global translations when the ASID changes
 
-Project patch for v11.1.0, not from upstream. Needs 0003.
+Project patch for v11.1.4, not from upstream. Needs 0003.
 
 A write to TTBR0_EL1 or TTBR1_EL1 that changes the ASID field flushed every tlb of the
 CPU (tlb_flush()): QEMU's tlbs are not tagged with an ASID. Linux writes the ASID on every
@@ -50,9 +50,10 @@ index c0492c8..a3f400c 100644
      ARMHaltReason halt_reason;
  
 diff --git a/target/arm/helper.c b/target/arm/helper.c
+index 4ed91ac..0986271 100644
 --- a/target/arm/helper.c
 +++ b/target/arm/helper.c
-@@ -2809,14 +2809,55 @@ static void vmsa_tcr_el12_write(CPUARMSt
+@@ -2810,14 +2810,55 @@ static void vmsa_tcr_el12_write(CPUARMState *env, const ARMCPRegInfo *ri,
      raw_write(env, ri, value);
  }
  
@@ -127,9 +128,10 @@ index 4026f67..7df19d9 100644
  
  /**
 diff --git a/target/arm/ptw.c b/target/arm/ptw.c
+index 6671aba..9814c4f 100644
 --- a/target/arm/ptw.c
 +++ b/target/arm/ptw.c
-@@ -2423,6 +2423,17 @@ static bool get_phys_addr_lpae(CPUARMSta
+@@ -2427,6 +2427,17 @@ static bool get_phys_addr_lpae(CPUARMState *env, S1Translate *ptw,
          }
          result->f.prot = prot;
  
@@ -147,7 +149,7 @@ diff --git a/target/arm/ptw.c b/target/arm/ptw.c
          /* Index into MAIR registers for cache attributes */
          attrindx = extract32(attrs, 2, 3);
          mair = (param.aie && extract64(attrs, 59, 1)
-@@ -3704,7 +3715,7 @@ static bool get_phys_addr_twostage(CPUAR
+@@ -3708,7 +3719,7 @@ static bool get_phys_addr_twostage(CPUARMState *env, S1Translate *ptw,
      hwaddr ipa;
      int s1_prot, s1_lgpgsz;
      ARMSecuritySpace in_space = ptw->in_space;
@@ -156,7 +158,7 @@ diff --git a/target/arm/ptw.c b/target/arm/ptw.c
      ARMCacheAttrs cacheattrs1;
      ARMSecuritySpace ipa_space;
      uint64_t hcr;
-@@ -3733,6 +3744,7 @@ static bool get_phys_addr_twostage(CPUAR
+@@ -3737,6 +3748,7 @@ static bool get_phys_addr_twostage(CPUARMState *env, S1Translate *ptw,
      s1_prot = result->f.prot;
      s1_lgpgsz = result->f.lg_page_size;
      s1_guarded = result->f.extra.arm.guarded;
@@ -164,7 +166,7 @@ diff --git a/target/arm/ptw.c b/target/arm/ptw.c
      cacheattrs1 = result->cacheattrs;
      memset(result, 0, sizeof(*result));
  
-@@ -3748,6 +3760,8 @@ static bool get_phys_addr_twostage(CPUAR
+@@ -3752,6 +3764,8 @@ static bool get_phys_addr_twostage(CPUARMState *env, S1Translate *ptw,
          return ret;
      }
  
@@ -174,7 +176,7 @@ diff --git a/target/arm/ptw.c b/target/arm/ptw.c
       * If either S1 or S2 returned a result smaller than TARGET_PAGE_SIZE,
       * this means "don't put this in the TLB"; in this case, return a
 diff --git a/target/arm/tcg/tlb_helper.c b/target/arm/tcg/tlb_helper.c
-index 4c3f16d..9726e0e 100644
+index 2e84b1c..6e9ec4f 100644
 --- a/target/arm/tcg/tlb_helper.c
 +++ b/target/arm/tcg/tlb_helper.c
 @@ -391,6 +391,21 @@ bool arm_cpu_tlb_fill_align(CPUState *cs, CPUTLBEntryFull *out, vaddr address,

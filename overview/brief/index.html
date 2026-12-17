@@ -109,7 +109,7 @@ footer{color:var(--mute);font-size:14px}
     <text x="472" y="104" text-anchor="end">secure world</text><text x="472" y="238" text-anchor="end">normal world</text>
   </g>
   <rect x="20" y="312" width="1080" height="26" rx="4" fill="var(--soft)"/>
-  <text x="560" y="330" fill="currentColor" font-size="13" text-anchor="middle">QEMU 11.1.0 + 머신 msoc (Exynos850 memory map, chip ID, PMU) · TCG · x86_64 host (WSL2)</text>
+  <text x="560" y="330" fill="currentColor" font-size="13" text-anchor="middle">QEMU 11.1.4 + 머신 msoc (Exynos850 memory map, chip ID, PMU) · TCG · x86_64 host (WSL2)</text>
 </svg>
 </div>
 <figcaption>빨강은 EL3 firmware, 노랑은 secure world, 파랑은 normal world, 보라는 pKVM이 stage-2로 격리하는 protected VM. 단계마다 다음 이미지를 ECDSA P-384로 검증한 뒤 넘깁니다(boot storage의 고정 slot). security VM의 payload는 pvmfw가 AVB로 검증하고 DICE를 한 층 이어 줍니다. KeyMint·Gatekeeper는 TEE 구성이면 Trusty TEE에서, VM 구성이면 security VM에서 돕니다.</figcaption>
@@ -118,7 +118,7 @@ footer{color:var(--mute);font-size:14px}
 <div class="figs">
   <div><b>22 / 22</b><span>서명 검증 시험 통과 (변조 거부 14건 포함)</span></div>
   <div><b>0.50 s</b><span>firmware, iROM → LK (처음 3.55 s)</span></div>
-  <div><b>109 s</b><span>reboot → <code>sys.boot_completed</code>, TEE 구성, 12-15 (처음 268.6 s). VM 구성 125 s. 부팅에 따라 13초쯤 더 걸림</span></div>
+  <div><b>107 s</b><span>reboot → <code>sys.boot_completed</code>, TEE 구성 (처음 268.6 s). VM 구성 125 s. 부팅에 따라 13초쯤 더 걸림</span></div>
   <div><b>1,362 / 3</b><span>CTS Keystore 통과 / 실패, TEE 구성 (처음 1,302 / 63)</span></div>
   <div><b>1,344 / 21</b><span>같은 시험, VM 구성(provisioning 전). 15건은 그때 TEE 구성과 같고 6건은 시간 제한</span></div>
   <div><b>7.8 ms</b><span>Android ↔ Trusty TIPC 왕복</span></div>
@@ -132,7 +132,7 @@ footer{color:var(--mute);font-size:14px}
 <h2>구성</h2>
 <dl>
   <dt>QEMU 머신<i>machine/hw/arm/msoc.c</i></dt>
-  <dd><code>virt</code> 상속, 공개 Exynos850 memory map, chip ID, PMU, boot ROM(flash0), boot storage(flash1), secure RAM. QEMU patch 12개(파생 머신 memory map, <code>WFE</code> backport, TLB flush 경로)</dd>
+  <dd><code>virt</code> 상속, 공개 Exynos850 memory map, chip ID, PMU, boot ROM(flash0), boot storage(flash1), secure RAM. QEMU patch 10개(파생 머신 memory map, <code>WFE</code> backport, TLB flush 경로)</dd>
   <dt>Firmware<i>tfa/plat/msoc</i></dt>
   <dd>TF-A v2.14 기반 자체 platform. iROM → BL1 → EPBL → BL2 → EL3_Monitor. 자체 SHA-384, P-384 검증 code. BL2는 non-secure EL1 단계</dd>
   <dt>Secure world</dt>
@@ -154,7 +154,7 @@ footer{color:var(--mute);font-size:14px}
   <li><b>FF-A 기반 TEE를 Android까지 연결</b>SPMD → Hafnium → Trusty를 pKVM과 함께 구동. PIN → Gatekeeper token → KeyMint → user storage key 해제의 전 경로가 Trusty app 경유(HAL 시험 19항목)</li>
   <li><b>Android 17 세대 정합</b>Trusty tree와 HAL을 release로 이전, KeyMint V5(ML-DSA) 지원. CTS Keystore의 ML-DSA 실패 49 → 0. bootloader RoT와 attestation provisioning으로 TEE 구성 KeyMint VTS 실패 0, CTS 실패 15 → 3</li>
   <li><b>KeyMint·Gatekeeper를 pKVM security VM으로 이전</b>AOSP 참조 구성(launcher, pvmfw, AuthMgr, accessor)을 AOSP 빌드 없이 구성. 동시 사용, 재부팅 뒤 PIN으로 사용자 저장소 해제까지 동작. VTS를 소스에서 빌드해 Gatekeeper 14/14, SharedSecret 7/7, SecureClock 2/2, KeyMint 355개 중 실패 2. pvmfw는 Android 표준대로 bootloader가 검증해 넘기고, Microdroid는 비밀을 Secretkeeper(TEE)에 둠</li>
-  <li><b>TCG에서 실사용 가능한 속도</b>QEMU TLB flush 경로 수정, memfd guest RAM, vCPU 8. reboot → <code>sys.boot_completed</code> 268.6 → 109초(TEE 구성)</li>
+  <li><b>TCG에서 실사용 가능한 속도</b>QEMU TLB flush 경로 수정, memfd guest RAM, vCPU 8. reboot → <code>sys.boot_completed</code> 268.6 → 107초(TEE 구성)</li>
 </ul>
 </div>
 </div>
@@ -174,9 +174,9 @@ footer{color:var(--mute);font-size:14px}
 <tr><td><code>vendor_boot</code> 읽기 실패</td><td>LK <code>bio</code>가 byte offset을 32비트로 계산, 4 GB 이후 영역 오독</td><td>64비트 offset patch</td></tr>
 <tr><td>CTS ML-DSA 49건 실패</td><td>HAL이 KeyMint V4, Trusty app에 ML-DSA 없음</td><td>V5 HAL 직접 빌드, Trusty release 이전</td></tr>
 <tr><td>VM KeyMint 동시 사용 시 정지</td><td>Trusty virtio crate가 RX·TX thread에서 공유 register <code>queue_select</code>로 queue를 골라 알림, TX kick이 RX queue로 감</td><td>queue별 notify offset을 설정 때 고정(crate patch)</td></tr>
-<tr><td>Arm 메모리 순서 위반(x86 host)</td><td>QEMU translator가 <code>STLR</code> 뒤 <code>LDAR</code>의 순서(RCsc)를 지키지 않음. store buffering 시험의 금지 결과 57%</td><td>upstream 수정 방식대로 store 뒤 full barrier(QEMU patch)</td></tr>
+<tr><td>Arm 메모리 순서 위반(x86 host)</td><td>QEMU translator가 <code>STLR</code> 뒤 <code>LDAR</code>의 순서(RCsc)를 지키지 않음. store buffering 시험의 금지 결과 57%</td><td>upstream 수정 방식대로 store 뒤 full barrier(지금은 v11.1.4에 포함)</td></tr>
 <tr><td>bootloader의 TEE 세션 뒤 security VM 인증 실패</td><td>Trusty가 bootloader를 client 0의 임시 VM으로 남겨 pKVM의 host(ID 0) 통지를 중복으로 거절, 첫 VM 생성 때 host IPC까지 정리</td><td>같은 ID가 오면 임시 VM을 교체(Trusty patch)</td></tr>
-<tr><td>부팅 뒤 <code>mediaextractor</code> 반복 crash</td><td>QEMU v11.1.0 TCG가 “1 × 값”의 상위 64비트를 틀리게 계산, clang의 곱셈 overflow 검사가 잘못 걸림</td><td>upstream 수정 backport(QEMU patch)</td></tr>
+<tr><td>부팅 뒤 <code>mediaextractor</code> 반복 crash</td><td>QEMU v11.1.0 TCG가 “1 × 값”의 상위 64비트를 틀리게 계산, clang의 곱셈 overflow 검사가 잘못 걸림</td><td>upstream 수정이 든 v11.1.4로 올림</td></tr>
 <tr><td>VM 구성 CTS 중 TEE 영구 정지(약 1.5시간)</td><td>Hafnium이 보고한 vCPU를 그 vCPU가 interrupt를 받기 전에는 다시 보고하지 않음. Trusty가 interrupt를 받지 않고 대기로 돌아가면 다시 실행되지 않음</td><td>Hafnium patch(1줄): 대기 진입 때 다시 보고</td></tr>
 </tbody>
 </table>

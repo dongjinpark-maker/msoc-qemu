@@ -1,3 +1,10 @@
+engine.mk: make -Werror optional
+
+Project patch for the Exynos850 LK (branch linaro-e850-96-android-t, 9b5a6ce).
+
+WERROR=0 builds the reference tree with a compiler that warns where the original did not. The
+tree is only a reference; nothing of it is built for msoc.
+
 diff --git a/engine.mk b/engine.mk
 index 0cd4bb5..a25ae07 100644
 --- a/engine.mk

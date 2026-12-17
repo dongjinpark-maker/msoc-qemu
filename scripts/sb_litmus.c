@@ -1,7 +1,7 @@
 // Store buffering (SB) litmus test for the guest's memory ordering, with C11 seq_cst atomics.
 // AArch64: a seq_cst store is STLR and a seq_cst load is LDAR; the architecture orders a
 // store-release before a later load-acquire (RCsc), so r1 == 0 && r2 == 0 must never happen.
-//   mode "sc":    stlr; ldar            (QEMU before patches/qemu/0011: forbidden outcome seen)
+//   mode "sc":    stlr; ldar            (QEMU v11.1.0: forbidden outcome seen; fixed in v11.1.4)
 //   mode "fence": str; dmb ish; ldr     (control)
 // Build (Trusty's clang, the NDK sysroot) and run on the device:
 //   C=src/trusty/prebuilts/clang/host/linux-x86/clang-r596125/bin

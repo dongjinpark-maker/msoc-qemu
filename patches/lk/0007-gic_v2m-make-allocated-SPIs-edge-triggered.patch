@@ -1,3 +1,10 @@
+dev/interrupt/arm_gic: make SPIs of a GICv2m frame edge triggered
+
+Project patch for upstream LK 40e76e4.
+
+A GICv2m frame pulses its SPIs. Only the GICv2 init configured them as edge; msoc has the frame
+next to a GICv3.
+
 diff --git a/dev/interrupt/arm_gic/gic_v2m.c b/dev/interrupt/arm_gic/gic_v2m.c
 index 01fbc4f..863ecc0 100644
 --- a/dev/interrupt/arm_gic/gic_v2m.c

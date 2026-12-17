@@ -1,6 +1,6 @@
 target/arm: no tlb flush for SCTLR bits that no translation uses
 
-Project patch for v11.1.0, not from upstream.
+Project patch for v11.1.4, not from upstream.
 
 sctlr_write() flushes every tlb when the value changes, because the write may turn the MMU
 on or off. Linux keeps part of SCTLR_EL1 per task: the enables of the pointer
@@ -16,9 +16,10 @@ the hflags code and the tag check helpers. A write to an AArch64 SCTLR that chan
 nothing else now skips the flush.
 
 diff --git a/target/arm/helper.c b/target/arm/helper.c
+index 0986271..20ad89c 100644
 --- a/target/arm/helper.c
 +++ b/target/arm/helper.c
-@@ -3346,6 +3346,7 @@ static void sctlr_write(CPUARMState *env
+@@ -3347,6 +3347,7 @@ static void sctlr_write(CPUARMState *env, const ARMCPRegInfo *ri,
                          uint64_t value)
  {
      ARMCPU *cpu = env_archcpu(env);
@@ -26,7 +27,7 @@ diff --git a/target/arm/helper.c b/target/arm/helper.c
  
      if (arm_feature(env, ARM_FEATURE_PMSA) && !cpu->has_mpu) {
          /* M bit is RAZ/WI for PMSA with no MPU implemented */
-@@ -3379,9 +3380,20 @@ static void sctlr_write(CPUARMState *env
+@@ -3380,9 +3381,20 @@ static void sctlr_write(CPUARMState *env, const ARMCPRegInfo *ri,
          return;
      }
  

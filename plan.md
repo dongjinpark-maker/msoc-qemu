@@ -437,6 +437,14 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
 - **부팅 시간은 두 무리로 갈린다**: 구성과 관계없이 zygote → 완료가 74 ~ 79초 또는 86 ~ 90초다. Android가 첫 activity를 overlay 설정 변경 때문에 다시 띄우는데, 시점이 겹치면 11초가 걸린다(사전 빌드 framework의 경쟁). 비교는 zygote까지로 하고, 완료 시각은 같은 무리끼리 본다.
 - **provisioning 정정**: VM 구성도 넣은 뒤 재부팅해야 한다. TA가 인증서 chain을 처음 읽은 것으로 계속 쓰기 때문이다. keybox의 EC key는 software fallback의 것과 다르다(`logs/356` 6절을 바로잡음).
 
+### 2026-12-17 — QEMU v11.1.4, patch 정리
+
+사용자 지시: "QEMU v11.1.4로 올리자. 모두 확인되면 github 올리는 patch도 정리하고 알려줘". 기록 `logs/358_qemu_11.1.4.log`.
+
+- **QEMU**: v11.1.0 → v11.1.4. `patches/qemu/0011`, `0012`는 그 version에 들어 있어 뺐다. 나머지 10개는 내용이 같고 새 기준으로 다시 만들었다. `0002`는 v11.2.0에만 있어 남긴다.
+- **시험**: 변조 시험, smoke, Trusty driver, pvmfw(두 구성), HAL(두 구성), VTS, TEE 구성 CTS Keystore 1,362 / 3. 실패는 v11.1.0 때와 같은 것뿐이다.
+- **patch 정리**: 목록 `patches/README.md`(기준 version, upstream 상태). 설명이 없던 14개에 이유를 적었다. 소스를 다시 받는 script가 이미 patch된 tree에서 멈추던 것과, 다른 version의 소스에 patch를 얹으려던 것을 고쳤다(`scripts/src_fetch.sh`).
+
 ### 2026-12-15 — QEMU: store-release 뒤의 load-acquire 순서 (`patches/qemu/0011`)
 
 위 조사에서 VM의 virtqueue code가 Release store 뒤 Acquire load에 기대는 것을 보고 시험했다. Arm은 `STLR` 뒤의 `LDAR`을 순서대로 보이게 한다(RCsc). QEMU translator는 store 앞에만 barrier를 두어, x86 host에서 C11 `seq_cst` store buffering 시험(`scripts/sb_litmus.c`)의 금지된 결과가 200,000회 중 114,336회 나왔다. upstream에 같은 보고(issue #4872)와 수정 series(2026-11 target-arm.next)가 있어 그 방식대로 store 뒤에 full barrier를 더했다. 고친 뒤 0회(`logs/347_qemu_store_release_ordering.log`). C·C++·Rust의 `seq_cst` atomic과 unlock 뒤 lock 순서가 이것에 기댄다.
@@ -454,7 +462,7 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
   | (없음) | EL3_Monitor만 | S3f까지의 구성 |
 
   값을 바꾸면 기기를 내린 뒤 다시 빌드하고 다시 띄운다. `MACHINE_SELECT=virt`로 바꾸면 S3d 구성이다.
-- **기기 상태** (2026-12-17 13:50): 기기가 떠 있다(13:10쯤 새로 만듦, security VM 구성, attestation key 넣고 재부팅함, vCPU 8개). 이미지 셋은 둘 다 최신이라 다시 빌드하지 않고 바꿀 수 있다.
+- **기기 상태** (2026-12-17 16:28): 기기가 떠 있다(15:52 새로 만듦, QEMU v11.1.4, security VM 구성, attestation key 넣고 재부팅함, vCPU 8개). 이미지 셋은 둘 다 최신이라 다시 빌드하지 않고 바꿀 수 있다.
   - VM 구성(`build/android-secvm`): `MSOC_TRUSTY_HALS_OUT=$PWD/build/android-secvm scripts/s1_launch.sh`
   - TEE 구성(`build/android-trusty`, 기본): `scripts/s1_launch.sh`
   - 새 기기마다 `scripts/attestation_provision.sh` 뒤 `adb reboot`. 내릴 때 상태를 남기려면 `cvd stop`, 올릴 때는 만들 때와 같은 flag를 준 `cvd start`(4절 "부팅 시간 확인과 `cvd start`").
@@ -476,7 +484,6 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
 - **사용자에게 확인할 것**:
   - cslv의 P-384 옵션이 쓰는 실제 `sign_type`/`key_type` 값, hash, `r`/`s` 배치, 서명 범위, padding 방식. 지금은 공개 헤더의 필드 배치만 따르고 나머지는 프로젝트에서 정했다(`tfa/plat/msoc/include/msoc_secure_boot.h`).
   - Trusty 소스 tree가 `src/trusty`에 26 GB를 차지한다(2026-12-15에 Android 17 release로 올리고 정리한 뒤).
-  - QEMU를 올릴지. v11.2.0이 2026-12-16에 나왔고 v11.1.4도 있다. `patches/qemu/0011`, `0012`의 수정은 둘 다에 들어 있다(`0002`는 올릴 때 확인). v11.1.4는 같은 계열의 수정만이라 위험이 작다. 이전 실행 파일(`…v11.1.0-before-wfe-fix`)은 2026-12-11 사용자 지시로 지웠다. 비교가 필요하면 `patches/qemu/0002` 없이 다시 빌드한다.
 - **알려진 미해결 관찰**: Trusty driver는 내릴 수 없다(4절 "kernel의 Trusty driver와 TIPC"). LK가 fastboot에 들어가기 전에 slot의 tries를 줄인다. metadata가 새것인 단독 실행에서 fastboot → reboot을 하면 다음 부팅이 한 번 slot b를 고른다. sensors gate(`scripts/sensors_gate.py`)는 재부팅 hang을 막는 우회이고 여러 번의 smoke test에서 통과했지만 원인을 없앤 것은 아니다.
 - **작업 방식** (2026-12-11 사용자 결정): 기본 effort는 `high`. 어려운 일(firmware bring-up, 출력 없는 hang의 원인 찾기, Trusty의 Hafnium interrupt driver 같은 것)은 `xhigh` session을 따로 만들어 진행한다.
 - **주의**: 사용자가 같은 스크립트를 직접 실행하는 경우가 있다(2026-12-10 21:43~21:50에 기기 생성/삭제가 겹쳐 시험이 한 번 무효가 됐다). 부팅 시험 전에 `cvd fleet`으로 기기 유무를 확인하고, 내가 띄우지 않은 기기는 건드리지 않는다.
@@ -607,7 +614,7 @@ cvd fleet                       # 기기 상태
 - `apps/<name>/`: test program 소스. 같은 이름의 module이 있으면 그 디렉터리의 header를 같이 쓴다
 - `patches/`: `src/` 아래 upstream 트리에 적용하는 패치(`patches/<name>/*.patch`). `patches/trusty-external-hafnium/`은 `src/trusty/external/hafnium`에 적용한다(`scripts/trusty_fetch.sh`). `patches/kernel-trusty-modules/`는 `src/kernel/trusty-modules`에(`scripts/kernel_fetch.sh`), `patches/qemu/`는 `src/qemu`에(`scripts/src_fetch.sh`) 적용한다
 - `logs/`: 단계별 명령 출력과 화면 캡처(`logs/shots/`)
-- `src/`: 받아 온 소스(`qemu` v11.1.0 + `patches/qemu`, `lk` upstream, `lk-exynos`, `avb`, `tfa` v2.14.0, `mbedtls` 3.6.5, `trusty`, `kernel`(kernel source, clang, build artifact, `trusty-modules`(Trusty driver); `scripts/kernel_fetch.sh`), `a17`과 `ndk`(HAL 셋과 aidl을 빌드할 Android 17 소스와 NDK 일부; `scripts/keymint_hal_fetch.sh`)). git 제외. revision은 `scripts/src_fetch.sh`와 `scripts/trusty.lock`에 있다
+- `src/`: 받아 온 소스(`qemu` v11.1.4 + `patches/qemu`, `lk` upstream, `lk-exynos`, `avb`, `tfa` v2.14.0, `mbedtls` 3.6.5, `trusty`, `kernel`(kernel source, clang, build artifact, `trusty-modules`(Trusty driver); `scripts/kernel_fetch.sh`), `a17`과 `ndk`(HAL 셋과 aidl을 빌드할 Android 17 소스와 NDK 일부; `scripts/keymint_hal_fetch.sh`)). git 제외. revision은 `scripts/src_fetch.sh`와 `scripts/trusty.lock`에 있다
 - `build/`: 빌드 산출물. `build/android`(module 자동 로드용 `vendor_boot.img`, `vbmeta.img`, cvd에 주는 `product/`, `autoload.conf`, `inputs.txt`), `build/android-trusty`(KeyMint·Gatekeeper를 Trusty로 돌리는 `odm.img`, `super.img`, `vbmeta.img`, `product/`, `inputs.txt`), `build/qemu`, `build/lk`(QEMU가 직접 올리는 LK), `build/lk-bl33`(TF-A용 LK), `build/lk-msoc`(`msoc`용 LK), `build/tfa`(`flash.bin`은 `virt`용), `build/msoc`(`msoc`용 `rom.bin`, `boot0.img`, `machine.conf`, 서명 키 `keys/<알고리즘>/`), `build/trusty`(S4용 Trusty), `build/trusty-hafnium`(Hafnium과 Hafnium용 Trusty), `build/kernel`(module 빌드용으로 준비한 kernel 빌드 디렉터리), `build/modules`, `build/apps`, `build/dev`(단독 실행용 디스크 사본). `build/tfa-next`, `build/lk-next`, `build/msoc-next`, `build/msoc-hafnium`은 기기가 떠 있는 동안 다음 구성을 시험하던 자리다. `build/trusty-sp`, `build/trusty-sp-s4`, `build/tfa-trustysp`, `build/lk-trustysp`, `build/msoc-trustysp*`는 2026-12-11 Trusty partition 작업의 시험 빌드다(지워도 된다). git 제외
 - `reports/`, `research_notes/`: 배경 조사
 - `overview/`: `brief/index.html`은 한 장 요약이다(2026-12-15, 파일 하나, script 없음. font는 `vendor/`의 Pretendard 1.3.9와 라이선스, 없으면 jsdelivr). claude.ai artifact(slug `68ccd0e3-8264-4c05-bd6b-62c769a7cafc`)에는 이 파일을 그대로 올린다. 구성이나 수치가 바뀌면 이 페이지를 먼저 고치고 headless 렌더링으로 확인한다. `lab/`에는 `msoc`의 메모리 맵을 보는 테스트 ROM `probe.S`, 실행 script `probe.py`, 기록 `observed.txt`와 `firmware.txt`가 있다(cvd를 쓰지 않는다).
