@@ -1,0 +1,47 @@
+# 2026-12-17 KeyMint signing round trip, recorded per exception level (scripts/rtrace)
+
+## 1. how
+QEMU TCG plugin scripts/rtrace/rtrace.c, loaded by QEMU_PLUGIN in scripts/qemu-wrap/config.sh
+(comm=2328,entry_task=0x2685a30 for this GKI 6.18 image, scripts/rtrace/kernel_offsets.py).
+Records SVC/HVC/SMC/ERET and exception/interrupt entries of all 8 vCPUs with EL, SCR_EL3.NS,
+VMID, ASID and the frame pointer chain (12). On only between HINT #122 marks of
+scripts/rtrace/rtrace_app (NDK binder client of keystore2; EC P-256 key "rtrace_key", domain APP;
+createOperation, update, finish). Device: security VM configuration, QEMU 11.1.4, provisioned.
+scripts/rtrace/run.sh 3 -> build/rtrace/out/run.{1,2,3}.bin, build/rtrace/dev (kallsyms, maps,
+device binaries); scripts/rtrace/analyze.py path run.3 -> overview/roundtrip/path.json (152 steps).
+
+## 2. checks of the record (run 3, 13699 records)
+host SVC: the next ERET of the same thread returns to the recorded address + 4: 593 of 593
+TA SVC (TEE and security VM): at a _trusty_* stub of the placed app image: 549 of 549
+placed: VM ASID 3 keymint, TEE ASID 9 hwcryptohal, 8 hwcrypto (HWKEY), 1 authmgr-be
+Fixed on the way: the PC register in a plugin callback is the block start (a block runs at every
+address of a shared library), so the plugin adds the instruction's offset.
+
+## 3. times (ms)
+without plugin (same boot as provisioning): createOperation 207.4 201.4 209.6, update 12.8 10.0 7.8,
+  finish 14.7 10.8 11.6
+recorded, settled device: createOperation 552.0 248.3 234.6, update 17.7 11.5 10.9, finish 26.6 14.0 12.9
+
+## 4. run 3, createOperation (234.6 ms recorded)
+VM -> TEE FFA_MSG_SEND_DIRECT_REQ2 36, host FFA_RUN 50, FFA_NOTIFICATION_INFO_GET 31,
+EL3 entries 269, Hafnium (S-EL2) 1031, pKVM (EL2) 1613
+path: app ioctl (binder) -> keystore2 (sqlite, SELinux check) -> sendmsg on vsock CID 200 ->
+crosvm vhost worker -> vCPU KVM_RUN -> pKVM ERET -> VM Trusty IRQ -> KeyMint TA (binder RPC) ->
+derive_dice_policy_bound_key: send_msg -> HVC FFA_MSG_SEND_DIRECT_REQ2 -> pKVM -> SMC -> BL31 ->
+Hafnium -> TEE Trusty (handle_req_callback, HF_INTERRUPT_SEND_IPI, DIRECT_RESP2) -> pKVM exits to
+host (SRI) -> kworker FFA_NOTIFICATION_INFO_GET -> trusty-nop FFA_RUN -> hwcryptohal TA ->
+HWKEY TA -> AuthMgr-BE -> ... VM polls the reply -> KeyMint answers -> notify (data abort) ->
+host -> keystore2 recvmsg -> binder reply -> app.
+key work in the TEE, twice per begin: HWKEY derive (12.6-14.9, 71.9-73.0), AuthMgr-BE DICE policy
+  check (15.6-36.3, 74.6-96.7), HWKEY derive (36.3-39.5, 96.7-98.9)
+VM FF-A request intervals 0.2-26 ms: sent with data, and when vsock_rx_loop wakes from its 10 ms
+  wait (no FF-A notification for the guest under pKVM)
+every TA syscall in both Trustys: one trap to EL2 from arm64_sync_exception, MRS ID_AA64PFR1_EL1
+  (ESR 0x62320109 VM, 0x62320129 TEE)
+update, finish: no TEE call in any of the 3 runs
+
+## 5. the log line
+VM KeyMint writes one DEBUG line per begin: "km-in-vm:.../secure_deletion_secret_manager.rs:67
+Returning cached FRS." (logcat, via trusty_security_vm_launcher). platform_dputc writes each
+character to the UART: data abort -> pKVM -> host KVM -> crosvm vCPU thread Serial::write ->
+write(). 8 writev, 118 traps, 66.5 ms of 234.6 recorded (28%). Not changed.

@@ -437,6 +437,14 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
 - **부팅 시간은 두 무리로 갈린다**: 구성과 관계없이 zygote → 완료가 74 ~ 79초 또는 86 ~ 90초다. Android가 첫 activity를 overlay 설정 변경 때문에 다시 띄우는데, 시점이 겹치면 11초가 걸린다(사전 빌드 framework의 경쟁). 비교는 zygote까지로 하고, 완료 시각은 같은 무리끼리 본다.
 - **provisioning 정정**: VM 구성도 넣은 뒤 재부팅해야 한다. TA가 인증서 chain을 처음 읽은 것으로 계속 쓰기 때문이다. keybox의 EC key는 software fallback의 것과 다르다(`logs/356` 6절을 바로잡음).
 
+### 2026-12-17 — KeyMint 서명 왕복의 EL별 기록
+
+사용자 지시: Android 시험 앱 → VM KeyMint → TEE까지 갔다 오는 과정을 함수 단위·EL별로, WebGL page로. 기록 `logs/359_keymint_round_trip_trace.log`.
+
+- **도구**: QEMU TCG plugin(`scripts/rtrace`, wrapper의 `QEMU_PLUGIN`), keystore2를 NDK binder로 부르는 시험 앱, 기호를 붙이는 `analyze.py`. 서명 연산 구간만 기록한다.
+- **결과**: TEE까지 가는 것은 begin뿐이다(HWKEY 유도와 AuthMgr-BE의 DICE 정책 확인이 두 번). VM은 TEE의 답을 poll로 가져간다. page `overview/roundtrip/`.
+- **본 것**: VM KeyMint의 DEBUG log 한 줄이 글자마다 VM 밖으로 나가 기록상 createOperation의 28%. 손대지 않았다.
+
 ### 2026-12-17 — QEMU v11.1.4, patch 정리
 
 사용자 지시: "QEMU v11.1.4로 올리자. 모두 확인되면 github 올리는 patch도 정리하고 알려줘". 기록 `logs/358_qemu_11.1.4.log`.

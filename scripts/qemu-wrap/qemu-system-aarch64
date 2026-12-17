@@ -68,8 +68,12 @@
 # 11. gdb stub (QEMU_GDB=<port>): QEMU listens for a debugger on 127.0.0.1:<port>
 #     (scripts/cpu_pcs.py reads every CPU's registers through it).
 #
+# 12. TCG plugin (QEMU_PLUGIN=<file>[,<argument>...]): QEMU loads it, with its messages in
+#     logs/qemu_plugin.log (scripts/rtrace, the exception level trace). Read again before every
+#     QEMU start, like QEMU_GDB.
+#
 # Settings: scripts/qemu-wrap/config.sh (QEMU_SELECT, BOOTLOADER_SELECT, MACHINE_SELECT,
-# QEMU_CPU_OVERRIDE, QEMU_RAM, QEMU_PROFILE, QEMU_SMP, RPMB_MOCK, QEMU_GDB).
+# QEMU_CPU_OVERRIDE, QEMU_RAM, QEMU_PROFILE, QEMU_SMP, RPMB_MOCK, QEMU_GDB, QEMU_PLUGIN).
 # QEMU_REAL in the environment overrides the selection when the script is run by hand.
 ROOT=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)   # the repository
 # scripts/qemu-wrap/config.sh selects the QEMU binary (QEMU_SELECT=bundled|built) and may set
@@ -254,6 +258,10 @@ while true; do
     [1-9][0-9][0-9][0-9]|[1-9][0-9][0-9][0-9][0-9]) run_args+=("-gdb" "tcp:127.0.0.1:$gdbp") ;;
     *) gdbp="" ;;
   esac
+  # TCG plugin (QEMU_PLUGIN=<file>[,<argument>...])
+  plug=$(. "$ROOT/scripts/qemu-wrap/config.sh" 2>/dev/null; echo "${QEMU_PLUGIN:-}")
+  [ -n "$plug" ] && [ -f "${plug%%,*}" ] && run_args+=("-plugin" "$plug" "-d" "plugin" "-D" "$ROOT/logs/qemu_plugin.log")
+  [ -f "${plug%%,*}" ] || plug=""
   # A run after a guest reboot: the gate closes again. Not for the first run: the gate starts
   # closed, and SIGUSR1 before it has set its handler ends it (seen on a busy host: no
   # gate, the sensors HAL never registers and Android does not finish booting).
@@ -266,7 +274,7 @@ while true; do
   qpid=$!
   "$ROOT/scripts/qemu_reset_watch.py" --dir "$d" --qemu-pid "$qpid" --wrapper-pid $$ >> "$ROOT/logs/vhost_device_vsock.log" 2>&1 < /dev/null &
   wpid=$!
-  echo "$(date '+%F %T') run #$n: qemu pid=$qpid vsock daemon pid=$dpid cid=$cid dir=$d${smp:+ QEMU_SMP=$smp}${gdbp:+ gdb=127.0.0.1:$gdbp}${rpid:+ rpmb_dev pid=$rpid}" >> "$LOG"
+  echo "$(date '+%F %T') run #$n: qemu pid=$qpid vsock daemon pid=$dpid cid=$cid dir=$d${smp:+ QEMU_SMP=$smp}${gdbp:+ gdb=127.0.0.1:$gdbp}${plug:+ plugin=${plug%%,*}}${rpid:+ rpmb_dev pid=$rpid}" >> "$LOG"
   wait "$qpid"; rc=$?
   kill "$dpid" "$wpid" $rpid 2>/dev/null; wait "$dpid" "$wpid" $rpid 2>/dev/null
   if [ -f "$d/restart" ]; then

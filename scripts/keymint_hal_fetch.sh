@@ -19,6 +19,8 @@
 #                       (scripts/vts_build.sh) and the headers it needs; external/jsoncpp,
 #                       external/avb, platform_testing, tools/security, external/rust/cxx: the
 #                       other parts of the KeyMint, RKP and Rust VTS tests
+#   src/a17/system/hardware/interfaces/keystore2/aidl: keystore2's AIDL, for the round-trip
+#                       trace program (scripts/rtrace)
 #   src/a17/external/libxml2 (headers) and the device's libxml2.so: the attestation key
 #                       provisioning tool of the TEE's KeyMint (scripts/attestation_tools_build.sh)
 #   src/a17/crates.io   crates that Android does not ship because Soong does not need them
@@ -102,6 +104,7 @@ sparse_repo platform_testing platform/platform_testing libraries/rdroidtest
 sparse_repo tools/security platform/tools/security remote_provisioning/hwtrust
 sparse_repo external/rust/cxx platform/external/rust/cxx
 sparse_repo external/libxml2 platform/external/libxml2 include
+sparse_repo system/hardware/interfaces platform/system/hardware/interfaces keystore2/aidl
 
 mkdir -p $A17/crates.io
 echo "$CRATES_IO" | while read -r name ver sum; do

@@ -4,6 +4,7 @@
 # Logs that every run appends to. A snapshot of the QEMU command line is kept in logs/s1_qemu_cmdline.txt.
 /logs/qemu_cmdline.log
 /logs/qemu_wrap.log
+/logs/qemu_plugin.log
 /logs/vhost_device_vsock.log
 /logs/vsock_tcp_proxy.log
 /logs/sensors_gate.log

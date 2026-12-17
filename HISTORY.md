@@ -76,3 +76,4 @@
 | 12-17 | P5a·b·c: LK의 TEE 세션이 TEE KeyMint에 RoT를 넘김(`ql-tipc` keymaster, `ConfigureBootPatchlevel` patch), TEE용 HAL에서 nonsecure 제거. attestation ID·key를 AOSP 도구와 test keybox로 넣는 script(`scripts/attestation_tools_build.sh`, `attestation_provision.sh`, VM용 `keymint_provisioning_tool`). RKP-only 해제. TEE 구성 KeyMint VTS 실패 0, CTS Keystore 1,362 / 3(`logs/356`) |
 | 12-17 | 점검과 부팅 시간: QEMU TCG의 곱셈 오류(`patches/qemu/0012`)로 부팅 뒤 `mediaextractor`가 crash를 되풀이하던 것 해결. VM console의 FIFO 사용과 launcher의 이른 시작으로 VM 구성 부팅 약 5초 단축. 부팅 시간이 두 무리로 갈리는 원인 기록. attestation을 넣은 뒤 VM 구성도 재부팅 필요(`logs/357`) |
 | 12-17 | QEMU v11.1.0 → v11.1.4(`patches/qemu` 12개 → 10개), 두 구성의 시험을 다시 통과(`logs/358`). patch 목록 `patches/README.md`, 설명이 없던 patch 14개에 이유. `src_fetch.sh`가 patch된 소스에서 다시 돌 때 멈추던 것 수정 |
+| 12-17 | KeyMint 서명 왕복을 EL별로 기록하는 QEMU plugin과 시험 앱(`scripts/rtrace`), 실제 기록을 단계별로 보여 주는 WebGL page(`overview/roundtrip/`, `logs/359`) |

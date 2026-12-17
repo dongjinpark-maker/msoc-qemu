@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KeyMint 서명 왕복</title>
+<meta name="claude:search" content="Android 앱의 KeyMint 서명 한 번이 keystore2, pKVM security VM의 KeyMint, FF-A를 거쳐 TEE Trusty의 hwcrypto와 HWKEY TA까지 갔다 돌아오는 과정을 실제 QEMU 기록으로 보여 주는 3D 시각화. EL0부터 EL3, S-EL0부터 S-EL2까지 층을 평면으로 쌓고 호출이 층을 오가는 모습을 단계별로 재생한다. 함수 이름, syscall, HVC, SMC, ERET과 호출 경로를 단계마다 보여 준다. 예외 수준 trace, 호출 경로 animation.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=Noto+Sans+KR:wght@400;600;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#111418,#e9edf3);--mut:light-dark(#5b6472,#9aa4b2);--line:light-dark(#dfe3e9,#262c36);--card:light-dark(#f5f7fa,#151a22);
+--host:#0a5cff;--vm:#7b3fe4;--sec:#ffb400;--el3:#e6261f;--ok:#00a05a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,"Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+code,.mono{font-family:"JetBrains Mono","Noto Sans KR",ui-monospace,monospace;font-size:13px}
+code{overflow-wrap:anywhere}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+header{border-top:8px solid var(--el3);background:linear-gradient(90deg,var(--host) 0 25%,var(--vm) 25% 50%,var(--sec) 50% 75%,var(--el3) 75%) top/100% 8px no-repeat}
+.meta{color:var(--mut);font-size:13px;padding-top:22px}
+h1{font-weight:800;font-size:clamp(32px,4.4vw,50px);line-height:1.05;margin:8px 0 10px;letter-spacing:-.01em}
+.lede{max-width:860px;margin:0 0 18px;color:var(--ink)}
+.stage{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card)}
+@media(max-width:900px){.stage{grid-template-columns:minmax(0,1fr)}}
+.view{position:relative;min-height:540px;}
+@media(max-width:600px){.view{min-height:400px}}
+.view{background:light-dark(#fbfcfe,#0b0e13)}
+canvas{display:block;width:100%;height:100%;position:absolute;inset:0;cursor:grab;touch-action:none}
+.lbl{position:absolute;transform:translate(-50%,-130%);font-size:12px;font-weight:600;white-space:nowrap;padding:2px 7px;border-radius:6px;background:light-dark(rgba(255,255,255,.88),rgba(14,17,22,.85));border:1px solid var(--line);pointer-events:none;transition:opacity .2s}
+@media(max-width:600px){.lbl{font-size:10px;padding:1px 4px}.lbl:not(.on) .elx{display:none}}
+.lbl.on{z-index:2;border-color:currentColor;box-shadow:0 0 0 2px light-dark(rgba(10,92,255,.15),rgba(255,255,255,.08))}
+.ell{position:absolute;left:10px;font-size:12px;font-weight:800;color:var(--mut);pointer-events:none;transform:translateY(-50%)}
+.load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut)}
+.panel{padding:18px 20px;border-left:1px solid var(--line);display:flex;flex-direction:column;gap:10px;max-height:640px;overflow:auto}
+@media(max-width:900px){.panel{border-left:0;border-top:1px solid var(--line);max-height:none}}
+.ph{font-size:13px;color:var(--mut)}
+.title{font-size:22px;font-weight:800;line-height:1.2}
+.note{margin:0}
+.kind{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}
+.badge{font-weight:800;font-size:13px;padding:3px 9px;border-radius:999px;color:#fff}
+.hop{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center;font-size:14px}
+.hop div{padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
+.hop b{display:block;font-size:12px;color:var(--mut);font-weight:600}
+dl{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:4px 10px;margin:0;font-size:14px}
+dt{color:var(--mut)}dd{margin:0}
+ol.fr{margin:0;padding-left:1.4em;font-size:13px}
+ol.fr li{margin:1px 0;overflow-wrap:anywhere}
+dd{overflow-wrap:anywhere}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 14px;border-top:1px solid var(--line);grid-column:1/-1;background:var(--bg)}
+button,select{font:inherit;font-size:15px;min-height:44px;min-width:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 12px;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--host);outline-offset:2px}
+button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:800}
+input[type=range]{flex:1 1 200px;accent-color:var(--host);min-height:44px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;grid-column:1/-1;padding:0 14px 12px;background:var(--bg)}
+.chip{min-height:36px;font-size:14px;border-radius:999px}
+.chip.on{border-color:var(--ink);font-weight:800}
+section{padding:40px 0 8px}
+h2{font-weight:800;font-size:28px;line-height:1.1;margin:0 0 6px}
+.sub{color:var(--mut);margin:0 0 18px;max-width:860px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px}
+.fig{border-top:3px solid var(--ink);padding-top:8px}
+.fig b{display:block;font-size:34px;font-weight:800;line-height:1.1}
+.fig span{color:var(--mut);font-size:14px;overflow-wrap:anywhere}
+.finds{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.find{border-left:4px solid var(--c,var(--host));padding:4px 0 4px 14px}
+.find h3{margin:0 0 4px;font-size:18px;line-height:1.25}
+.find p{margin:0;font-size:15px}
+.steps{border:1px solid var(--line);border-radius:12px;max-height:520px;overflow:auto}
+.row span{overflow-wrap:anywhere}
+.row{display:grid;grid-template-columns:5.6em 2.4em 4.6em minmax(0,1.3fr) minmax(0,2fr);gap:10px;padding:5px 12px;font-size:13px;border-bottom:1px solid var(--line);cursor:pointer;align-items:baseline}
+.row:hover{background:var(--card)}
+.row.on{background:light-dark(#eaf1ff,#14223d)}
+.row.a{font-weight:700}
+.row .ttl{grid-column:1/-1;font-size:14px;font-weight:800;padding-top:6px}
+@media(max-width:700px){.row{grid-template-columns:5em 4em minmax(0,1fr)}.row .vc,.row .fn{display:none}}
+.mid{display:grid;gap:0;border:1px solid var(--line);border-radius:12px;padding:0 12px;max-height:560px;overflow:auto}
+.blk span{overflow-wrap:anywhere}
+.blk{display:grid;grid-template-columns:7.5em 10em minmax(0,1fr);gap:10px;align-items:start;font-size:14px;padding:8px 0;border-bottom:1px solid var(--line)}
+@media(max-width:700px){.blk{grid-template-columns:minmax(0,1fr)}}
+.who{font-weight:800}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
+.how{columns:2 340px;column-gap:28px;font-size:15px}
+.how p{margin:0 0 10px;break-inside:avoid}
+footer{color:var(--mut);font-size:13px;padding:30px 0 50px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div class="meta">msoc · Android 17 · security VM 구성 · 2026-12-17 실제 기록 <span id="runname"></span></div>
+<h1>서명 한 번이 TEE까지 갔다 오는 길</h1>
+<p class="lede" id="lede">시험 앱이 keystore2에 EC 서명 연산을 열 때(<code>createOperation</code>) CPU가 지나간 길을 QEMU에서 그대로 기록했습니다. 앱(EL0)에서 시작해 Linux, pKVM, security VM의 KeyMint, EL3, Hafnium을 지나 TEE의 HWKEY TA까지 갔다가 돌아옵니다. 각 점은 실행 단계(EL)와 world, 각 이동은 실제로 일어난 SVC·HVC·SMC·ERET·예외입니다.</p>
+</div></header>
+
+<main class="wrap">
+<div class="stage" id="stage">
+  <div class="view" id="view"><canvas id="gl" aria-label="실행 단계와 world를 3차원으로 놓고 호출의 이동을 보여 주는 그림"></canvas><div class="load" id="load">기록을 읽는 중…</div></div>
+  <aside class="panel" id="panel" aria-live="polite"></aside>
+  <div class="ctl">
+    <button id="first" title="처음">처음</button>
+    <button id="prev" title="이전 단계 (←)" aria-label="이전 단계">◀</button>
+    <button id="play" class="pri" aria-label="재생">재생</button>
+    <button id="next" title="다음 단계 (→)" aria-label="다음 단계">▶</button>
+    <input type="range" id="scrub" min="0" max="0" value="0" aria-label="단계">
+    <span class="mono" id="pos">0 / 0</span>
+    <select id="speed" aria-label="속도"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+  </div>
+  <div class="chips" id="chips"></div>
+</div>
+
+<section>
+<h2>숫자로 본 한 번의 createOperation</h2>
+<p class="sub">createOperation 하나의 구간(표시 3/1 → 3/2)에서 센 값입니다. 기록하는 동안에는 CPU가 느려져 시간이 늘어나므로, 시간은 기록 없이 잰 값을 함께 적었습니다.</p>
+<div class="figs" id="figs"></div>
+</section>
+
+<section>
+<h2>기록에서 보인 것</h2>
+<div class="finds">
+  <div class="find" style="--c:var(--sec)"><h3>TEE는 스스로 CPU를 얻지 못한다</h3><p>VM의 요청을 받은 TEE Trusty는 바로 "받았다"고만 답합니다. 실제 처리는 host Linux의 Trusty driver가 <code>trusty-nop</code> 스레드에서 <code>FFA_RUN</code>으로 CPU를 빌려줄 때 일어납니다. 그 전에 Hafnium이 schedule receiver 인터럽트를 올리고, host FF-A driver가 <code>FFA_NOTIFICATION_INFO_GET</code>으로 어느 CPU에 일이 있는지 묻습니다.</p></div>
+  <div class="find" style="--c:var(--vm)"><h3>VM은 TEE의 답을 물어보러 간다</h3><p>pKVM은 FF-A notification을 VM에 넘기지 않아 VM의 virtio-msg driver가 poll로 동작합니다. 보낼 것이 있을 때, 그리고 <code>vsock_rx_loop</code>가 10 ms 대기에서 깰 때 <code>FFA_MSG_SEND_DIRECT_REQ2</code>로 TEE에 쌓인 메시지를 가져갑니다. createOperation 한 번에 이 요청이 <span id="nffa">36</span>번(간격 0.2–26 ms) 있었습니다.</p></div>
+  <div class="find" style="--c:var(--el3)"><h3>Trusty의 syscall마다 hypervisor로 trap</h3><p>VM과 TEE의 Trusty 모두 예외 처리(<code>arm64_sync_exception</code>)에서 <code>ID_AA64PFR1_EL1</code>을 읽습니다. pKVM과 Hafnium이 ID register 읽기를 가로채므로, TA의 syscall 하나마다 EL2(VM은 pKVM, TEE는 Hafnium) 왕복이 하나씩 붙습니다(ESR EC 0x18).</p></div>
+  <div class="find" style="--c:var(--host)"><h3>key 유도마다 DICE 정책 확인</h3><p>KeyMint의 key 유도 요청(<code>derive_dice_policy_bound_key</code>)을 받으면 hwcryptohal은 HWKEY TA로 key를 한 번 유도하고, AuthMgr-BE의 <code>IAuthMgrDICEPolicyMatching</code>으로 호출자(VM KeyMint)의 DICE 정책을 확인한 뒤 다시 HWKEY로 유도합니다. begin 한 번에 이 묶음이 두 번 있었고, DICE 정책 확인이 각각 약 21 ms, 22 ms였습니다.</p></div>
+  <div class="find" style="--c:var(--vm)"><h3>log 한 줄에 66 ms</h3><p>VM KeyMint는 begin마다 DEBUG log 한 줄(<code>secure_deletion_secret_manager.rs:67 Returning cached FRS.</code>)을 씁니다. Trusty의 console 출력(<code>platform_dputc</code>)은 글자마다 UART 레지스터에 쓰고, 그 쓰기마다 pKVM → host KVM → crosvm의 <code>Serial::write</code>까지 갔다 옵니다. 이 기록에서 이 한 줄(trap 118번)이 66 ms, createOperation의 28%였습니다.</p></div>
+  <div class="find" style="--c:var(--ok)"><h3>update와 finish는 VM 안에서 끝난다</h3><p>key blob을 여는 begin만 TEE를 부릅니다. 이어지는 update와 finish(실제 ECDSA 서명)는 security VM의 KeyMint 안에서 끝나며 TEE 호출이 0번입니다(세 번의 기록 모두 같음).</p></div>
+</div>
+</section>
+
+<section>
+<h2>단계 목록</h2>
+<p class="sub">위 그림의 단계 전부입니다. 굵은 줄이 의미 있는 지점이고, 그 아래 줄들은 같은 CPU에서 이어진 EL 전환입니다. 줄을 누르면 그 단계로 갑니다.</p>
+<div class="steps" id="list"></div>
+</section>
+
+<section>
+<h2>가운데 구간: TEE와 VM이 주고받은 일</h2>
+<p class="sub">VM이 첫 답을 가지러 간 뒤부터 KeyMint가 begin의 답을 보낼 때까지, TA들의 syscall에서 호출 경로의 첫 업무 함수를 뽑아 시간순으로 묶었습니다(통신 코드는 뺐습니다).</p>
+<div class="mid" id="mid"></div>
+</section>
+
+<section>
+<h2>어떻게 기록했나</h2>
+<div class="how">
+<p><b>QEMU TCG plugin</b>(<code>scripts/rtrace/rtrace.c</code>)이 모든 vCPU의 <code>SVC</code>, <code>HVC</code>, <code>SMC</code>, <code>ERET</code>과 예외·인터럽트 진입을 기록합니다. 기록할 때마다 PSTATE의 EL, <code>SCR_EL3.NS</code>, VMID(<code>VTTBR_EL2</code>), ASID, 그리고 호출 직전의 frame pointer 사슬(최대 12단)을 남깁니다.</p>
+<p><b>켜고 끄기</b>는 시험 앱이 합니다. 쓰이지 않는 hint 명령 <code>HINT #122</code>(CPU에서는 NOP)에 <code>x0</code>로 시작·끝·표시를 실어 보내면, plugin이 그 사이만 기록합니다. 시험 앱(<code>scripts/rtrace/rtrace_app.cpp</code>)은 keystore2를 NDK binder로 직접 부릅니다.</p>
+<p><b>함수 이름</b>은 층마다 다른 곳에서 가져옵니다. host kernel과 pKVM은 <code>/proc/kallsyms</code>(pKVM은 <code>__kvm_nvhe_</code> 기호를 hyp 주소로 옮겨서), BL31·Hafnium·두 Trusty는 빌드의 ELF, Android 프로그램은 기기 binary의 <code>.dynsym</code>과 MiniDebugInfo에서 가져옵니다. 무작위 위치에 놓이는 Trusty kernel은 CPU가 들어간 vector 주소로, TA는 SVC 자리에 실제 SVC가 있고 반환 주소 앞에 call 명령이 있는 위치를 찾아 맞춥니다.</p>
+<p><b>시간</b>은 host 시계입니다. 기록하는 동안 CPU가 느려지므로 절대값은 실제보다 큽니다(createOperation: 기록 없이 약 0.2초, 이 기록 <span id="msrec">0.48</span>초). 단계의 순서와 상대적인 길이를 보십시오.</p>
+<p><b>재현</b>: <code>scripts/rtrace/build.sh</code>, <code>config.sh</code>의 <code>QEMU_PLUGIN</code>, 재부팅, <code>scripts/rtrace/run.sh</code>, <code>scripts/rtrace/analyze.py path</code>. 기록은 <code>logs/359</code>에 있습니다.</p>
+</div>
+</section>
+<footer>그림을 끌면 돌아가고, 휠이나 두 손가락으로 크기를 바꿉니다. 키보드: ← → 단계, Space 재생.</footer>
+</main>
+
+<script>
+{
+const LANES = {
+  'host-el0-app':        {n:'rtrace_app',            s:'시험 앱 · EL0',               w:'host', p:[-3.75,3,-1.0]},
+  'host-el0-keystore2':  {n:'keystore2',             s:'Android · EL0',              w:'host', p:[-3.0,3,0.15]},
+  'host-el0-crosvm':     {n:'crosvm',                s:'VM 장치 · EL0',               w:'host', p:[-2.25,3,1.2]},
+  'host-el0-other':      {n:'host process',          s:'EL0',                         w:'host', p:[-3.0,3,-1.6]},
+  'host-el1':            {n:'Linux kernel',          s:'host · EL1',                  w:'host', p:[-3.0,2,0]},
+  'el2':                 {n:'pKVM',                  s:'hypervisor · EL2',            w:'pkvm', p:[-1.5,1,0]},
+  'vm-el0-keymint':      {n:'KeyMint TA',            s:'security VM · EL0',           w:'vm',   p:[0,3,0]},
+  'vm-el0-app':          {n:'VM TA',                 s:'security VM · EL0',           w:'vm',   p:[0.6,3,1.0]},
+  'vm-el1':              {n:'Trusty kernel',         s:'security VM · EL1',           w:'vm',   p:[0,2,0]},
+  'el3':                 {n:'EL3 Monitor',           s:'BL31 · SPMD · EL3',           w:'el3',  p:[0.75,0,0]},
+  's-el2':               {n:'Hafnium',               s:'SPMC · S-EL2',                w:'sec',  p:[3,1,0]},
+  's-el1':               {n:'Trusty kernel',         s:'TEE · S-EL1',                 w:'sec',  p:[3,2,0]},
+  's-el0-hwcryptohal':   {n:'hwcryptohal TA',        s:'TEE · S-EL0',                 w:'sec',  p:[2.0,3,-1.25]},
+  's-el0-hwcrypto':      {n:'HWKEY TA',              s:'hwcrypto · S-EL0',            w:'sec',  p:[3.1,3,0.1]},
+  's-el0-authmgr-be':    {n:'AuthMgr-BE TA',         s:'TEE · S-EL0',                 w:'sec',  p:[4.1,3,1.45]},
+};
+const WCOL = {host:'#0a5cff', vm:'#7b3fe4', pkvm:'#0a5cff', sec:'#e09d00', el3:'#e6261f'};
+const KIND = {SVC:['SVC','#0a5cff'], HVC:['HVC','#7b3fe4'], SMC:['SMC','#e6261f'], ERET:['ERET','#4b5563'], EXC:['예외','#d97706'], IRQ:['IRQ','#c026d3'], MARK:['표시','#111418']};
+const PHASES = [['app','앱'],['keystore2','keystore2'],['vsock','host → VM'],['vm','VM KeyMint'],['tee','TEE'],['reply','응답']];
+const ELNAME = l => l.startsWith('s-el0')?'S-EL0':l.startsWith('s-el1')?'S-EL1':l==='s-el2'?'S-EL2':l==='el3'?'EL3':l==='el2'?'EL2':/el1/.test(l)?'EL1':'EL0';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const lane = id => LANES[id] || {n:id, s:'', w:'host', p:[0,3.6,1.8]};
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+let D = null, cur = 0, playing = false, prog = 1, lastT = 0;
+
+/* ---------- math ---------- */
+const persp = (f, a, n, z) => { const t = 1/Math.tan(f/2); return [t/a,0,0,0, 0,t,0,0, 0,0,(z+n)/(n-z),-1, 0,0,2*z*n/(n-z),0]; };
+const sub = (a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]], cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const norm = a => { const l = Math.hypot(...a)||1; return a.map(x=>x/l); };
+const dot = (a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const lookAt = (e,c,u) => { const z=norm(sub(e,c)), x=norm(cross(u,z)), y=cross(z,x);
+  return [x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0, -dot(x,e),-dot(y,e),-dot(z,e),1]; };
+const mul = (a,b) => { const o = new Array(16).fill(0); for (let i=0;i<4;i++) for (let j=0;j<4;j++) for (let k=0;k<4;k++) o[j*4+i] += a[k*4+i]*b[j*4+k]; return o; };
+const pos = p => [p[0], p[1]*1.25, p[2]];
+const curve = (a, b, t) => { // a bow between two points, upward for same-level moves
+  const A = pos(a), B = pos(b), m = [(A[0]+B[0])/2, (A[1]+B[1])/2, (A[2]+B[2])/2];
+  const same = Math.abs(A[1]-B[1]) < 0.01, d = Math.hypot(A[0]-B[0], A[2]-B[2]);
+  const c = same ? [m[0], m[1]+0.35+0.15*d, m[2]] : [m[0]+0.25*(B[2]-A[2]), m[1], m[2]+0.45];
+  const u = 1-t; return [u*u*A[0]+2*u*t*c[0]+t*t*B[0], u*u*A[1]+2*u*t*c[1]+t*t*B[1], u*u*A[2]+2*u*t*c[2]+t*t*B[2]];
+};
+const rgb = h => [parseInt(h.slice(1,3),16)/255, parseInt(h.slice(3,5),16)/255, parseInt(h.slice(5,7),16)/255];
+
+/* ---------- WebGL ---------- */
+const cv = $('gl'), gl = cv.getContext('webgl2', {antialias:true, premultipliedAlpha:false});
+let prog3, buf, cam = {az:-0.5, el:0.3, r:11.6}, drag = null;
+function sh(t, s) { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; }
+if (gl) {
+  prog3 = gl.createProgram();
+  gl.attachShader(prog3, sh(gl.VERTEX_SHADER, `#version 300 es
+in vec3 p; in vec4 c; in float s; uniform mat4 m; out vec4 vc;
+void main(){ gl_Position = m*vec4(p,1.0); gl_PointSize = s*900.0/gl_Position.w; vc = c; }`));
+  gl.attachShader(prog3, sh(gl.FRAGMENT_SHADER, `#version 300 es
+precision mediump float; in vec4 vc; uniform int pt; out vec4 o;
+void main(){ if (pt==1){ vec2 d = gl_PointCoord*2.0-1.0; float r = dot(d,d); if (r>1.0) discard;
+  o = vec4(vc.rgb, vc.a*(1.0-smoothstep(0.55,1.0,r))); } else o = vc; }`));
+  gl.linkProgram(prog3);
+  buf = gl.createBuffer();
+}
+function draw(arr, mode, isPt) {
+  if (!arr.length) return;
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.DYNAMIC_DRAW);
+  const st = 8*4, P = gl.getAttribLocation(prog3,'p'), C = gl.getAttribLocation(prog3,'c'), S = gl.getAttribLocation(prog3,'s');
+  gl.enableVertexAttribArray(P); gl.vertexAttribPointer(P,3,gl.FLOAT,false,st,0);
+  gl.enableVertexAttribArray(C); gl.vertexAttribPointer(C,4,gl.FLOAT,false,st,12);
+  gl.enableVertexAttribArray(S); gl.vertexAttribPointer(S,1,gl.FLOAT,false,st,28);
+  gl.uniform1i(gl.getUniformLocation(prog3,'pt'), isPt?1:0);
+  gl.drawArrays(mode, 0, arr.length/8);
+}
+const V = (out, p, col, a, s=0) => out.push(p[0],p[1],p[2],col[0],col[1],col[2],a,s);
+
+let labels = {}, ellabels = [];
+function makeLabels() {
+  const view = $('view');
+  for (const id of new Set(D.steps.flatMap(s => [s.from, s.to]))) {
+    const L = lane(id), d = document.createElement('div');
+    d.className = 'lbl'; d.style.color = WCOL[L.w]; d.innerHTML = `${esc(L.n)}<span class="elx" style="color:var(--mut);font-weight:400"> · ${esc(ELNAME(id))}</span>`;
+    view.appendChild(d); labels[id] = d;
+  }
+}
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (!D || !gl) return;
+  const dt = Math.min(0.1, (now - (lastT||now))/1000); lastT = now;
+  const sp = +$('speed').value;
+  if (playing) { prog += dt*sp*1.6; if (prog >= 1) { if (cur < D.steps.length-1) { go(cur+1, true); prog = 0; } else { prog = 1; setPlay(false); } } }
+  if (!drag && !reduce && playing) cam.az += dt*0.03;
+  const w = cv.clientWidth, h = cv.clientHeight, dpr = Math.min(2, devicePixelRatio||1);
+  if (cv.width !== Math.round(w*dpr) || cv.height !== Math.round(h*dpr)) { cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr); }
+  gl.viewport(0,0,cv.width,cv.height);
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches && document.documentElement.dataset.theme !== 'light' || document.documentElement.dataset.theme === 'dark';
+  const bg = dark ? [0.043,0.055,0.075] : [0.984,0.988,0.996];
+  gl.clearColor(bg[0],bg[1],bg[2],1); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.useProgram(prog3);
+  const fit = Math.max(1, 1.35 / (w / h));   // a narrow view moves the camera back
+  const tgt = [-0.05, 1.9, 0.2], eye = [tgt[0]+cam.r*fit*Math.cos(cam.el)*Math.sin(cam.az), tgt[1]+cam.r*fit*Math.sin(cam.el), tgt[2]+cam.r*fit*Math.cos(cam.el)*Math.cos(cam.az)];
+  const M = mul(persp(0.62, w/h, 0.1, 100), lookAt(eye, tgt, [0,1,0]));
+  gl.uniformMatrix4fv(gl.getUniformLocation(prog3,'m'), false, M);
+  const ink = dark ? [0.9,0.92,0.95] : [0.07,0.08,0.1];
+  // planes: one per level, tinted per world
+  const tri = [];
+  const quad = (x0,x1,y,z0,z1,col,a) => { y *= 1.25; const P=[[x0,y,z0],[x1,y,z0],[x1,y,z1],[x0,y,z0],[x1,y,z1],[x0,y,z1]]; P.forEach(p => V(tri,p,col,a)); };
+  for (const y of [3,2]) { quad(-4.6,-1.95,y,-1.9,1.9,rgb(WCOL.host),0.07); quad(-1.0,1.0,y,-1.9,1.9,rgb(WCOL.vm),0.08); quad(1.7,4.6,y,-1.9,1.9,rgb(WCOL.sec),0.09); }
+  quad(-2.6,-0.4,1,-1.3,1.3,rgb(WCOL.pkvm),0.08); quad(2.2,3.8,1,-1.3,1.3,rgb(WCOL.sec),0.10); quad(-0.3,1.8,0,-1.2,1.2,rgb(WCOL.el3),0.09);
+  gl.depthMask(false); draw(tri, gl.TRIANGLES, false);
+  // edges used so far, and the whole path faintly
+  const ln = [];
+  const seen = new Map();
+  D.steps.forEach((s, i) => { if (s.from === s.to) return; const k = s.from+'>'+s.to; const e = seen.get(k) || {n:0, past:0, a:s.from, b:s.to}; e.n++; if (i <= cur) e.past++; seen.set(k, e); });
+  for (const e of seen.values()) {
+    const A = lane(e.a).p, B = lane(e.b).p, col = rgb(WCOL[lane(e.b).w]), a = e.past ? Math.min(0.85, 0.28 + 0.06*e.past) : 0.08;
+    for (let k = 0; k < 24; k++) { V(ln, curve(A,B,k/24), col, a); V(ln, curve(A,B,(k+1)/24), col, a); }
+  }
+  draw(ln, gl.LINES, false);
+  // nodes
+  const pts = [], st = D.steps[cur];
+  for (const id of Object.keys(labels)) { const L = lane(id), on = id === st.from || id === st.to; V(pts, pos(L.p), rgb(WCOL[L.w]), on ? 1 : 0.75, on ? 0.075 : 0.05); }
+  draw(pts, gl.POINTS, true);
+  // packet and its trail
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+  const pk = [], A = lane(st.from).p, B = lane(st.to).p, kc = rgb(KIND[st.kind]?.[1] || '#888888'), t = reduce ? 1 : Math.min(1, prog);
+  for (let k = 0; k < 14; k++) { const tt = Math.max(0, t - k*0.035); V(pk, st.from === st.to ? pos(A) : curve(A,B,tt), kc, 0.9 - k*0.06, 0.09 - k*0.004); }
+  V(pk, st.from === st.to ? pos(A) : curve(A,B,t), [1,1,1], 0.95, 0.035);
+  draw(pk, gl.POINTS, true);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(true);
+  // labels follow the nodes
+  const proj = p => { const q = pos(p), x = M[0]*q[0]+M[4]*q[1]+M[8]*q[2]+M[12], y = M[1]*q[0]+M[5]*q[1]+M[9]*q[2]+M[13], ww = M[3]*q[0]+M[7]*q[1]+M[11]*q[2]+M[15]; return [(x/ww*0.5+0.5)*w, (0.5-y/ww*0.5)*h]; };
+  for (const [id, d] of Object.entries(labels)) { const [x, y] = proj(lane(id).p); d.style.left = x+'px'; d.style.top = y+'px'; d.classList.toggle('on', id === st.from || id === st.to); d.style.opacity = (id === st.from || id === st.to) ? 1 : 0.72; }
+  for (const d of Object.values(labels)) { const x = parseFloat(d.style.left), y = parseFloat(d.style.top); d.style.visibility = (x > -40 && x < w + 40 && y > 0 && y < h + 20) ? '' : 'hidden'; }
+}
+
+/* ---------- panel and lists ---------- */
+function anchorOf(i) { for (let k = i; k >= 0; k--) if (D.steps[k].title) return k; return 0; }
+function panel(i) {
+  const s = D.steps[i], a = D.steps[anchorOf(i)], F = lane(s.from), T = lane(s.to), K = KIND[s.kind] || [s.kind,'#555'];
+  const phase = (PHASES.find(p => p[0] === s.phase) || [0, s.phase])[1];
+  const kindLine = s.kind === 'EXC' ? `${esc(s.ec_name || '')}` : s.kind === 'ERET' ? '예외에서 돌아감' : s.kind === 'IRQ' ? '인터럽트' : s.kind === 'MARK' ? '시험 앱의 표시' : esc(s.call || '');
+  const rows = [];
+  if (s.kind === 'EXC' || s.kind === 'IRQ') { rows.push(['발생 위치', s.at]); rows.push(['vector', s.func]); }
+  else if (s.kind === 'ERET') rows.push(['돌아갈 곳', s.func]);
+  else if (s.kind !== 'MARK') rows.push(['명령 위치', s.func]);
+  rows.push(['시각', `${s.t.toFixed(3)} ms (기록 기준)`]); rows.push(['vCPU', s.vcpu]);
+  $('panel').innerHTML = `
+    <div class="ph">${esc(phase)} · 단계 ${i+1} / ${D.steps.length}</div>
+    <div class="title">${esc(a.title || '')}</div>
+    ${s.title ? `<p class="note">${esc(s.note)}</p>` : `<p class="note" style="color:var(--mut)">이 지점에서 같은 CPU가 이어서 거친 전환입니다.</p>`}
+    <div class="kind"><span class="badge" style="background:${K[1]}">${esc(K[0])}</span><span class="mono">${kindLine}</span></div>
+    <div class="hop"><div><b>${esc(ELNAME(s.from))}</b>${esc(F.n)}</div><span aria-hidden="true">→</span><div><b>${esc(ELNAME(s.to))}</b>${esc(T.n)}</div></div>
+    <dl>${rows.map(([k,v]) => `<dt>${esc(k)}</dt><dd class="mono">${esc(v)}</dd>`).join('')}</dl>
+    ${(s.frames && s.frames.length) ? `<div><div class="ph">호출 경로 (안쪽부터)</div><ol class="fr mono">${s.frames.map(f => `<li>${esc(f)}</li>`).join('')}</ol></div>` : ''}`;
+  $('pos').textContent = `${i+1} / ${D.steps.length}`; $('scrub').value = i;
+  document.querySelectorAll('.row.on').forEach(r => r.classList.remove('on'));
+  const r = document.querySelector(`.row[data-i="${i}"]`); if (r) { r.classList.add('on'); const L = $('list'); if (r.offsetTop < L.scrollTop || r.offsetTop > L.scrollTop + L.clientHeight - 40) L.scrollTop = r.offsetTop - 120; }
+  document.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.p === s.phase));
+}
+function go(i, keep) { cur = Math.max(0, Math.min(D.steps.length-1, i)); if (!keep) prog = reduce ? 1 : 0; panel(cur); }
+function setPlay(on) { playing = on; $('play').textContent = on ? '멈춤' : '재생'; $('play').setAttribute('aria-label', on ? '멈춤' : '재생'); if (on && cur >= D.steps.length-1) go(0); }
+
+function lists() {
+  $('list').innerHTML = D.steps.map((s, i) => {
+    const K = KIND[s.kind] || [s.kind,'#555'], what = s.kind === 'EXC' ? (s.ec_name || '') : (s.call || (s.kind === 'ERET' ? '→ ' + (s.func||'') : s.func || ''));
+    return `${s.title ? `<div class="row a" data-i="${i}"><div class="ttl">${esc(s.title)}</div>` : `<div class="row" data-i="${i}">`}
+      <span class="mono">${s.t.toFixed(3)}</span><span class="mono vc">v${s.vcpu}</span><span style="color:${K[1]};font-weight:800">${esc(K[0])}</span>
+      <span>${esc(lane(s.from).n)} → ${esc(lane(s.to).n)}</span><span class="mono fn">${esc(what)}</span></div>`;
+  }).join('');
+  $('list').addEventListener('click', e => { const r = e.target.closest('.row'); if (r) { setPlay(false); go(+r.dataset.i); $('stage').scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block:'nearest'}); } });
+  // middle: consecutive entries of one actor in one block
+  // the hwcryptohal <-> AuthMgr-BE exchange of one DICE policy check folds into one block
+  const isDice = m => (m.who === 's-el0-hwcryptohal' || m.who === 's-el0-authmgr-be') && /authmgr|DICEPolicyMatching/.test(m.what);
+  const blocks = [];
+  for (const m of D.middle || []) {
+    const b = blocks[blocks.length-1], dice = isDice(m);
+    if (b && dice && b.dice) { b.t1 = m.t1; b.n += m.n; b.sw += (b.last !== m.who); b.last = m.who; continue; }
+    if (dice) { blocks.push({dice:true, who:'s-el0-authmgr-be', t:m.t, t1:m.t1, n:m.n, sw:0, last:m.who}); continue; }
+    if (b && !b.dice && b.who === m.who) { b.t1 = m.t1; b.items.push(m); } else blocks.push({who:m.who, t:m.t, t1:m.t1, items:[m]});
+  }
+  $('mid').innerHTML = blocks.map(b => {
+    if (b.dice) return `<div class="blk"><span class="mono">${b.t.toFixed(1)}–${b.t1.toFixed(1)} ms</span><span class="who"><span class="dot" style="background:${WCOL.sec}"></span>hwcryptohal ↔ AuthMgr-BE</span>
+      <span>${b.sw ? `호출자의 DICE 정책 확인(<code>IAuthMgrDICEPolicyMatching</code>): 두 TA가 ${b.sw}번 번갈아 돌며 syscall ${b.n}번` : `AuthMgr-BE 연결 정리: syscall ${b.n}번`}</span></div>`;
+    const L = lane(b.who), uniq = []; for (const it of b.items) { const u = uniq.find(x => x.what === it.what); if (u) u.n += it.n; else uniq.push({what:it.what, n:it.n}); }
+    return `<div class="blk"><span class="mono">${b.t.toFixed(1)}–${b.t1.toFixed(1)} ms</span><span class="who"><span class="dot" style="background:${WCOL[L.w]}"></span>${esc(L.n)}</span>
+      <span class="mono">${uniq.slice(0,4).map(u => `${esc(u.what)}${u.n>1?` <span style="color:var(--mut)">×${u.n}</span>`:''}`).join('<br>')}</span></div>`;
+  }).join('');
+  const S = D.summary || {};
+  const figs = [['약 0.2초','createOperation, 기록 없이 (세 번 201–210 ms)'], [`${(S.ms/1000).toFixed(2)}초`,'같은 호출, 이 기록에서 (기록 비용 포함)'],
+    [S.vm_ffa_req,'VM → TEE FF-A 요청 (FFA_MSG_SEND_DIRECT_REQ2)'], [S.host_ffa_run,'host가 TEE에 CPU를 준 횟수 (FFA_RUN)'],
+    [S.el3_entries,'EL3 진입'], [S.s_el2_entries,'Hafnium(S-EL2) 진입'], [S.el2_entries,'pKVM(EL2) 진입'], [S.hwkey_derive,'HWKEY key 유도 요청']];
+  $('figs').innerHTML = figs.map(([v,t]) => `<div class="fig"><b>${esc(typeof v === 'number' ? v.toLocaleString('ko-KR') : v)}</b><span>${esc(t)}</span></div>`).join('');
+  $('nffa').textContent = S.vm_ffa_req; $('msrec').textContent = (S.ms/1000).toFixed(2); $('runname').textContent = '(' + D.run + ')';
+  $('chips').innerHTML = PHASES.map(([p, t]) => `<button class="chip" data-p="${p}">${esc(t)}</button>`).join('');
+  $('chips').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; const i = D.steps.findIndex(s => s.phase === b.dataset.p); if (i >= 0) { setPlay(false); go(i); } });
+}
+
+/* ---------- input ---------- */
+$('play').onclick = () => setPlay(!playing);
+$('next').onclick = () => { setPlay(false); go(cur+1); };
+$('prev').onclick = () => { setPlay(false); go(cur-1); };
+$('first').onclick = () => { setPlay(false); go(0); };
+$('scrub').oninput = e => { setPlay(false); go(+e.target.value); };
+addEventListener('keydown', e => { if (e.target.closest && e.target.closest('input,select')) return; if (e.key === 'ArrowRight') { setPlay(false); go(cur+1); } else if (e.key === 'ArrowLeft') { setPlay(false); go(cur-1); } else if (e.key === ' ' && e.target === document.body) { e.preventDefault(); setPlay(!playing); } });
+const pointers = new Map();
+cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]); drag = {x:e.clientX, y:e.clientY}; cv.style.cursor = 'grabbing'; });
+cv.addEventListener('pointermove', e => {
+  if (!pointers.has(e.pointerId)) return;
+  if (pointers.size === 2) { const [a, b] = [...pointers.values()], d0 = Math.hypot(a[0]-b[0], a[1]-b[1]); pointers.set(e.pointerId, [e.clientX, e.clientY]); const [c, d] = [...pointers.values()], d1 = Math.hypot(c[0]-d[0], c[1]-d[1]); cam.r = Math.max(6, Math.min(20, cam.r * d0 / (d1||d0))); return; }
+  pointers.set(e.pointerId, [e.clientX, e.clientY]);
+  cam.az -= (e.clientX - drag.x) * 0.006; cam.el = Math.max(0.05, Math.min(1.35, cam.el + (e.clientY - drag.y) * 0.005)); drag = {x:e.clientX, y:e.clientY};
+});
+const up = e => { pointers.delete(e.pointerId); if (!pointers.size) { drag = null; cv.style.cursor = 'grab'; } };
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+cv.addEventListener('wheel', e => { e.preventDefault(); cam.r = Math.max(6, Math.min(20, cam.r * (1 + e.deltaY * 0.001))); }, {passive:false});
+
+/* ---------- data ---------- */
+(async () => {
+  try {
+    const r = await fetch('path.json'); if (!r.ok) throw new Error(r.status);
+    const reader = r.body.getReader(), parts = []; let got = 0;
+    for (;;) { const {done, value} = await reader.read(); if (done) break; parts.push(value); got += value.length; $('load').textContent = `기록을 읽는 중… ${(got/1024).toFixed(0)} KB`; }
+    D = JSON.parse(new TextDecoder().decode(await new Blob(parts).arrayBuffer()));
+  } catch (err) { $('load').textContent = '기록(path.json)을 읽지 못했습니다.'; return; }
+  $('load').remove();
+  if (!gl) $('view').insertAdjacentHTML('beforeend', '<div class="load">이 브라우저에서는 WebGL2를 쓸 수 없어 그림을 그리지 못합니다. 오른쪽 설명과 아래 목록은 그대로 볼 수 있습니다.</div>');
+  $('scrub').max = D.steps.length - 1;
+  makeLabels(); lists();
+  const start = D.steps.findIndex(s => s.title === 'FF-A direct request');
+  go(start > 0 ? start : 0); prog = 1;
+  requestAnimationFrame(frame);
+})();
+}
+</script>
+</body>
+</html>
