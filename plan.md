@@ -423,10 +423,19 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
 사용자 지시: "P5a, P5b, P5c 까지 진행하자." 설계와 결과: `reports/pkvm_security_vm.md` 5절 P5, 기록 `logs/356`.
 
 - **RoT**: LK의 TEE 세션이 KeyMint TA에 `SetBootParams`·`ConfigureBootPatchlevel`을 보낸다(`ql-tipc` keymaster, `patches/trusty-external-trusty-bootloader/0002`). TEE용 vendor HAL은 nonsecure 없이 빌드한다. 세션 97 ~ 109 ms.
-- **provisioning**: AOSP 도구(`scripts/attestation_tools_build.sh`, VM용 `keymint_provisioning_tool`)와 AOSP test keybox. `scripts/attestation_provision.sh`, 기기당 한 번. TEE는 ID를 넣은 뒤 재부팅. VM의 ID는 Android 17 설정대로 system_ext HAL이 넣는다.
+- **provisioning**: AOSP 도구(`scripts/attestation_tools_build.sh`, VM용 `keymint_provisioning_tool`)와 AOSP test keybox. `scripts/attestation_provision.sh`, 기기당 한 번, 넣은 뒤 재부팅(두 구성 모두). VM의 ID는 Android 17 설정대로 system_ext HAL이 넣는다.
 - **RKP-only 해제**: odm `build.prop`에 `remote_provisioning.tee.rkp_only=0`(RKP 서버 없음).
 - **시험**: TEE 구성 KeyMint VTS 실패 0(전 3), RKP 2(전 6), CTS Keystore 1,362 / 3(전 1,350 / 15; 남은 attestation 2건은 locked 기기 조건). VM 구성 KeyMint attestation VTS 0 실패, RKP는 P1b와 같은 8건(profile), CTS attestation class 3개 24 / 2(TEE와 같음). `scripts/trusty_hals_test.sh --reboot` 두 구성 통과(TEE 구성에 bootloader RoT 항목 추가).
 - **남은 것(P5d)**: DICE의 뿌리와 lock 상태를 RoT 블록 모델로.
+
+### 2026-12-17 — 점검, 부팅 시간, QEMU의 곱셈 오류
+
+사용자 지시: "지금까지 진행내용 확인, 간단한 오류 발견하면 바로 수정", "부팅 시간 측정하고, 최적화 여부 탐색", "문서 update". 기록 `logs/357`.
+
+- **QEMU 계산 오류**(`patches/qemu/0012`): v11.1.0의 TCG가 "1 × 값"의 상위 64비트를 틀리게 냈다. 부팅 뒤 `mediaextractor`가 몇 분 동안 crash를 되풀이한 원인이다. upstream 수정 4개를 backport했다. 확인은 `scripts/tcg_mul_check.c`.
+- **VM 구성 부팅**: zygote까지 52.8 → 49.0초, `sys.boot_completed` 129.5 → 124.7초(빠른 쪽 평균). VM console의 16550A FIFO 사용(`patches/trusty-trusty-kernel/0002`, 글자당 0.69 → 0.43 ms), launcher를 `early-fs`에 시작. KeyMint 5회 6.8 ~ 8.0초(12-15: 9.3 ~ 11.0초).
+- **부팅 시간은 두 무리로 갈린다**: 구성과 관계없이 zygote → 완료가 74 ~ 79초 또는 86 ~ 90초다. Android가 첫 activity를 overlay 설정 변경 때문에 다시 띄우는데, 시점이 겹치면 11초가 걸린다(사전 빌드 framework의 경쟁). 비교는 zygote까지로 하고, 완료 시각은 같은 무리끼리 본다.
+- **provisioning 정정**: VM 구성도 넣은 뒤 재부팅해야 한다. TA가 인증서 chain을 처음 읽은 것으로 계속 쓰기 때문이다. keybox의 EC key는 software fallback의 것과 다르다(`logs/356` 6절을 바로잡음).
 
 ### 2026-12-15 — QEMU: store-release 뒤의 load-acquire 순서 (`patches/qemu/0011`)
 
@@ -434,7 +443,7 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
 
 ## 5. 현재 상태와 다음 할 일
 
-- **현재**: S1, S2, S3a~S3f, S4, S5 완료. normal world의 FF-A 호출(direct request, memory sharing, notification), Trusty를 Hafnium의 partition으로, kernel의 Trusty driver와 TIPC, Trusty driver의 부팅 때 자동 로드(2026-12-12 Codex 리뷰 반영), Android의 KeyMint와 Gatekeeper가 Trusty의 app을 사용하는 것까지 동작한다. 2026-12-15부터 Trusty tree와 HAL 셋(KeyMint V5, Gatekeeper, `storageproxyd`)이 모두 Android 17 release이고, CTS Keystore module은 통과 1,350, 실패 15다. CPU는 8개, GIC는 v3, 서명은 ECDSA P-384가 기본이다. 저장 장치 안의 RPMB 모델은 보류다(Trusty의 storage는 host의 RPMB mock을 쓴다). 예전 기록에 나오는 tag(`s1-done` 등)는 저장소에 없다.
+- **현재**: S1, S2, S3a~S3f, S4, S5 완료. normal world의 FF-A 호출(direct request, memory sharing, notification), Trusty를 Hafnium의 partition으로, kernel의 Trusty driver와 TIPC, Trusty driver의 부팅 때 자동 로드(2026-12-12 Codex 리뷰 반영), Android의 KeyMint와 Gatekeeper가 Trusty의 app을 사용하는 것까지 동작한다. 2026-12-15부터 Trusty tree와 HAL 셋(KeyMint V5, Gatekeeper, `storageproxyd`)이 모두 Android 17 release이고, CTS Keystore module은 TEE 구성에서 통과 1,362, 실패 3이다(2026-12-17). security VM 구성(pKVM pVM의 KeyMint·Gatekeeper)은 P0 ~ P4, P1b, P5a ~ P5c까지 끝났다. CPU는 8개, GIC는 v3, 서명은 ECDSA P-384가 기본이다. 저장 장치 안의 RPMB 모델은 보류다(Trusty의 storage는 host의 RPMB mock을 쓴다). 예전 기록에 나오는 tag(`s1-done` 등)는 저장소에 없다.
 - **기기 구성**: `scripts/qemu-wrap/config.sh`: `QEMU_SELECT=built`, `BOOTLOADER_SELECT=tfa`, `MACHINE_SELECT=msoc`, `SENSORS_GATE=1`, `QEMU_RAM=memfd`, `QEMU_PROFILE=0`, `QEMU_SMP=`(비움), `RPMB_MOCK=1`. CPU는 8개(`build/msoc/machine.conf`의 `MSOC_CPUS=8`). `msoc`는 boot ROM(`build/msoc/rom.bin`) + ECDSA P-384로 서명된 boot storage(`build/msoc/boot0.img`)로 부팅하고(iROM → BL1 → EPBL → BL2 → EL3_Monitor → LK), kernel은 EL2에서 시작해 pKVM을 초기화한다. secure world는 firmware를 빌드할 때 고른다.
 
   | `scripts/tfa_build.sh msoc` 앞에 주는 값 | secure world | 비고 |
@@ -445,26 +454,29 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
   | (없음) | EL3_Monitor만 | S3f까지의 구성 |
 
   값을 바꾸면 기기를 내린 뒤 다시 빌드하고 다시 띄운다. `MACHINE_SELECT=virt`로 바꾸면 S3d 구성이다.
-- **기기 상태** (2026-12-17 11:30): 기기가 떠 있다(11:24 새로 만듦, security VM 구성: `scripts/trusty_hals_build.sh vm` 뒤 `scripts/s1_launch.sh`, P5 firmware: LK가 pvmfw를 넘기고 TEE에 Secretkeeper, TEE KeyMint에 RoT, vCPU 8개). attestation key는 `scripts/attestation_provision.sh`로 넣었다(새로 만든 기기는 다시). TEE 구성은 `scripts/trusty_hals_build.sh tee` 뒤 같은 명령, provisioning 뒤 한 번 재부팅. 기본 구성(TEE의 KeyMint·Gatekeeper)은 `scripts/s1_launch.sh`. 내릴 때 상태를 남기려면 `cvd stop`, 올릴 때는 만들 때와 같은 flag를 준 `cvd start`(4절 "부팅 시간 확인과 `cvd start`").
-- **동작 시간** (2026-12-13): reset → 홈 화면이 약 414초에서 234 ~ 266초가 됐다. 더 줄일 후보와 예상은 다음과 같다. 1 ~ 4는 guest가 보는 구성이 바뀌므로 사용자가 정한다. **사용자 결정(2026-12-13): 3은 나빠지는 것이 없으면 진행, 1·2·4는 기존 동작이 달라지므로 하지 않는다.** 그 뒤의 값은 `sys.boot_completed`까지 104 ~ 116초, 홈 화면까지 177 ~ 187초다(처음 268.6초, 413.6초).
+- **기기 상태** (2026-12-17 13:50): 기기가 떠 있다(13:10쯤 새로 만듦, security VM 구성, attestation key 넣고 재부팅함, vCPU 8개). 이미지 셋은 둘 다 최신이라 다시 빌드하지 않고 바꿀 수 있다.
+  - VM 구성(`build/android-secvm`): `MSOC_TRUSTY_HALS_OUT=$PWD/build/android-secvm scripts/s1_launch.sh`
+  - TEE 구성(`build/android-trusty`, 기본): `scripts/s1_launch.sh`
+  - 새 기기마다 `scripts/attestation_provision.sh` 뒤 `adb reboot`. 내릴 때 상태를 남기려면 `cvd stop`, 올릴 때는 만들 때와 같은 flag를 준 `cvd start`(4절 "부팅 시간 확인과 `cvd start`").
+- **동작 시간** (2026-12-13): reset → 홈 화면이 약 414초에서 234 ~ 266초가 됐다. 더 줄일 후보와 예상은 다음과 같다. 1 ~ 4는 guest가 보는 구성이 바뀌므로 사용자가 정한다. **사용자 결정(2026-12-13): 3은 나빠지는 것이 없으면 진행, 1·2·4는 기존 동작이 달라지므로 하지 않는다.** 그 뒤의 값은 `sys.boot_completed`까지 104 ~ 116초, 홈 화면까지 177 ~ 187초다(처음 268.6초, 413.6초). 2026-12-17의 값과 두 무리로 갈리는 이유는 4절 같은 날짜.
   1. guest 그래픽을 host에서 그리기(`--gpu_mode=gfxstream_guest_angle_host_swiftshader` 계열). 지금은 guest 안의 SwiftShader가 TCG 위에서 화면을 그린다. `sys.boot_completed` 뒤 launcher가 뜰 때까지의 110초가 대부분 SystemUI와 launcher의 시작이고, composer와 SurfaceFlinger도 부팅 동안 CPU 100초를 쓴다. 우리 QEMU 빌드에 rutabaga(gfxstream) 지원을 넣어야 하고(Cuttlefish 호스트 패키지에 library는 있다) 동작 여부는 해 봐야 안다. 가장 큰 폭이 기대되는 항목이다.
   2. boot animation 끄기(`--enable_bootanimation=false`). 부팅 동안 animation을 그리는 CPU가 빠진다.
   3. vCPU 4 → 8. **했다**(4절 "vCPU 8개"). 그대로 올리면 느려져서 QEMU의 flush 경로를 같이 고쳤다.
   4. `-cpu max`에서 pointer authentication 빼기(`QEMU_CPU_OVERRIDE`). QEMU CPU 시간의 9 %가 그 helper다. guest가 보는 CPU 기능이 바뀐다.
-  5. QEMU 쪽 추가 작업(동작은 그대로): ASID별로 TLB를 보관해 address space 전환 뒤 다시 채우지 않기, pointer authentication 계산값 cache, QEMU의 PGO/LTO 빌드. 각각 몇 %로 본다.
+  5. QEMU 쪽 추가 작업(동작은 그대로): ASID별로 TLB를 보관해 address space 전환 뒤 다시 채우지 않기, pointer authentication 계산값 cache, QEMU의 PGO/LTO 빌드. 각각 몇 %로 본다. VM 구성에서는 world switch 뒤의 page table walk가 VM 시작 구간의 17 ~ 21 %여서, VMID별 TLB 보관이 가장 큰 후보다(큰 작업).
   6. firmware 0.5초를 더 줄이기: `tzsw` hash에 SHA-512 명령 쓰기, base point의 table을 미리 만들어 두기, Hafnium·Trusty가 내는 broadcast TLBI에서 잠든 CPU를 깨우지 않게 QEMU 고치기. 0.35초쯤이 한계로 보이고 전체 시간에는 영향이 없다.
 - **실리콘 이식 준비**: `python3 overview/lab/probe.py`로 현재 모델을 확인한다(기록은 같은 곳의 `observed.txt`, `firmware.txt`). 목표 RTL과 비교할 때는 레지스터가 응답해도 클록·리셋과 실제 출력의 선행 조건을 따로 확인한다.
 - **요약**: [프로젝트 요약](overview/brief/index.html)(2026-12-15, 12-16에 security VM 구성 추가). 전문가가 한 장으로 볼 수 있게 구성, 주요 성과, 해결한 이슈, 현재 한계, 다음 단계만 담았다. 사용자 지시: "Overview의 자료는 너무 장황하다". claude.ai에는 따로 artifact로 게시했다(아래 6절 `overview/`). 예전 자료(Boot Explorer, 발표 자료 `briefing/`, SoC 실습 페이지, 그 게시 script와 artifact)는 같은 날 지웠다(사용자 지시: "기존 자료는 삭제하자"). git의 `dfde1f1`까지 남아 있다.
 - **다음에 할 수 있는 일** (순서는 사용자와 정한다):
-  1. Trusty driver 위의 다음 단계: `trusty-log`(Trusty log를 kernel log로), 여러 client 동시 사용에서의 응답 유실 원인 확인(4절. KeyMint·Gatekeeper·storage를 함께 쓰는 시험에서는 나오지 않았다). KeyMint / Gatekeeper는 2026-12-13에 Trusty로 옮겼다. 그 위의 다음 단계: attestation key와 ID의 provisioning, RoT 정보를 bootloader 쪽에서 넘기는 방법(bootloader는 FF-A를 부르지 않는다는 결정과 함께 정해야 한다).
+  1. Trusty driver 위의 다음 단계: `trusty-log`(Trusty log를 kernel log로), 여러 client 동시 사용에서의 응답 유실 원인 확인(4절. KeyMint·Gatekeeper·storage를 함께 쓰는 시험에서는 나오지 않았다). KeyMint / Gatekeeper는 2026-12-13에 Trusty로 옮겼다. attestation provisioning과 bootloader가 넘기는 RoT는 2026-12-17에 했다(4절 P5a·b·c).
   2. RoT placeholder: RPMB 모델로 lock state와 rollback index 저장. Trusty의 secure storage는 지금 host의 RPMB mock 위에 서 있다(저장 장치 모델 안의 RPMB가 아니다).
   3. test partition과 Trusty를 함께 올리는 구성(partition 2개). 지금은 firmware를 다시 빌드해 둘 중 하나를 고른다.
   4. 부팅 관련 HW 블록 모델(원래 목표의 다음 단계). BL1(`tfa/plat/msoc/stage_stub.S`, jump만 한다)과 BL2(`tfa/plat/msoc/bl2_dummy.S`, 할 일 없이 돌아간다)에 실제 일(BL1의 EPBL load와 검증, clock·PMIC·DRAM 초기화)을 넣는 것도 여기에 묶는다.
-  5. pKVM pVM으로 security VM(Trusty in pVM: KeyMint·Gatekeeper·AuthMgr-FE) 띄우기. 조사와 단계별 계획은 [reports/pkvm_security_vm.md](reports/pkvm_security_vm.md)(2026-12-15, 사용자 지시 "pKVM이 pVM으로 security VM을 띄우는 것을 조사하고, 지원 계획 세우자"). 그날 `cvd_1`에서 속성만 runtime에 넣고 u-boot를 일반 VM, pVM(pvmfw 없이), pVM + guest FF-A로 띄워 셋 다 정상 종료를 확인했다(기록은 그 문서 4절). 계획 순서: P0 부팅 속성 → P1a pvmfw(개발 경로) → P2 VM↔TEE(virtio-msg over FF-A, Hafnium) → P3 security VM(placeholder trusted HAL) → P4 TEE trusted HAL → P1b·P5 bootloader pvmfw 적재와 RoT(4번과 같은 축). 그 문서 7절의 결정 4개가 남아 있다.
+  5. pKVM pVM으로 security VM(Trusty in pVM: KeyMint·Gatekeeper·AuthMgr-FE) 띄우기. 조사와 단계별 계획은 [reports/pkvm_security_vm.md](reports/pkvm_security_vm.md)(2026-12-15, 사용자 지시 "pKVM이 pVM으로 security VM을 띄우는 것을 조사하고, 지원 계획 세우자"). 그날 `cvd_1`에서 속성만 runtime에 넣고 u-boot를 일반 VM, pVM(pvmfw 없이), pVM + guest FF-A로 띄워 셋 다 정상 종료를 확인했다(기록은 그 문서 4절). 계획 순서: P0 부팅 속성 → P1a pvmfw(개발 경로) → P2 VM↔TEE(virtio-msg over FF-A, Hafnium) → P3 security VM(placeholder trusted HAL) → P4 TEE trusted HAL → P1b·P5 bootloader pvmfw 적재와 RoT(4번과 같은 축). P5d(DICE의 뿌리, lock 상태)만 남았다.
 - **사용자에게 확인할 것**:
   - cslv의 P-384 옵션이 쓰는 실제 `sign_type`/`key_type` 값, hash, `r`/`s` 배치, 서명 범위, padding 방식. 지금은 공개 헤더의 필드 배치만 따르고 나머지는 프로젝트에서 정했다(`tfa/plat/msoc/include/msoc_secure_boot.h`).
   - Trusty 소스 tree가 `src/trusty`에 26 GB를 차지한다(2026-12-15에 Android 17 release로 올리고 정리한 뒤).
-  - QEMU에 upstream 수정 하나를 backport했다(`patches/qemu/0002`). v11.2.0이 나오면 QEMU를 올리고 이 패치를 뺄지 정한다. 이전 실행 파일(`…v11.1.0-before-wfe-fix`)은 2026-12-11 사용자 지시로 지웠다. 비교가 필요하면 `patches/qemu/0002` 없이 다시 빌드한다.
+  - QEMU를 올릴지. v11.2.0이 2026-12-16에 나왔고 v11.1.4도 있다. `patches/qemu/0011`, `0012`의 수정은 둘 다에 들어 있다(`0002`는 올릴 때 확인). v11.1.4는 같은 계열의 수정만이라 위험이 작다. 이전 실행 파일(`…v11.1.0-before-wfe-fix`)은 2026-12-11 사용자 지시로 지웠다. 비교가 필요하면 `patches/qemu/0002` 없이 다시 빌드한다.
 - **알려진 미해결 관찰**: Trusty driver는 내릴 수 없다(4절 "kernel의 Trusty driver와 TIPC"). LK가 fastboot에 들어가기 전에 slot의 tries를 줄인다. metadata가 새것인 단독 실행에서 fastboot → reboot을 하면 다음 부팅이 한 번 slot b를 고른다. sensors gate(`scripts/sensors_gate.py`)는 재부팅 hang을 막는 우회이고 여러 번의 smoke test에서 통과했지만 원인을 없앤 것은 아니다.
 - **작업 방식** (2026-12-11 사용자 결정): 기본 effort는 `high`. 어려운 일(firmware bring-up, 출력 없는 hang의 원인 찾기, Trusty의 Hafnium interrupt driver 같은 것)은 `xhigh` session을 따로 만들어 진행한다.
 - **주의**: 사용자가 같은 스크립트를 직접 실행하는 경우가 있다(2026-12-10 21:43~21:50에 기기 생성/삭제가 겹쳐 시험이 한 번 무효가 됐다). 부팅 시험 전에 `cvd fleet`으로 기기 유무를 확인하고, 내가 띄우지 않은 기기는 건드리지 않는다.

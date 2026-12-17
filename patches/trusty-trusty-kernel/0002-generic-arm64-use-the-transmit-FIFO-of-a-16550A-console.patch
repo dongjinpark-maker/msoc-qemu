@@ -1,0 +1,72 @@
+platform/generic-arm64: use the transmit FIFO of a 16550A console
+
+Project patch for android-17.0.0_r2.
+
+platform_dputc() read the line status register before every byte. In a protected VM the UART is
+crosvm's, so each character was two exits through pKVM to the VMM's user space (about 0.35 ms
+each on this machine): the security VM's 8 KB of boot messages took more than half of the time
+until its KeyMint was ready, and the DEBUG line of a KeyMint call 0.1 s (logs/354, logs/357).
+
+Enable the FIFO (FCR bit 0); when the UART reports it (IIR bits 7:6, as the 16550A and crosvm
+do), an empty transmitter takes 16 bytes, so the line status is read once per 16 bytes. An 8250
+without a FIFO is driven as before. The output is the same.
+
+diff --git a/platform/generic-arm64/debug.c b/platform/generic-arm64/debug.c
+index 1d18293..b14da15 100644
+--- a/platform/generic-arm64/debug.c
++++ b/platform/generic-arm64/debug.c
+@@ -52,6 +52,19 @@ enum uart_type {
+ static uint8_t* uart_base;
+ static enum uart_type uart_type;
+ 
++/*
++ * Bytes a 16550A takes once its transmit FIFO is empty. Without a FIFO (8250)
++ * only the holding register. The line status is read once for that many bytes:
++ * in a VM every register access is an exit to the VMM.
++ */
++#define UART_8250_FCR 2
++#define UART_8250_FCR_ENABLE_FIFO (1U << 0)
++#define UART_8250_IIR 2
++#define UART_8250_IIR_FIFO_ENABLED (3U << 6)
++#define UART_16550A_FIFO_SIZE 16
++static unsigned int uart_8250_tx_size = 1;
++static unsigned int uart_8250_tx_room;
++
+ static void map_uart(paddr_t reg_paddr, enum uart_type new_uart_type) {
+     int ret;
+     void* page_vaddr;
+@@ -83,8 +96,17 @@ static void map_uart(paddr_t reg_paddr, enum uart_type new_uart_type) {
+     }
+ #endif
+ 
++    uint8_t* new_uart_base = (uint8_t*)page_vaddr + (reg_paddr - reg_pbase);
++    if (new_uart_type == UART_8250) {
++        writeb(UART_8250_FCR_ENABLE_FIFO, new_uart_base + UART_8250_FCR);
++        if ((readb(new_uart_base + UART_8250_IIR) &
++             UART_8250_IIR_FIFO_ENABLED) == UART_8250_IIR_FIFO_ENABLED) {
++            uart_8250_tx_size = UART_16550A_FIFO_SIZE;
++        }
++    }
++
+     uart_type = new_uart_type;
+-    uart_base = (uint8_t*)page_vaddr + (reg_paddr - reg_pbase);
++    uart_base = new_uart_base;
+ }
+ 
+ void generic_arm64_setup_uart(const void* fdt) {
+@@ -127,9 +149,14 @@ void platform_dputc(char c) {
+         return;
+     }
+     if (uart_type == UART_8250) {
+-        while (!(readb(uart_base + 5) & (1U << 5))) {
++        if (!uart_8250_tx_room) {
++            /* THRE: the holding register and the FIFO are empty */
++            while (!(readb(uart_base + 5) & (1U << 5))) {
++            }
++            uart_8250_tx_room = uart_8250_tx_size;
+         }
+         writeb(c, uart_base + 0);
++        uart_8250_tx_room--;
+     } else if (uart_type == UART_PL011) {
+         while ((*REG16(uart_base + 0x018) & (1U << 5))) {
+         }

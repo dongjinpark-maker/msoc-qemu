@@ -95,8 +95,9 @@ accept more certificates", MAX_CERT_CHAIN_LEN 3; the tool panics on FAILED_TRANS
 device was dropped; the script now marks the provisioning on /data.
 getAttestationIds of IProvisioning reads secure storage and shows the IDs empty: with
 KEYMINT_PROVISIONING_VIA_HAL the TA keeps the IDs the HAL sends and does not store them.
-The keybox's keys are the same AOSP software keys as the VM KeyMint's fallback
-(soft_attestation_fallback). The VM KeyMint's INFO lines reach kernel.log ("vm: INFO: km-in-vm:
+(Corrected later the same day, logs/357: only the RSA key of the keybox is the one of the VM
+KeyMint's fallback (soft_attestation_fallback), the EC key is another; and the VM needs a reboot
+after the provisioning too.) The VM KeyMint's INFO lines reach kernel.log ("vm: INFO: km-in-vm:
 ... empty IMEI"); "fall back to test key" did not appear during the attestation tests below:
 the TA reads the stored keys.
 

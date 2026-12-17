@@ -127,6 +127,7 @@ cvd create (scripts/s1_launch.sh)
   | `0009` | 모든 CPU에 대한 flush를, 실행 중이 아니고 해당 TLB에 넣은 것이 없는 CPU에는 보내지 않는다. 꺼져 있거나 잠든 CPU를 그 일로 깨우지 않는다(5절) |
   | `0010` | 모든 CPU에 대한 flush(`TLBI ...IS`)를 CPU들을 세우지 않고 처리한다. 요청한 CPU는 자기 TLB를 바로 비우고 다른 CPU의 요청 목록에 넣은 뒤, 실행 중이던 CPU가 처리할 때까지만 기다린다. `0003`, `0009`가 필요하다(5절) |
   | `0011` | Store-Release(`STLR`, `STLUR`, A32 `STL`)를 그 뒤의 Load-Acquire보다 먼저 보이게 한다(RCsc). 이전 translator는 store 앞에만 barrier를 두어 x86 host에서 store가 뒤의 load에 추월당했다(C11 `seq_cst`의 store buffering 시험에서 금지된 결과가 200,000회 중 114,336회). store 뒤에 full barrier를 더하고, A32 `LDA` 뒤 barrier의 방향 표시를 고친다. upstream series "Fix RCsc store->load ordering of release stores"(QEMU issue #4872, 2026-11 target-arm.next)와 같은 변경을 그 설명대로 썼다(`scripts/sb_litmus.c`) |
+  | `0012` | TCG optimizer의 계산 오류 넷(upstream backport, v11.1.1 ~ v11.1.3에 들어감). "1 × 값"의 상위 64비트가 틀려 clang의 곱셈 overflow 검사가 잘못 걸렸고, 부팅 뒤 `mediaextractor`가 crash를 되풀이했다(`logs/357`) |
 
   exception return 뒤의 `WFE`도 같은 문제가 있고 upstream에 아직 수정이 없다(확인 프로그램: `logs/143_wfe_microtest.log`). LK의 lock은 `sevl`로 시작하고 lock을 기다리는 동안 exclusive 구간 안에 있어 이 경우에 걸리지 않는다. interrupt를 막은 채 `WFE`로 기다리는 firmware를 새로 올릴 때는 이 점을 먼저 의심한다.
 
@@ -710,10 +711,10 @@ RSA key 생성(`keystore_cli_v2 generate`) 2.1초, PIN 등록 1.9초, PIN 확인
 
 **한계.**
 
-- **RoT 정보의 출처.** KeyMint app은 verified boot key, lock 상태, boot hash, patch level을 받아야 동작한다. 실제 기기는 bootloader가 넘기고 그 뒤 잠근다. 이 프로젝트의 bootloader는 FF-A를 부르지 않기로 했으므로(Trusty와의 통신은 kernel의 driver부터), prebuilt HAL이 Android property에서 읽어 넘기는 경로를 쓴다(그 HAL이 그렇게 빌드돼 있다). 지금 넘어가는 값은 key가 0, unlocked, `Unverified`다. Android가 값을 정하므로 attestation의 근거로는 쓸 수 없다.
+- **RoT 정보의 출처.** KeyMint app은 verified boot key, lock 상태, boot hash, patch level을 받아야 동작한다. 실제 기기처럼 bootloader가 넘기고 TA는 그 뒤의 변경을 받지 않는다(2026-12-17, P5a): LK의 TEE 세션이 AVB 결과와 boot image header의 값을 `SetBootParams`, `ConfigureBootPatchlevel`로 보낸다(`boot/tee_session.c`). 개발 기기라 값은 key 0, unlocked, `Unverified`다. 그 전에는 HAL이 Android property에서 읽어 넘겼다. VM 구성의 KeyMint는 같은 값을 pvmfw가 검증한 DT에서 받는다.
 - **key의 뿌리.** Trusty의 hwkey와 hwrng는 fake 구현이다(S4 절). RPMB key와 storage 암호화 key가 여기서 나오므로 고정값에서 유도된 key다. SoC의 RoT 블록 모델이 들어갈 자리다.
 - **RPMB는 host의 file이다.** 쓰기 인증과 counter는 Trusty와 mock 사이에서 지켜지지만, host에서 file을 지우거나 예전 것으로 바꾸는 것은 막지 못한다. eMMC/UFS의 RPMB 모델이 아니다.
-- **attestation.** Trusty의 storage에 attestation key와 ID를 넣지 않았다. HAL이 넘기는 ID는 app이 거절한다(`Attempt to set attestation IDs externally`). key attestation은 시험하지 않았다.
+- **attestation.** key와 ID는 새 기기마다 `scripts/attestation_provision.sh`로 넣는다(AOSP 도구와 공개된 AOSP test keybox, 2026-12-17). 제품 key가 아니므로 시험용이다. TEE의 TA는 HAL이 넘기는 ID를 거절한다(`Attempt to set attestation IDs externally`). RKP 서버가 없어 odm에서 `remote_provisioning.tee.rkp_only=0`으로 둔다.
 - **정적 link.** HAL 셋은 기기의 `/vendor/lib64`(`libbase` 등)를 쓰지 않아 ABI를 맞출 일이 없다. 대신 그 library에 들어가는 수정은 다시 빌드해야 반영된다.
 - **하지 않은 것.** StrongBox는 없다. Weaver, oemlock, confirmation UI 등 다른 HAL은 Cuttlefish의 것 그대로다. 기기 안에서 factory reset을 해 `/data`만 새것이 된 경우는 시험하지 않았다.
 
@@ -732,7 +733,7 @@ CTS의 Keystore module에서 ML-DSA 시험 49개가 실패했다(`logs/336`). ML
 | partition manifest의 두 번째 UUID | release 값(`b52860c6…`)으로 |
 | `patches/trusty-external-hafnium/0002` | release의 Hafnium은 normal world에서 `FFA_VERSION`이 아닌 FF-A 호출이 오면 그 world의 버전을 고정한다. SPMD가 secure interrupt를 알리는 `FFA_INTERRUPT`도 그렇게 세어서, LK가 AVB를 하는 동안 Trusty의 timer interrupt가 오면 버전이 v1.3으로 고정되고 pKVM의 `FFA_VERSION 1.2`가 거절된다(`kvm: Failed to init hyp memory protection`). `FFA_INTERRUPT`를 그 조건에서 뺐다. AOSP `main`에도 같은 조건이 있다 |
 
-**KeyMint HAL.** `android.hardware.security.keymint-service.trusty_tee.nonsecure`(`system/core/trusty/keymint`, feature `nonsecure`: RoT 값을 Android property에서 읽어 넘긴다)를 AOSP 빌드 없이 만든다. 이름은 odm에서 쓰던 것(`…keymint-service.trusty_tee`) 그대로다.
+**KeyMint HAL.** `android.hardware.security.keymint-service.trusty_tee`(`system/core/trusty/keymint`)를 AOSP 빌드 없이 만든다. 2026-12-17까지는 feature `nonsecure`(RoT 값을 Android property에서 읽어 넘긴다)로 빌드했고, bootloader가 RoT를 넘기면서 뺐다.
 
 | 단계 | 내용 |
 |---|---|
@@ -898,6 +899,17 @@ CPU는 TB를 실행하지 않는 자리에서 자기 요청을 처리한다: TB 
 - 이 laptop에서는 thread 8개가 함께 바쁘면 thread 하나의 속도가 떨어진다(고정 loop를 8개 동시에 돌리면 하나만 돌릴 때의 1.6배가 걸렸다). 다른 작업이 CPU를 많이 쓰는 동안에는 8개의 이득이 줄 수 있다. 4개로 되돌리려면 `MSOC_CPUS=4 scripts/tfa_build.sh msoc` 후 기기를 새로 만든다.
 
 **측정에서 확인한 것.** 이날 오후 host의 속도가 눈에 보이는 부하 없이 30 %쯤 오르내렸다. 같은 구성(4 CPU, patch `0008`까지)이 14시대에는 135.6 ~ 153.7초, 15시 반에는 190.5초였다(`logs/266`, `logs/270`). 부팅처럼 몇 분 동안 여러 core를 쓰는 일을 연달아 하면 느려지고, 10분쯤 쉬면 돌아온다(`logs/288`: 쉰 직후의 4 CPU 재부팅 114.3초). 그래서 구성 둘을 비교할 때는 (1) 같은 기기에서 번갈아 재부팅하고, (2) 매번 기기가 idle이 된 뒤에 시작한다. `scripts/boot_timeline.py`는 재부팅 전후에 고정 loop의 시간을 재서 적는다("host speed check"). 서로 다른 시간대에 잰 절대값끼리는 비교하지 않는다.
+
+### 2026-12-17의 값
+
+재부팅에서 `sys.boot_completed`까지(`logs/357_boot_time_and_tcg_multiply.log`, vCPU 8개):
+
+| 구성 | zygote 시작 | `sys.boot_completed` (빠른 쪽) | 느린 쪽 |
+|---|---|---|---|
+| TEE | 35초 | 109초(12-15 값. 12-17에는 빠른 쪽을 재지 못했다) | 121 ~ 125초 |
+| VM | 49초(줄이기 전 53초) | 123 ~ 127초(줄이기 전 128 ~ 131초) | 141초 |
+
+부팅은 구성과 관계없이 두 무리로 갈린다. Android가 첫 activity(`FallbackHome`)를 overlay 설정 변경 때문에 다시 띄우는데, 첫 화면을 그리는 때와 겹치면 11초가 걸린다. 구성을 비교할 때는 zygote까지의 시간을 쓴다. VM 구성의 나머지 차이 14초는 VM이 KeyMint를 준비할 때까지의 대기(약 11초)와 `/data`의 key 처리다.
 
 ### 측정 도구
 

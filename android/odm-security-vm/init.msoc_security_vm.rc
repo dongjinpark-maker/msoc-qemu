@@ -34,9 +34,14 @@ on init
 # init still starts services and answers property changes while it waits. The VM's KeyMint
 # gets ready only with the TEE's storage, whose proxy (class early_hal) would start at late-fs:
 # start it here (RPMB; the files under /data follow at post-fs-data, where it is restarted).
-on post-fs
+#
+# Both start at early-fs, before init's work of fs and post-fs (about 0.9 s here), which the VM
+# does not need: the virt APEX, /dev/kvm and servicemanager are there since early-init and init.
+on early-fs
     start storageproxyd
     start trusty_security_vm_launcher
+
+on post-fs
     wait_for_prop trusty.security_vm.keymint.ready 1
 
 service storageproxyd /odm/bin/storageproxyd -d /dev/trusty-ipc-dev0 \

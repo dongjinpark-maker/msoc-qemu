@@ -54,8 +54,7 @@ static int connect_retry(tipc_init_fn init, struct trusty_ipc_dev *dev, const ch
     return rc;
 }
 
-static void send_keymint_boot(struct trusty_ipc_dev *idev, const struct tee_keymint_boot *km,
-                              struct tee_boot_info *info) {
+static void send_keymint_boot(struct trusty_ipc_dev *idev, const struct tee_keymint_boot *km) {
     static const uint8_t zero[32];
     const struct boot_rot *rot = km->rot;
     int rc;
@@ -76,7 +75,6 @@ static void send_keymint_boot(struct trusty_ipc_dev *idev, const struct tee_keym
     if (rc) {
         printf("tee: KeyMint refused the root of trust (%d)\n", rc);
     } else {
-        info->keymint_rot = true;
         printf("tee: KeyMint root of trust: state %u, %s, boot patch level %u\n",
                rot->verified_boot_state, rot->locked ? "locked" : "unlocked",
                rot->boot_patchlevel);
@@ -125,7 +123,7 @@ int tee_boot_session(struct tee_boot_info *info, bool want_secretkeeper,
     }
 
     if (km) {
-        send_keymint_boot(idev, km, info);
+        send_keymint_boot(idev, km);
     }
 
     /* asked even when the artifacts did not come, so that nobody else gets them later */

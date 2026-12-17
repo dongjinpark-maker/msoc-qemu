@@ -12,8 +12,9 @@ iROM → BL1 → EPBL → BL2 → EL3_Monitor → Hafnium (S-EL2) → Trusty (S-
 - 단계 사이의 서명 검증(ECDSA P-384)과 고정 slot의 boot storage
 - secure world: Hafnium 아래의 Trusty. Android와는 FF-A, Trusty driver, TIPC로 통신
 - Android의 KeyMint, Gatekeeper, secure storage가 Trusty에서 동작 (RPMB는 host의 mock)
-- Trusty tree와 Android 쪽 HAL 셋(KeyMint V5, Gatekeeper, `storageproxyd`)은 Android 17 release. HAL은 AOSP 빌드 없이 소스에서 빌드. CTS Keystore module 통과 1,350, 실패 15(attestation key 없음 14, 잠금 해제 시험 1)
-- vCPU 8개. reboot부터 `sys.boot_completed`까지 100~106초, launcher 화면까지 147~184초
+- Trusty tree와 Android 쪽 HAL 셋(KeyMint V5, Gatekeeper, `storageproxyd`)은 Android 17 release. HAL은 AOSP 빌드 없이 소스에서 빌드. CTS Keystore module 통과 1,362, 실패 3(locked 기기 조건 2, 잠금 해제 시험 1)
+- KeyMint와 Gatekeeper를 pKVM의 protected VM(security VM)으로 옮긴 구성도 있다(VM 구성). 이미지 셋을 바꿔 고른다
+- vCPU 8개. reboot부터 `sys.boot_completed`까지 TEE 구성 109초, VM 구성 125초쯤이고, 부팅에 따라 13초쯤 더 걸린다(`logs/357`). launcher 화면까지 185~210초
 
 ## 문서
 
@@ -92,7 +93,6 @@ scripts/app_build.sh                                                            
 scripts/vendor_boot_build.sh                                                       # module을 부팅 때 올리는 vendor_boot, vbmeta
 scripts/keymint_hal_build.sh                                                       # KeyMint HAL (V5, AOSP 빌드 없이) 2분
 scripts/gatekeeper_storage_build.sh                                                # Gatekeeper HAL, storageproxyd (같은 방식) 5초
-scripts/pvmfw_build.sh                                                             # pVM firmware 개발용 이미지 (pvmfw + 시험 DICE) 수 초
 scripts/trusty_vm_build.sh test                                                    # Trusty test VM (pVM payload, 서명, ELF) 5분
 scripts/trusty_hals_build.sh                                                       # KeyMint, Gatekeeper를 Trusty로: odm, super, vbmeta
 scripts/trusty_vm_build.sh security                                                # security VM payload (KeyMint, Gatekeeper를 pVM으로) 5분
@@ -100,6 +100,7 @@ scripts/security_vm_android_build.sh                                            
 scripts/hwcrypto_hal_build.sh                                                      # TEE hwcrypto HAL (C++)
 scripts/secilc_build.sh                                                            # SELinux 정책 compiler (host) 수 초
 MSOC_TRUSTY_HALS_OUT=$PWD/build/android-secvm scripts/trusty_hals_build.sh vm      # security VM 구성: odm, system_ext, super, vbmeta
+scripts/attestation_tools_build.sh                                                 # attestation ID·key를 넣는 도구 (TEE 구성) 수 초
 ```
 
 - 순서가 있다. `tfa_build.sh`는 Trusty 빌드의 결과를, 변조 시험은 firmware와 빌드한 QEMU를(QEMU가 없으면 이유 없이 전부 FAIL이다), `vendor_boot_build.sh`는 module과 `cf/`를, `trusty_hals_build.sh`는 `vendor_boot_build.sh`의 결과(`build/android`)와 `cf/`, `src/trusty`의 prebuilt zip을 쓴다.
@@ -112,7 +113,8 @@ MSOC_TRUSTY_HALS_OUT=$PWD/build/android-secvm scripts/trusty_hals_build.sh vm   
 ```bash
 scripts/s1_launch.sh                    # 기기 생성 + 부팅. 4~6분, 끝나면 돌아온다
 scripts/s1_adb_connect.sh               # adb를 127.0.0.1:6620에 연결
-scripts/trusty_hals_test.sh --reboot    # KeyMint, Gatekeeper, PIN, 재부팅 뒤 PIN으로 열기: RESULT PASS (19항목)
+scripts/attestation_provision.sh        # 새 기기마다 한 번: attestation ID와 시험용 key. 끝나면 adb reboot
+scripts/trusty_hals_test.sh --reboot    # KeyMint, Gatekeeper, PIN, 재부팅 뒤 PIN으로 열기: RESULT PASS (TEE 구성 20, VM 구성 22항목)
 scripts/cts_fetch.sh && scripts/cts_run.sh  # 선택: CTS의 Keystore module (약 250 MiB, 1시간. 결과는 plan.md 4절)
 scripts/vts_build.sh && scripts/vts_run.sh  # 선택: KeyMint, RKP, SharedSecret, SecureClock, Gatekeeper의 VTS (소스에서 빌드)
 scripts/s1_smoke.sh                     # adb, launcher, fastboot, 재부팅: RESULT PASS (3분)
@@ -126,6 +128,8 @@ scripts/trusty_vm_test.sh               # pVM의 Trusty에서 TEE까지 (FF-A, A
 vendor_boot: .../build/android (loads at boot: ... trusty-ipc.ko ...)
 KeyMint, Gatekeeper: in Trusty (.../build/android-trusty)
 ```
+
+VM 구성은 `MSOC_TRUSTY_HALS_OUT=$PWD/build/android-secvm scripts/s1_launch.sh`로 띄운다.
 
 ## 자주 쓰는 명령
 

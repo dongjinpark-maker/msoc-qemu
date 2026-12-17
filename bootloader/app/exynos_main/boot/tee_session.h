@@ -23,8 +23,6 @@ struct tee_boot_info {
     /* Secretkeeper's identity: a CBOR COSE_Key */
     uint8_t secretkeeper_key[256];
     size_t secretkeeper_key_size;
-    /* the TEE's KeyMint took the root of trust */
-    bool keymint_rot;
 };
 
 /* 0 when the DICE artifacts came; the Secretkeeper key and the KeyMint part are optional */

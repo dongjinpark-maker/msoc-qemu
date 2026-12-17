@@ -18,8 +18,11 @@
 # would append the certificates again, so the script marks it done); a device created
 # again (scripts/s1_launch.sh) starts empty. Attestation IDs can be set once (IDs first, then the
 # keys: the key tool ends by setting placeholder IDs, refused when the real ones are there); the
-# script says when they are there already. KeyMint takes the keys at once; the TEE's TA reads the
-# IDs when it starts, so the first provisioning needs a reboot (the script says so). The
+# script says when they are there already. The first provisioning needs a reboot in both
+# configurations (the script says so): the TEE's TA reads the IDs when it starts, and the TA keeps
+# the certificate chain it read for the first attestation but reads the key each time. A device
+# that attested before would sign with the new key under the old chain (the EC key of the keybox
+# is not the one of KeyMint's software fallback). The
 # IMEI comes from `cmd phone get-imei`, as the KeyMint VTS reads it; empty when telephony has none.
 #
 # Usage: scripts/attestation_provision.sh
@@ -66,6 +69,7 @@ else
   elif sh0 $D/keymint_provisioning_tool set-attestation-keys $D/keymaster_soft_attestation_keys.xml; then
     sh0 touch $D/vm_keys_provisioned
     echo "attestation keys and certificate chains provisioned"
+    reboot_note=1
   else
     fail=1
   fi
@@ -74,6 +78,6 @@ else
   echo "attestation IDs: from the system_ext KeyMint HAL at boot (KEYMINT_PROVISIONING_VIA_HAL)"
 fi
 echo
-[ -n "${reboot_note:-}" ] && echo "attestation IDs set: the TA reads them when it starts, reboot the device (adb reboot)"
+[ -n "${reboot_note:-}" ] && echo "provisioned: reboot the device (adb reboot), the TA keeps the IDs and certificate chains it has read"
 [ $fail = 0 ] && echo "RESULT PASS" || echo "RESULT FAIL"
 exit $fail

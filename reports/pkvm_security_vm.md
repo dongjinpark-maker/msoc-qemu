@@ -242,7 +242,8 @@ AVF APEX의 `etc/u-boot.bin`을 bootloader로, 메모리 64 MiB로 띄웠다.
   - TEE: ID는 기기 속성과 `cmd phone get-imei` 값이다. 이 기기는 telephony에 IMEI가 없다. TA는 ID를 시작할 때 읽으므로 처음 넣은 뒤 재부팅이 필요하다.
   - VM: Android 17 security VM 설정(`KEYMINT_PROVISIONING_VIA_HAL`)대로 ID는 system_ext HAL이 부팅 때 넣고 key만 도구로 넣는다. AOSP가 전용 front-end가 생길 때까지로 둔 설정이라 그대로 따랐다.
     - IProvisioning에는 chain을 비우는 명령이 없어, 두 번 넣으면 인증서가 덧붙는다. script가 한 번만 넣는다.
-    - keybox의 key는 VM KeyMint의 software fallback과 같은 AOSP key다. VM log에 fallback 줄이 없는 것으로 저장된 key를 읽는 것을 확인했다.
+    - 저장된 key를 쓰는지 확인(`logs/357`): 넣기 전의 attestation은 VM log에 "fall back to test key"를 남기고 넣은 뒤에는 남기지 않는다.
+    - VM도 넣은 뒤 재부팅한다. TA는 인증서 chain을 첫 attestation 때 읽어 계속 쓰고 key는 매번 읽는다. 넣기 전에 attestation을 한 기기는 재부팅 전까지 옛 chain과 새 EC key가 어긋나 서명 검증이 실패한다(keybox의 RSA key는 software fallback과 같고 EC key는 다르다).
   - RKP-only 해제: Cuttlefish vendor `build.prop`의 `remote_provisioning.tee.rkp_only=1`이면 keystore2가 RKP 서버에서 온 key만 쓴다. 이 기기에는 서버가 없으므로 두 이미지 셋 모두 odm `build.prop`에서 0으로 바꿨다.
 - **결과** (`logs/356`)
 
@@ -269,17 +270,19 @@ AVF APEX의 `etc/u-boot.bin`을 bootloader로, 메모리 64 MiB로 띄웠다.
      - **crate 복사본**: 복사 대신 link로(687 MB → vendor 38 MB).
      - **VM KeyMint 연산 지연(약 0.25초)**: 표본으로 보니 VM이 쓰는 CPU는 한 core의 4분의 1이었다. 처음에는 DEBUG log·UBSAN이 드러나지 않는다고 봤으나 틀렸다. 2026-12-17 trace로 다시 보니 key blob을 여는 호출마다 DEBUG 줄 하나가 UART로 나가며 약 0.1초를 쓴다(`logs/354`, 5절 P3의 CTS 항목). 나머지는 TEE hwcrypto 호출과 VM의 10 ms poll 대기다.
      - **남긴 것**: `trusty_sleep`(busy-wait 대신 10 ms 잠)은 AOSP 빌드도 켜지 않아 그대로 둔다. VM↔TEE의 FF-A notification(pKVM이 guest에 알리지 않음)은 GKI의 동작이라 그대로.
-     - 부팅 시간은 여전히 TEE 구성보다 30 ~ 40초 길다: VM이 KeyMint를 준비하기까지 약 12초(VM 생성 1.2, pvmfw 1.8, Trusty 부팅 2.4, TA 1.5, AuthMgr 1, hwcrypto 연결 2.7, HAL 1.4)와 부팅 후반(KeyMint 연산).
+     - 부팅 시간은 여전히 TEE 구성보다 30 ~ 40초 길다(2026-12-17에 zygote 기준 14초까지 줄였다, 아래 3): VM이 KeyMint를 준비하기까지 약 12초(VM 생성 1.2, pvmfw 1.8, Trusty 부팅 2.4, TA 1.5, AuthMgr 1, hwcrypto 연결 2.7, HAL 1.4)와 부팅 후반(KeyMint 연산).
   2. **P4 (2026-12-17에 끝냄, 5절 P4 결과)**: VTS·CTS를 TEE 구성과 비교. Secretkeeper는 P1b로.
   3. **KeyMint 호출 지연 (제안)**: key blob을 여는 호출 266 ms의 내역(`logs/354`)에서 줄일 수 있는 것.
      - (가) DEBUG 줄 107 ms: payload의 log level. AOSP는 userdebug 기기에 userdebug payload를 쓰고(`trusty/vendor/google/aosp/scripts/Android.bp`), 이 줄은 하드웨어에서는 1 ms도 안 걸린다. user payload로 바꾸면 Android 표준의 짝이 어긋난다. 시간 측정용 선택지로만 둔다.
      - (나) VM의 10 ms poll 대기 53 ms: pKVM이 FF-A notification을 guest에 넘기지 않아서다(GKI).
      - (다) exit 한 번 약 0.5 ms: QEMU에서 EL2 world switch와 crosvm까지의 경로 비용. QEMU 쪽 일이고 VM 구성 전체에 듣는다.
+     - **한 것 (2026-12-17, `logs/357`)**: log는 그대로 두고 출력 비용을 줄였다. VM console이 16550A의 FIFO를 써서 글자당 exit가 2회에서 약 1회가 됐다(0.69 → 0.43 ms, `patches/trusty-trusty-kernel/0002`). launcher는 `early-fs`에 시작한다. zygote까지 52.8 → 49.0초, KeyMint 5회 6.8 ~ 8.0초(12-15: 9.3 ~ 11.0초).
+     - **(다)의 내역**: VM이 시작하는 9초의 QEMU profile에서 가장 큰 것은 world switch 뒤의 page table walk(17 ~ 21 %)이고 나머지는 흩어져 있다. 크게 줄이려면 VMID별 TLB 보관이 필요하다.
   4. **P1b (2026-12-17에 끝냄, 5절 P1b)**: LK가 pvmfw를 pKVM에 넘기고, DICE와 Secretkeeper key를 TEE에서 받는다. 하는 김에 VM의 RoT도 bootloader 경로가 됐다(아래 P5의 앞부분).
   5. **P5**: VM 구성의 RoT는 P1b에서 bootloader → pvmfw reference DT → VM KeyMint로 바뀌었다(`keymint_rot_nonsecure` 끔).
      - **P5a·b·c (2026-12-17에 끝냄, 5절 P5)**: TEE KeyMint의 RoT를 bootloader가(`ql-tipc` keymaster), attestation ID와 key provisioning(AOSP 도구, test keybox), RKP-only 해제.
      - **P5d (남은 것)**: DICE의 UDS를 RoT 블록 모델로(지금은 TEE hwbcc의 fake hwkey에서 나오고 chain이 UDS 하나뿐), lock 상태(locked 기기의 attestation). VM 경로의 boot patch level 고정값(AOSP TODO b/461481417)은 AOSP를 따른다.
-  6. QEMU `0011`: upstream에 merge되면 그 commit으로 바꾼다.
+  6. QEMU `0011`, `0012`: upstream의 v11.1.4와 v11.2.0에 들어갔다. QEMU를 올리면 뺀다(plan.md 5절).
 - 플랫폼 고유의 일은 P0~P2와 P1b(bootloader, pKVM–Hafnium FF-A)다. P3 이후는 AOSP 구성 요소를 AOSP 없이 빌드하고 넣는 일로, 지금까지 HAL 셋을 넣은 방식의 연장이다.
 - 규모는 추정이다.
   - P0: 작음.

@@ -118,7 +118,7 @@ footer{color:var(--mute);font-size:14px}
 <div class="figs">
   <div><b>22 / 22</b><span>서명 검증 시험 통과 (변조 거부 14건 포함)</span></div>
   <div><b>0.50 s</b><span>firmware, iROM → LK (처음 3.55 s)</span></div>
-  <div><b>100~106 s</b><span>reboot → <code>sys.boot_completed</code>, vCPU 8 (처음 268.6 s)</span></div>
+  <div><b>109 s</b><span>reboot → <code>sys.boot_completed</code>, TEE 구성, 12-15 (처음 268.6 s). VM 구성 125 s. 부팅에 따라 13초쯤 더 걸림</span></div>
   <div><b>1,362 / 3</b><span>CTS Keystore 통과 / 실패, TEE 구성 (처음 1,302 / 63)</span></div>
   <div><b>1,344 / 21</b><span>같은 시험, VM 구성(provisioning 전). 15건은 그때 TEE 구성과 같고 6건은 시간 제한</span></div>
   <div><b>7.8 ms</b><span>Android ↔ Trusty TIPC 왕복</span></div>
@@ -132,7 +132,7 @@ footer{color:var(--mute);font-size:14px}
 <h2>구성</h2>
 <dl>
   <dt>QEMU 머신<i>machine/hw/arm/msoc.c</i></dt>
-  <dd><code>virt</code> 상속, 공개 Exynos850 memory map, chip ID, PMU, boot ROM(flash0), boot storage(flash1), secure RAM. QEMU patch 10개(파생 머신 memory map, <code>WFE</code> backport, TLB flush 경로)</dd>
+  <dd><code>virt</code> 상속, 공개 Exynos850 memory map, chip ID, PMU, boot ROM(flash0), boot storage(flash1), secure RAM. QEMU patch 12개(파생 머신 memory map, <code>WFE</code> backport, TLB flush 경로)</dd>
   <dt>Firmware<i>tfa/plat/msoc</i></dt>
   <dd>TF-A v2.14 기반 자체 platform. iROM → BL1 → EPBL → BL2 → EL3_Monitor. 자체 SHA-384, P-384 검증 code. BL2는 non-secure EL1 단계</dd>
   <dt>Secure world</dt>
@@ -154,7 +154,7 @@ footer{color:var(--mute);font-size:14px}
   <li><b>FF-A 기반 TEE를 Android까지 연결</b>SPMD → Hafnium → Trusty를 pKVM과 함께 구동. PIN → Gatekeeper token → KeyMint → user storage key 해제의 전 경로가 Trusty app 경유(HAL 시험 19항목)</li>
   <li><b>Android 17 세대 정합</b>Trusty tree와 HAL을 release로 이전, KeyMint V5(ML-DSA) 지원. CTS Keystore의 ML-DSA 실패 49 → 0. bootloader RoT와 attestation provisioning으로 TEE 구성 KeyMint VTS 실패 0, CTS 실패 15 → 3</li>
   <li><b>KeyMint·Gatekeeper를 pKVM security VM으로 이전</b>AOSP 참조 구성(launcher, pvmfw, AuthMgr, accessor)을 AOSP 빌드 없이 구성. 동시 사용, 재부팅 뒤 PIN으로 사용자 저장소 해제까지 동작. VTS를 소스에서 빌드해 Gatekeeper 14/14, SharedSecret 7/7, SecureClock 2/2, KeyMint 355개 중 실패 2. pvmfw는 Android 표준대로 bootloader가 검증해 넘기고, Microdroid는 비밀을 Secretkeeper(TEE)에 둠</li>
-  <li><b>TCG에서 실사용 가능한 속도</b>QEMU TLB flush 경로 수정, memfd guest RAM, vCPU 8. reboot → <code>sys.boot_completed</code> 268.6 → 100~106초</li>
+  <li><b>TCG에서 실사용 가능한 속도</b>QEMU TLB flush 경로 수정, memfd guest RAM, vCPU 8. reboot → <code>sys.boot_completed</code> 268.6 → 109초(TEE 구성)</li>
 </ul>
 </div>
 </div>
@@ -176,6 +176,7 @@ footer{color:var(--mute);font-size:14px}
 <tr><td>VM KeyMint 동시 사용 시 정지</td><td>Trusty virtio crate가 RX·TX thread에서 공유 register <code>queue_select</code>로 queue를 골라 알림, TX kick이 RX queue로 감</td><td>queue별 notify offset을 설정 때 고정(crate patch)</td></tr>
 <tr><td>Arm 메모리 순서 위반(x86 host)</td><td>QEMU translator가 <code>STLR</code> 뒤 <code>LDAR</code>의 순서(RCsc)를 지키지 않음. store buffering 시험의 금지 결과 57%</td><td>upstream 수정 방식대로 store 뒤 full barrier(QEMU patch)</td></tr>
 <tr><td>bootloader의 TEE 세션 뒤 security VM 인증 실패</td><td>Trusty가 bootloader를 client 0의 임시 VM으로 남겨 pKVM의 host(ID 0) 통지를 중복으로 거절, 첫 VM 생성 때 host IPC까지 정리</td><td>같은 ID가 오면 임시 VM을 교체(Trusty patch)</td></tr>
+<tr><td>부팅 뒤 <code>mediaextractor</code> 반복 crash</td><td>QEMU v11.1.0 TCG가 “1 × 값”의 상위 64비트를 틀리게 계산, clang의 곱셈 overflow 검사가 잘못 걸림</td><td>upstream 수정 backport(QEMU patch)</td></tr>
 <tr><td>VM 구성 CTS 중 TEE 영구 정지(약 1.5시간)</td><td>Hafnium이 보고한 vCPU를 그 vCPU가 interrupt를 받기 전에는 다시 보고하지 않음. Trusty가 interrupt를 받지 않고 대기로 돌아가면 다시 실행되지 않음</td><td>Hafnium patch(1줄): 대기 진입 때 다시 보고</td></tr>
 </tbody>
 </table>
@@ -192,7 +193,7 @@ footer{color:var(--mute);font-size:14px}
   <li><b>RPMB는 host file</b>저장 장치 안의 RPMB 모델 아님. lock state, rollback index 저장 없음</li>
   <li><b>BL1·BL2는 단계 자리만</b>jump와 출력 한 줄. clock·PMIC·DRAM 초기화 없음</li>
   <li><b>CTS 실패 3건 (TEE 구성)</b>locked 기기 조건의 attestation 2(개발 기기는 unlocked), 잠금 해제 시험 1(TCG에서 SystemUI frame 2~4초, 시험 대기 5초)</li>
-  <li><b>VM 구성의 호출 지연</b>key blob을 여는 KeyMint 호출(<code>begin</code>, <code>deleteKey</code>)이 0.25~0.3초, 나머지는 5~17 ms. 0.1초는 userdebug payload가 DEBUG 줄 하나를 UART로 내는 시간(글자마다 crosvm까지 exit 2회), 나머지는 TEE hwcrypto 호출과 VM의 10 ms poll 대기. 부팅이 TEE 구성보다 30~40초 길고, CTS Keystore가 63분에서 9시간 25분으로. 늘어난 CTS 실패 6건 중 5건은 대량 import(4분 제한)와 긴 메시지 서명(50분 제한), 1건은 잠금 해제로 단독 실행 때 통과</li>
+  <li><b>VM 구성의 호출 지연</b>key blob을 여는 KeyMint 호출(<code>begin</code>, <code>deleteKey</code>)이 0.25~0.3초, 나머지는 5~17 ms. 그중 0.1초이던 DEBUG 줄의 UART 출력은 FIFO 사용으로 40 %쯤 줄임, 나머지는 TEE hwcrypto 호출과 VM의 10 ms poll 대기. 부팅이 TEE 구성보다 약 15초 길고(처음 29~44초), CTS Keystore가 63분에서 9시간 25분으로. 늘어난 CTS 실패 6건 중 5건은 대량 import(4분 제한)와 긴 메시지 서명(50분 제한), 1건은 잠금 해제로 단독 실행 때 통과</li>
   <li><b>VTS 실패</b>VM 구성: KeyMint AuthTest 2(Gatekeeper verify가 storage 쓰기로 약 5초, 허용 3초), RKP 8(release open-dice의 DICE profile이 vendor API 허용 범위 밖), SecureClock 간헐(왕복 50~170 ms, 허용 100 ms). TEE 구성: RKP 2(TEE KeyMint의 DICE chain이 UDS 하나뿐, sample hwbcc가 normal world에 chain을 주지 않음). KeyMint는 0</li>
   <li><b>Android는 사전 빌드 이미지</b>AOSP 빌드 없음. 수정 범위는 vendor module, odm, vendor_boot, vbmeta</li>
 </ul>

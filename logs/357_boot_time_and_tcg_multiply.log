@@ -1,0 +1,74 @@
+# 2026-12-17 boot time of both configurations, and what the check of the P5 work found
+# scripts/boot_timeline.py --wait-quiet, host seconds from "adb reboot"; 8 vCPUs; every run has
+# less than 0.5 CPUs of other work on the host. Android build 17174557.
+
+## 1. runs (zygote start / sys.boot_completed / launcher in focus)
+VM, before                                   54.8   129.2   224.9   zygote->completed  74.4  vCPU 427.5 s
+VM, before                                   52.9   131.2   228.6   zygote->completed  78.3  vCPU 449.1 s
+VM, before                                   53.0   129.4   218.5   zygote->completed  76.4  vCPU 443.7 s
+VM, + QEMU 0012                              52.2   139.6   212.8   zygote->completed  87.3  vCPU 503.9 s
+VM, + QEMU 0012                              51.9   128.2   210.4   zygote->completed  76.3  vCPU 436.7 s
+VM, QEMU as before                           52.5   140.5   210.5   zygote->completed  88.0  vCPU 513.6 s
+VM, + QEMU 0012                              52.2   141.8   211.1   zygote->completed  89.6  vCPU 513.6 s
+VM, + UART FIFO, VM started at early-fs      47.7   127.0   207.4   zygote->completed  79.2  vCPU 447.1 s
+VM, + UART FIFO, VM started at early-fs      47.6   124.4   205.1   zygote->completed  76.8  vCPU 435.1 s
+VM, + UART FIFO, VM started at early-fs      49.6   124.9   203.9   zygote->completed  75.3  vCPU 428.3 s
+VM, + UART FIFO, VM started at early-fs      47.4   123.1   203.6   zygote->completed  75.7  vCPU 429.1 s
+VM, the same, final firmware, new device     51.8   141.1   210.8   zygote->completed  89.3  vCPU 509.8 s
+VM, the same, final firmware, new device     49.6   124.0   203.6   zygote->completed  74.3  vCPU 425.8 s
+VM, the same, final firmware, new device     49.3   124.6   208.3   zygote->completed  75.3  vCPU 430.1 s
+TEE, final                                   35.8   125.2   190.6   zygote->completed  89.5  vCPU 495.8 s
+TEE, final                                   34.8   122.5   184.5   zygote->completed  87.6  vCPU 482.9 s
+TEE, final                                   34.5   120.8   185.3   zygote->completed  86.3  vCPU 476.2 s
+
+Two kinds of boot, in both configurations and with both QEMUs: zygote -> completed 74 - 79 s or
+86 - 90 s (vCPU time + 60 to 85 s). Android relaunches its first activity (FallbackHome) in every
+boot, for a configuration change of the overlays (0x80000000, ASSETS_PATHS) that comes while it
+is starting. "finishDrawing of relaunch" took 1.2 to 4 s in the fast boots and 10.9 s in a slow one
+(logcat of five boots of one device). It is a race inside the prebuilt framework. The TEE
+configuration has the fast kind too: the boot after the three above, guest clock 23.9 -> 96.5 s.
+So compare the time to zygote, and sys.boot_completed only between boots of the same kind:
+            zygote (mean)   completed, fast kind     12-15 (logs/348)
+VM before        52.8        128.2 - 131.2 (4)        60.0, completed 138.3 and 152.7
+VM after         49.0        123.1 - 127.0 (6)
+TEE after        35.0        none timed (slow: 120.8 - 125.3)   35.0, completed 109.0 and 109.3
+
+## 2. VM configuration: what was changed
+- patches/trusty-trusty-kernel/0002: the VM's 16550A console with its transmit FIFO. Time per
+  character (gap of two lines / length, 10th percentile) 0.69 -> 0.43 ms; the VM writes 13 KB
+  until zygote starts. One line status read per 16 bytes instead of per byte; each register
+  access is an exit through pKVM to crosvm. The messages are the same.
+- init.msoc_security_vm.rc: launcher and storageproxyd at early-fs instead of the end of post-fs.
+guest seconds                before    after
+launcher starts               13.69    12.66
+VM's KeyMint ready            25.22    23.92
+/data mounted                 28.46    26.17
+odsign key done               37.75    34.21
+zygote                        41.89    38.11
+KeyMint, 5 x (keystore_cli_v2 generate, sign-verify, delete): 7.0, 6.8, 8.0 s (12-15: 9.3, 11.0 s)
+
+QEMU profile of the 9 s in which the VM starts: 11.6 s of CPU time over 8 vCPUs, so one thing
+after the other; guest code 15 %, page table walks after the world switches 17 - 21 %, block
+lookup 17 %, the rest below 5 % each. No single item left to remove.
+
+## 3. QEMU: 1 * x, high half (patches/qemu/0012)
+After every boot media.extractor crashed again and again for minutes: "ubsan: mul-overflow" in
+res_unpack of liboggextractor (mov w9, #1; mul; smulh; cmp ..., asr #63).
+scripts/tcg_mul_check.c on the device:
+  v11.1.0:     1 * 0: high half 1, overflow 1   WRONG ... (all 8)   RESULT FAIL
+  with 0012:   RESULT PASS
+Crashes in the crash log after a boot: 9 with the QEMU before, 0 in each boot with 0012. The boot
+time does not change beyond its scatter. Upstream fixed it in v11.1.2 (issue #4448).
+
+## 4. VM KeyMint: does it use the provisioned keys (correction to logs/356 section 6)
+New device, KeyMint VTS NewKeyGenerationTest.EcdsaAttestation, "fall back to test key" lines of
+the VM: 0 -> 6 (not provisioned, test passes); provisioned, no reboot: 6 -> 6, the test FAILS
+("Verification of certificate 0 failed ... BAD_SIGNATURE"); after a reboot: 6 -> 6, passes.
+The TA reads the certificate chain for the first attestation and keeps it (system/keymint/ta/src/
+keys.rs, attestation_chain_info), but reads the key each time. SHA-256 of the public keys, keybox
+against the fallback (software.rs): RSA 28d998020599cf20 both, EC 5f8e8c210c381320 against
+320726e92e1f976b. scripts/attestation_provision.sh asks for the reboot in both configurations now.
+
+## 5. tests after the changes (QEMU 0012, firmware without an unused field of tee_session)
+msoc_tamper_test.sh PASS; trusty_hals_test.sh --reboot PASS in both configurations; s1_smoke.sh PASS
+(TEE); KeyMint VTS: TEE 313 passed, 42 skipped, 0 failed; VM (attestation tests) 41 / 11 / 0.
