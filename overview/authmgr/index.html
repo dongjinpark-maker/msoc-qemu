@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AuthMgr 연결 승인</title>
+<meta name="claude:search" content="security VM의 trusted app이 TEE의 Trusted HAL에 연결할 때 AuthMgr-FE와 AuthMgr-BE가 주고받는 메시지. 1단계 VM 인증(DICE chain, challenge 서명), 2단계 연결 승인(TA의 DICE leaf 인증서, token, handoverConnection, client sequence number), 승인된 연결로 가는 첫 요청. QEMU 기록의 크기, 시각, 함수 이름. 단계별 재생, 시간축, DICE 값의 이동.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* layout: one wide figure (connections on top, components by exception level below), a time axis, the step in three panels, then tables */
+:root{color-scheme:light;--bg:#fff;--ink:#14181f;--mut:#5a6575;--line:#d9dfe7;--card:#f4f6f9;
+--host:#41658c;--vm:#12806a;--tee:#a56a08;--el3:#a8392c;--req:#1456d8;--rep:#b0226b;--fill:.10;
+--sans:"IBM Plex Sans KR","Noto Sans KR",system-ui,sans-serif;--mono:"IBM Plex Mono","IBM Plex Sans KR",ui-monospace,monospace}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0f1319;--ink:#e8ecf2;--mut:#98a4b4;--line:#2a323e;--card:#171d26;
+--host:#86a9d0;--vm:#4cc3a8;--tee:#dfa544;--el3:#e8776a;--req:#6ea2ff;--rep:#f07ab0;--fill:.14}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0f1319;--ink:#e8ecf2;--mut:#98a4b4;--line:#2a323e;--card:#171d26;
+--host:#86a9d0;--vm:#4cc3a8;--tee:#dfa544;--el3:#e8776a;--req:#6ea2ff;--rep:#f07ab0;--fill:.14}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--sans);overflow-x:clip}
+code,.mono{font-family:var(--mono);font-size:.86em}
+code,td,dd,li{overflow-wrap:anywhere}
+.wrap{max-width:1440px;margin:0 auto;padding:0 20px}
+header{padding:18px 0 14px}
+.meta{color:var(--mut);font-size:14px}
+h1{font-size:clamp(24px,2.6vw,32px);line-height:1.2;font-weight:700;margin:2px 0 6px;text-wrap:balance}
+.lede{max-width:1180px;margin:0;font-size:15px}
+.nums{display:flex;flex-wrap:wrap;gap:6px 28px;margin:12px 0 0;padding:0;list-style:none;font-size:14px;color:var(--mut)}
+.nums b{font:600 17px var(--mono);color:var(--ink);font-variant-numeric:tabular-nums;margin-right:4px}
+h2{font-size:22px;font-weight:700;line-height:1.3;margin:0 0 4px;text-wrap:balance}
+section{padding:36px 0 0}
+.sub{color:var(--mut);margin:0 0 14px;max-width:900px;font-size:15px}
+button{font:inherit;font-size:15px;min-height:40px;min-width:40px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 12px;cursor:pointer}
+button:hover{border-color:var(--mut)}
+:focus-visible{outline:3px solid var(--req);outline-offset:2px}
+button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600;min-width:76px}
+button[aria-pressed=true]{font-weight:600;border-color:var(--ink);box-shadow:inset 0 -3px 0 var(--ink)}
+
+.stage{border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.bar{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}
+.grp{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--mut);font-size:13px;padding:8px 14px;border-bottom:1px solid var(--line)}
+.legend i{display:inline-block;width:26px;height:0;border-top:3px solid currentColor;vertical-align:middle;margin-right:6px}
+.legend i.d{border-top-style:dashed}
+.scroll{overflow-x:auto}
+.fig{position:relative;min-width:1060px}
+canvas{display:block;width:100%;height:100%;position:absolute;inset:0}
+.lay{position:absolute;left:0;top:0;transform-origin:0 0}
+.lay>*{position:absolute;white-space:nowrap;line-height:1.2}
+.dom{font-size:13px;font-weight:600}
+.rowl{font-size:14px;font-weight:700;color:var(--mut)}
+.nm{font-size:14px;font-weight:600;padding:0 3px;border-radius:3px}
+.sm{font-size:11.5px;color:var(--mut);padding:0 3px;border-radius:3px}
+.chl{font:500 11.5px/1.2 var(--mono);background:var(--bg);padding:0 5px;border-radius:3px;transform:translate(-50%,-50%)}
+.lg{font:500 11.5px/1.25 var(--mono);color:var(--rc);background:var(--bg);padding:0 4px;border-radius:3px;transform:translateY(-50%)}
+.act{font:600 12px/1.3 var(--mono);color:var(--bg);background:var(--rc);padding:4px 8px;border-radius:4px;transform:translate(-50%,-50%);text-align:center}
+.tl{display:block;width:100%;height:auto;min-width:1060px;cursor:pointer;touch-action:pan-x;border-top:1px solid var(--line)}
+.tl text{font-family:var(--sans);fill:var(--mut);font-size:12px}
+.step{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1.1fr);border-top:1px solid var(--line);height:300px}
+.step>div{padding:12px 18px;border-left:1px solid var(--line);overflow:auto}
+.step>div:first-child{border-left:0}
+@media(max-width:900px){.step{grid-template-columns:minmax(0,1fr);height:auto}.step>div{border-left:0;border-top:1px solid var(--line)}.step>div:first-child{border-top:0}}
+.cap{font-size:13px;color:var(--mut);margin-bottom:2px}
+.ttl{font-size:19px;font-weight:700;line-height:1.35;margin-bottom:6px}
+.step p{margin:0 0 8px;font-size:15px}
+.step ul{margin:0;padding-left:1.2em;font-size:14px}
+.step ul li{margin:2px 0}
+dl{display:grid;grid-template-columns:5.6em minmax(0,1fr);gap:3px 10px;margin:0;font-size:14px}
+dt{color:var(--mut)}dd{margin:0}
+.hop{font-size:15px;font-weight:600;margin-bottom:8px}
+ol.fr{margin:0 0 10px;padding-left:1.7em;font-size:13px;line-height:1.5}
+table.mini{min-width:0;font-size:13px;margin-top:8px}
+table.mini td{padding:2px 8px 2px 0;border:0}
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:14px;min-width:880px}
+th{white-space:nowrap;font-weight:600;text-align:left;color:var(--mut);font-size:13px;padding:8px 10px;border-bottom:1px solid var(--line);background:var(--card)}
+td{padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+tr[data-i]{cursor:pointer}
+tr[data-i]:hover td{background:var(--card)}
+tr.on td{background:color-mix(in srgb,var(--req) 12%,var(--bg))}
+td.n{font:600 13px/1.7 var(--mono);color:var(--req);white-space:nowrap;text-align:right}
+td.t,td.b{white-space:nowrap;font-variant-numeric:tabular-nums;text-align:right}
+th.r{text-align:right}
+.w{white-space:nowrap}
+.facts td:first-child{width:15em;font-weight:600}
+.flow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.flow>div{padding:12px 14px;border-left:1px solid var(--line);font-size:14px}
+.flow>div:first-child{border-left:0}
+.flow h3{font-size:15px;margin:0 0 2px;font-weight:700}
+.flow .where{font-size:12.5px;color:var(--mut);margin-bottom:8px}
+.flow ul{margin:0;padding-left:1.1em}
+.flow li{margin:3px 0}
+.flow .out{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);font-size:13px}
+.flow .out b{font-weight:600}
+@media(max-width:1000px){.flow{grid-template-columns:minmax(0,1fr)}.flow>div{border-left:0;border-top:1px solid var(--line)}.flow>div:first-child{border-top:0}}
+details{margin-top:14px}summary{cursor:pointer;font-weight:600;min-height:40px;display:flex;align-items:center}
+ul.how{margin:0;padding-left:1.2em;max-width:980px;font-size:15px}
+ul.how li{margin:4px 0}
+footer{color:var(--mut);font-size:13px;padding:28px 0 48px}
+</style>
+</head>
+<body>
+<main class="wrap">
+<header>
+<div class="meta">msoc · Android 17 · security VM 구성 · 2026-12-18 기록 <span id="runname"></span></div>
+<h1>AuthMgr: Trusted HAL 연결 승인</h1>
+<p class="lede">security VM의 trusted app(TA)은 TEE의 Trusted HAL에 직접 연결하지 못합니다. AuthMgr-FE(VM)와 AuthMgr-BE(TEE)가 VM과 TA를 DICE 인증서로 확인한 뒤 연결을 만들어 줍니다. security VM을 다시 시작해 1단계(VM 인증)를, 그 뒤 첫 <code>createOperation</code>에서 2단계(연결 승인)를 기록했습니다. 메시지의 보낸 쪽, 받은 쪽, 크기, 시각, 함수 이름은 QEMU에서 기록한 값입니다.</p>
+<ul class="nums" id="nums"></ul>
+</header>
+
+<div class="stage" id="stage">
+  <div class="bar">
+    <div class="grp" role="group" aria-label="구간">
+      <button id="s0">1단계 · VM 인증</button>
+      <button id="s1">2단계 · 부팅: KeyMint TA → hwcrypto</button>
+      <button id="s2">2단계 · 첫 createOperation: KeyMint TA → storage</button>
+    </div>
+    <div class="grp">
+      <button id="prev" aria-label="이전 단계">이전</button>
+      <button id="play" class="pri">재생</button>
+      <button id="next" aria-label="다음 단계">다음</button>
+      <button id="speed" aria-label="재생 속도">1×</button>
+      <span class="mono" id="pos"></span>
+    </div>
+  </div>
+  <div class="legend"><span>위: TA 사이의 연결(channel)</span><span style="color:var(--req)"><i></i>승인 대상 연결</span><span><i></i>인증된 RPC session</span><span>아래: 메시지가 지나는 경로</span><span style="color:var(--req)"><i class="d"></i>공유 메모리 virtqueue</span></div>
+  <div class="scroll" id="scroll">
+    <div class="fig" id="fig"><canvas id="gl" role="img" aria-label="위쪽은 trusted app 사이의 연결, 아래쪽은 component를 exception level별로 놓고 현재 메시지가 지나는 경로를 표시한 그림"></canvas><div class="lay" id="lay"></div></div>
+    <svg class="tl" id="tl" viewBox="0 0 1400 168" tabindex="0" role="slider" aria-label="단계" aria-valuemin="1"></svg>
+  </div>
+  <div class="step" aria-live="polite"><div id="p1"></div><div id="p2"></div><div id="p3"></div></div>
+</div>
+
+<section>
+<h2>1단계: VM 인증</h2>
+<p class="sub">AuthMgr-FE TA가 시작할 때 한 번 실행합니다. 시각은 FE의 첫 log 줄이 kernel log에 나온 시점부터 잰 값입니다. 행을 누르면 그림이 그 단계로 이동합니다.</p>
+<div class="tbl"><table id="t0"></table></div>
+</section>
+
+<section>
+<h2>2단계: 연결 승인 (부팅, KeyMint TA → hwcrypto)</h2>
+<p class="sub">KeyMint TA가 시작하면서 <code>IHwCryptoKey</code> 연결을 엽니다. 승인된 연결로 가는 첫 요청까지 기록했습니다.</p>
+<div class="tbl"><table id="t1"></table></div>
+</section>
+
+<section>
+<h2>2단계: 연결 승인 (첫 createOperation, KeyMint TA → storage)</h2>
+<p class="sub">VM이 시작한 뒤 첫 <code>begin</code>에서 KeyMint TA가 factory reset secret을 읽으려고 <code>ISecureStorage</code> 연결을 엽니다. 시각은 <code>createOperation</code> 호출 시점부터 잰 값입니다.</p>
+<div class="tbl"><table id="t2"></table></div>
+</section>
+
+<section>
+<h2>DICE 값의 이동</h2>
+<p class="sub">인증에 쓰는 값이 어디에서 만들어져 어디로 가는지 정리했습니다. 크기는 기록한 메시지의 값이고, 내용은 source와 부팅 log로 확인했습니다.</p>
+<div class="flow" id="flow"></div>
+</section>
+
+<section>
+<h2>확인한 동작</h2>
+<div class="tbl"><table class="facts" id="facts"></table></div>
+</section>
+
+<section>
+<h2>기록 방법</h2>
+<ul class="how">
+<li><code>scripts/rtrace/run_authmgr.sh</code>: security VM, KeyMint HAL service, keystore2를 멈추고 VM을 다시 시작합니다. 1단계는 부팅 때만 실행하기 때문입니다. 이 과정을 세 번 반복했습니다.</li>
+<li><code>scripts/rtrace/rtrace_app vmboot</code>: launcher를 시작하고 kernel log에서 AuthMgr-FE의 첫 줄을 보면 <code>HINT #122</code>로 기록을 시작합니다. 첫 연결 승인 log가 나온 뒤 2초에 끝냅니다.</li>
+<li><code>scripts/rtrace/rtrace.c</code>: QEMU TCG plugin. 모든 vCPU의 SVC, HVC, SMC, ERET, 예외 진입을 x0–x8, 호출 stack과 함께 기록합니다.</li>
+<li><code>scripts/rtrace/analyze.py authmgr</code>: TA의 <code>send_msg</code>, <code>read_msg</code>를 추리고 크기로 보낸 쪽과 받은 쪽을 짝짓습니다. method 이름은 보낸 쪽 호출 stack의 AIDL proxy 함수에서 얻습니다. binder RPC 메시지는 header 16 B를 포함한 크기입니다.</li>
+<li>기록 중에는 실행이 느려집니다. 시각은 순서와 비율을 보는 용도입니다.</li>
+</ul>
+<details><summary>기록한 메시지 전체</summary><div class="tbl"><table id="tall"></table></div></details>
+</section>
+<footer>키보드: ← → 단계 이동, Space 재생.</footer>
+</main>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf = n => n.toLocaleString('ko-KR');
+const ms = t => t.toLocaleString('ko-KR', {minimumFractionDigits:1, maximumFractionDigits:1});
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- the map: connections on top, components by exception level ---------- */
+const W = 1400, H = 516, KY = 262;
+const N = {
+  km:  {r:[72,96,300,164],    w:'vm',  n:'KeyMint TA',     s:'security VM의 TA'},
+  fe:  {r:[330,96,560,164],   w:'vm',  n:'AuthMgr-FE TA',  s:'DICE handover 보유'},
+  vmk: {r:[64,220,568,302],   w:'vm',  n:'Trusty kernel',  s:'TIPC · vsock · virtio-msg', ry:KY},
+  el2: {r:[64,358,700,406],   w:'host',n:'pKVM',           s:'hypervisor', ry:382},
+  el3: {r:[64,462,1394,504],  w:'el3', n:'BL31',           s:'SPMD', ry:483},
+  hf:  {r:[800,358,1394,406], w:'tee', n:'Hafnium',        s:'SPMC', ry:382},
+  teek:{r:[800,220,1394,302], w:'tee', n:'Trusty kernel',  s:'virtio-msg · vsock · TIPC', ry:KY},
+  be:  {r:[808,96,990,164],   w:'tee', n:'AuthMgr-BE TA',  s:'인증 · 승인 · policy 대조'},
+  hal: {r:[1010,96,1192,164], w:'tee', n:'hwcryptohal TA', s:'IHwCryptoKey'},
+  st:  {r:[1212,96,1394,164], w:'tee', n:'storage TA',     s:'ISecureStorage'},
+};
+const LANE = {'vm-el0-keymint':'km','vm-el0-authmgr-fe':'fe','s-el0-authmgr-be':'be','s-el0-hwcryptohal':'hal','s-el0-storage':'st'};
+const EL = {km:'EL0',fe:'EL0',vmk:'EL1',be:'S-EL0',hal:'S-EL0',st:'S-EL0'};
+const FULL = {km:'KeyMint TA (VM)', fe:'AuthMgr-FE TA (VM)', vmk:'Trusty kernel (VM)', be:'AuthMgr-BE TA (TEE)', hal:'hwcryptohal TA (TEE)', st:'storage TA (TEE)'};
+const cx = id => (N[id].r[0] + N[id].r[2]) / 2;
+const side = id => N[id].w;
+// connections: lane y, colour, x offset at each box
+const CH = {
+  A:{y:62, c:'mut', w:2.5, off:{fe:62, be:-50}, t:'인증된 RPC session'},
+  B:{y:78, c:'vm',  w:2.5, off:{km:-40, fe:-62}, t:'accessor session'},
+  C:{y:44, c:'req', w:4,   off:{fe:0, be:12, hal:0, st:0, km:56}, t:'승인 대상 연결'},
+  D:{y:78, c:'tee', w:2.5, off:{hal:-52, be:66}, t:'policy matching session'},
+};
+
+/* ---------- steps: text here, numbers from flow.json ---------- */
+const SVC = {hal:'android.hardware.security.see.hwcrypto.IHwCryptoKey/default', st:'android.hardware.security.see.storage.ISecureStorage/default'};
+let D = null, S = [], cur = 0, playing = false, prog = 1, last = 0, speed = 1, hold = 0;
+const SC = [{name:'1단계 · VM 인증', key:'boot'}, {name:'2단계 · 부팅: KeyMint TA → hwcrypto', key:'boot'}, {name:'2단계 · 첫 createOperation: KeyMint TA → storage', key:'first'}];
+
+function build() {
+  const out = [];
+  const add = (sc, id, a, b, m, o) => { if (!m && !o.t) return; out.push(Object.assign({sc, id, a, b, m, t: m ? m.t : o.t, t1: m ? m.rt : (o.t1 ?? o.t)}, o)); };
+  const B = D.boot.msgs, EV = D.boot.events;
+  const q = (M, f, after=0, nth=0) => M.filter(m => m.t >= after && f(m))[nth];
+  const is = (meth, kind) => m => m.method.endsWith(meth) && m.kind === kind;
+  const between = (M, a, b, t0, t1) => M.filter(m => m.t >= t0 && m.t <= t1 && (m.kind === 'call' || m.kind === 'reply') && ((m.from === a && m.to === b) || (m.from === b && m.to === a)));
+  // 1단계
+  const hv = EV.find(e => e.who === 'vm-el0-authmgr-fe' && e.call === 'connect' && e.fn.some(f => f.includes('get_vmm_obj')));
+  const init = q(B, is('initAuthentication','call')), chal = q(B, is('initAuthentication','reply')), comp = q(B, is('completeAuthentication','call')), ok = q(B, is('completeAuthentication','reply'));
+  const c1 = B.filter(m => m.from === 'vm-el0-authmgr-fe' && m.to === 's-el0-authmgr-be' && m.bytes === 1 && m.t < init.t).pop();
+  const A = [['A','fe','be']];
+  add(0,'hand','vmk','fe',null,{t:hv.t, ch:[], title:'DICE handover 읽기',
+    d:'AuthMgr-FE가 kernel의 memory object <code>google,open-dice</code>를 map합니다. pvmfw가 VM에 넘긴 DICE handover입니다. FE는 이 값으로 VM 안의 DICE(hwbcc) service도 제공합니다.',
+    c:['CDI_attest, CDI_seal','DICE chain: <code>loader</code> → <code>trusty_security_vm</code> (debug mode)'], fn:hv.fn, src:'authmgr-fe/src/dice_handover.rs, lib/pvmdice', row:'pvmfw가 넘긴 CDI와 DICE chain을 FE가 읽음'});
+  add(0,'conn','fe','be',c1,{ch:A, title:'BE에 연결, RPC session 열기',
+    d:'FE가 BE의 port <code>ahss.authmgr.IAuthMgrAuthorization/default.bnd</code>에 연결하고 첫 메시지로 <code>CMD_RPC</code>(0) 1 B를 보냅니다. BE는 이 연결을 binder RPC session으로 받습니다. VM의 인증 상태는 이 session에 붙습니다. session이 닫히면 BE는 이 VM의 인증 기록을 지웁니다.',
+    c:['<code>CMD_RPC</code> 1 B, 이어서 RPC session 설정 메시지'], note:'기록에는 이 연결이 두 번 있습니다. 첫 번째는 service_manager가 <code>ITrustyAccessor</code>로 열어 본 것이고, interface가 달라(<code>BAD_TYPE</code>) 닫았습니다.', src:'authmgr-be/lib/src/server.rs, authmgr-common/src/lib.rs', row:'CMD_RPC 1 B. 이 session에 VM의 인증 상태가 붙음'});
+  add(0,'init','fe','be',init,{ch:A, title:'initAuthentication',
+    d:'FE가 VM의 DICE chain 전체와 instance id를 보냅니다. BE는 chain을 decode하고, 같은 instance id나 같은 VM id로 인증을 마친 session이 이미 있으면 거부합니다.',
+    c:['explicit-key DICE chain (root public key 포함)','instance id 64 B (kernel이 TA의 auxv로 제공)'], src:'system/see/authmgr/authmgr-fe/src/authorization.rs', row:'DICE chain 전체와 instance id 64 B'});
+  add(0,'chal','be','fe',chal,{ch:A, title:'challenge 반환',
+    d:'BE가 난수 32 B를 만들어 돌려주고 session 상태를 <code>AuthenticationStarted</code>로 바꿉니다.', c:['challenge 32 B'], src:'system/see/authmgr/authmgr-be/src/authorization.rs: init_authentication', row:'난수 32 B'});
+  add(0,'comp','fe','be',comp,{ch:A, title:'completeAuthentication',
+    d:'FE가 <code>ConnectionRequest</code>(challenge, FE의 FF-A VM id, BE의 id)에 서명해 보냅니다. 서명 key는 CDI_attest에서 유도한 Ed25519 key이고, 그 public key는 chain의 마지막 인증서에 있습니다. VM의 DICE policy도 함께 보냅니다.',
+    c:['서명한 connection request','VM의 DICE policy: authority hash 일치, mode 일치, security version 이상, VM 이름 일치'], src:'authmgr-fe/src/authorization.rs: authenticate_pvm', row:'challenge에 한 서명, VM의 DICE policy'});
+  const st1 = between(B, 's-el0-authmgr-be', 's-el0-storage', comp.t, ok.t);
+  add(0,'store','be','st',st1.filter(m => m.method === 'IFile.read' && m.kind === 'call')[0],{ch:A, sub:st1, title:'저장된 instance 기록과 대조',
+    d:'BE가 chain의 서명을 root부터 차례로 검증하고, 마지막 public key로 요청의 서명을 확인하고, chain이 policy를 만족하는지 확인합니다. 그다음 secure storage에서 이 instance id의 기록을 읽습니다. 기록이 있으면 저장된 policy로 이번 chain을 다시 확인합니다. 이전보다 낮은 version으로 인증하는 것을 막는 절차입니다.',
+    c:['instance id별 기록: sequence number, DICE policy'], note:'이 기기의 chain은 debug mode라서 BE는 <code>handle_instance_with_storage_mode_not_normal</code> 경로를 실행합니다(호출 stack).', src:'authmgr-be/src/authorization.rs: complete_authentication', row:'chain 서명 검증, 요청 서명 확인, 저장된 policy와 대조'});
+  add(0,'ok','be','fe',ok,{ch:A, title:'인증 완료',
+    d:'BE가 session 상태를 <code>AuthenticationCompleted</code>로 바꾸고 chain, policy, instance sequence number를 session에 보관합니다. FE는 accessor port를 열어 TA의 연결 요청을 받기 시작합니다.',
+    c:['결과만 반환 (payload 없음)'], src:'authmgr-fe/src/lib.rs: add_accessors_to_dispatcher', row:'FE가 accessor port를 엶'});
+  // 2단계: boot (hwcrypto), first (storage)
+  for (const [sc, key, T] of [[1,'boot','hal'],[2,'first','st']]) {
+    const M = D[key].msgs, E = D[key].events, tl = T === 'hal' ? 's-el0-hwcryptohal' : 's-el0-storage', tn = T === 'hal' ? 'hwcryptohal' : 'storage';
+    const acc = q(M, m => is('addConnection','call')(m) && m.from === 'vm-el0-keymint'); if (!acc) continue;
+    const raw = q(M, m => m.from === 'vm-el0-authmgr-fe' && m.to === 's-el0-authmgr-be' && m.bytes === 33, acc.t);
+    const auth = q(M, is('authorizeAndConnectClientToTrustedService','call'), acc.t), aok = q(M, is('authorizeAndConnectClientToTrustedService','reply'), acc.t);
+    const hand = q(M, is('handoverConnection','call'), auth.t), hok = q(M, is('handoverConnection','reply'), auth.t);
+    const fd = q(M, m => is('addConnection','reply')(m) && m.to === 'vm-el0-keymint', acc.t);
+    const sess = q(M, m => m.from === 'vm-el0-keymint' && m.to === tl && m.kind === 'setup', fd.t);
+    const req = q(M, m => m.from === 'vm-el0-keymint' && m.to === tl && m.kind === 'call', fd.t), rep = q(M, m => m.from === tl && m.to === 'vm-el0-keymint' && m.kind === 'reply', req.t);
+    const cst = between(M, 's-el0-authmgr-be', 's-el0-storage', auth.rt, hand.t).filter(m => !m.method.includes('handover'));
+    const A2 = [['A','fe','be']], AB = [...A2, ['B','km','fe']];
+    const why = T === 'hal' ? 'KeyMint TA가 시작하면서 <code>wait_for_interface</code>로 <code>IHwCryptoKey</code>를 엽니다.' : '<code>begin</code>이 key blob을 복호화하다가 factory reset secret이 필요해 <code>ISecureStorage</code>를 엽니다(<code>get_factory_reset_secret</code> → <code>new_secure_storage</code>).';
+    add(sc,'acc','km','fe',acc,{ch:AB, title:'addConnection 요청',
+      d:`${why} 이 이름의 port는 AuthMgr-FE가 열어 둔 accessor입니다. service_manager가 <code>ITrustyAccessor.addConnection</code>을 호출합니다. 인자는 없습니다. FE는 kernel이 알려 주는 호출 TA의 UUID를 씁니다.`,
+      c:['인자 없음. 대상 service는 연결한 port로 정해짐', `<code>${SVC[T]}</code>`], src:'lib/service_manager/client/src/lib.rs: fd_from_accessor', row:'KeyMint TA가 FE의 accessor에 연결을 요청'});
+    add(sc,'leaf','fe','fe',null,{t:acc.rt, t1:raw.t, ch:AB, title:'TA의 DICE 인증서 만들기',
+      d:'FE가 CDI와 호출 TA의 UUID로 leaf 인증서를 유도합니다(<code>derive_dice_cert_for_ta</code>). KeyMint TA의 component name은 <code>keymint</code>, security version은 1입니다. leaf policy는 component name 일치, security version 이상입니다.',
+      c:['leaf 인증서: FE가 CDI로 서명', 'leaf policy'], note:`이 구간의 시간은 대부분 log 출력입니다. FE의 log 쓰기는 이 기록 전체에서 ${nf(D[key].log['vm-el0-authmgr-fe'][0])}회, ${ms(D[key].log['vm-el0-authmgr-fe'][1])} ms입니다.`, src:'authmgr-fe/src/accessor.rs: add_secure_connection, lib/pvmdice/src/lib.rs', row:'CDI와 TA의 UUID로 leaf 인증서와 policy를 만듦'});
+    add(sc,'raw','fe','be',raw,{ch:[...AB, ['C','fe','be']], title:'승인받을 연결 열기',
+      d:'FE가 BE의 같은 port에 연결을 하나 더 열고 <code>CMD_RAW</code>(1)와 난수 token 32 B를 보냅니다. BE는 이 연결을 (VM id, token)으로 보관합니다.',
+      c:['<code>CMD_RAW</code> 1 B + token 32 B'], src:'authmgr-fe/src/authorization.rs: authorize_connection', row:'CMD_RAW + token 32 B. BE가 연결을 보관'});
+    add(sc,'auth','fe','be',auth,{ch:[...AB, ['C','fe','be']], title:'authorizeAndConnectClientToTrustedService',
+      d:'1단계에서 인증한 RPC session으로 호출합니다. 인증하지 않은 session에서 부르면 BE가 거부합니다.',
+      c:['client id: TA의 UUID 16 B','service 이름','token 32 B','leaf 인증서, leaf policy'], src:'authmgr-fe/src/authorization.rs: authorize_connection', row:'client id, service 이름, token, leaf 인증서, leaf policy'});
+    add(sc,'cli','be', cst.length ? 'st' : 'be', cst.filter(m => m.method === 'IFile.read' && m.kind === 'call')[0] || null,{t:auth.rt, t1:hand.t, sub:cst, ch:[...AB, ['C','fe','be']], title:'client 확인',
+      d: 'BE가 token으로 보관한 연결을 찾고, leaf 인증서가 leaf policy를 만족하는지 확인합니다. ' + (cst.length ? '이 VM에서 이 client를 처음 승인하므로 secure storage에서 client 기록을 읽어 sequence number를 정합니다.' : '부팅 때 hwcrypto 연결에서 이미 승인한 client입니다. secure storage를 읽지 않고 session에 보관한 기록으로 확인합니다.'),
+      c:['client별 기록: client sequence number, leaf policy'], src:'authmgr-be/src/authorization.rs: authorize_and_connect_client_to_trusted_service', row: cst.length ? 'token으로 연결을 찾고 storage에서 client 기록을 읽음' : 'token으로 연결을 찾음. client 기록은 session에 있어 storage를 읽지 않음'});
+    add(sc,'hand','be',T,hand,{ch:[...AB, ['C','fe',T]], title:'연결을 Trusted HAL에 넘기기',
+      d:`BE가 ${tn} TA의 handover port(<code>IHandover/</code> + service 이름)에 RPC session을 열고 <code>handoverConnection(fd, client_seq_number)</code>를 호출합니다. fd는 FE가 연 승인 대상 연결입니다.` + (T === 'hal' ? ' handover port는 AuthMgr-BE의 UUID만 연결할 수 있습니다.' : ''),
+      c:['연결의 handle (ParcelFileDescriptor)','client sequence number (i64)'], src:'authmgr-be/lib/src/authorization_service.rs: handover_client_connection', row:'handoverConnection(fd, client_seq_number)'});
+    add(sc,'hok',T,'be',hok,{ch:[...AB, ['C','fe',T]], title:'HAL이 연결 등록',
+      d:`${tn} TA가 handle을 복제해 자기 service의 연결로 등록합니다. 이 연결의 상대 식별자는 UUID가 아니라 client sequence number입니다.` + (T === 'st' ? ' storage TA는 이 번호로 client session을 만듭니다.' : ' hwcryptohal은 이 번호로 BE에 client의 policy와 instance id를 조회합니다.'),
+      c:['결과만 반환'], src: T === 'st' ? 'app/storage/aidl_service.cpp: HandoverService' : 'authmgr-be/lib/src/handover_service.rs', row:'HAL이 연결을 등록. 상대 식별자는 sequence number'});
+    add(sc,'aok','be','fe',aok,{ch:[...AB, ['C','fe',T]], title:'승인 결과 반환', d:'BE가 자기 쪽 handle을 닫고 결과를 돌려줍니다. BE는 이 연결을 더 갖고 있지 않습니다.', c:['결과만 반환'], src:'authmgr-be/lib/src/authorization_service.rs', row:'BE가 자기 handle을 닫음'});
+    add(sc,'fd','fe','km',fd,{ch:[...AB, ['C','km',T]], title:'연결을 KeyMint TA에 넘기기',
+      d:`FE가 자기 쪽 handle을 <code>addConnection</code>의 결과에 담아 돌려줍니다. 이제 연결의 한쪽은 KeyMint TA, 다른 쪽은 ${tn} TA입니다.`,
+      c:['연결의 handle (ParcelFileDescriptor)'], src:'authmgr-fe/src/accessor.rs: addConnection', row:'KeyMint TA가 연결의 handle을 받음'});
+    add(sc,'sess','km',T,sess,{ch:[...A2, ['C','km',T]], title:'승인된 연결로 RPC session 열기',
+      d:'KeyMint TA가 받은 handle 위에 binder RPC session을 엽니다. 이 뒤의 메시지는 AuthMgr-FE와 AuthMgr-BE를 거치지 않습니다.',
+      c:['RPC session 설정 메시지'], src:'lib/service_manager/client/src/lib.rs: setup_trusty_client', row:'이 뒤로 FE, BE는 관여하지 않음'});
+    add(sc,'req','km',T,req,{ch:[...A2, ['C','km',T]], title:'첫 요청',
+      d: T === 'hal' ? 'KeyMint TA가 HMAC key를 준비하면서 보내는 첫 호출입니다(<code>HwCryptoHmac::new</code>).' : 'KeyMint TA가 storage session을 엽니다(<code>new_early_persistent_fs_session</code>).',
+      c:[T === 'hal' ? '<code>IHwCryptoOperations</code> 요청' : 'file system 종류: tamper detect, userdata 이전 사용 가능, persistent'], src: T === 'hal' ? 'keymint/security_vm/ipc_manager.rs' : 'keymint/security_vm/trusted_hal.rs', row:'승인된 연결로 가는 첫 호출'});
+    add(sc,'rep',T,'km',rep,{ch:[...A2, ['C','km',T]], title:'첫 응답', d:'응답은 TEE Trusty가 RX virtqueue에 쓰고, VM Trusty가 읽어 KeyMint TA에 전달합니다.', c:[T === 'hal' ? '<code>IHwCryptoOperations</code> binder' : '<code>IStorageSession</code> binder'], src:'', row:'binder 참조를 반환'});
+    if (T === 'hal') {
+      const slot = q(M, is('getKeyslotData','call'), rep.t), meta = q(M, is('getClientMetaData','call'), rep.t), mrep = q(M, is('getClientMetaData','reply'), rep.t), srep = q(M, is('getKeyslotData','reply'), rep.t);
+      add(sc,'slot','km','hal',slot,{ch:[...A2, ['C','km','hal']], title:'getKeyslotData', d:'KeyMint TA가 key slot의 key를 요청합니다. hwcryptohal은 이 client가 그 slot을 쓸 수 있는지 확인해야 합니다.', c:['key slot 번호'], src:'sample/hwcryptohal/server/hwcrypto_device_key.rs', row:'key slot의 key 요청'});
+      add(sc,'meta','hal','be',meta,{ch:[...A2, ['C','km','hal'], ['D','hal','be']], title:'sequence number로 client 조회',
+        d:'hwcryptohal이 BE의 policy matching service에 <code>getClientMetaData(seq)</code>를 호출합니다. seq는 handover 때 받은 client sequence number입니다. BE가 돌려준 instance id가 그 key slot에 허용된 값인지 hwcryptohal이 확인합니다.',
+        c:['client sequence number'], src:'hwcryptohal/server/platform/client_identification.rs: client_can_access_keyslot', row:'getClientMetaData(seq): BE가 저장한 client 정보를 조회'});
+      add(sc,'mrep','be','hal',mrep,{ch:[...A2, ['C','km','hal'], ['D','hal','be']], title:'client 정보 반환', d:'BE가 2단계에서 저장한 값을 돌려줍니다.', c:['instance id, persistent 여부 등'], src:'authmgr-be/lib/src/dice_policy_matching_service.rs', row:'instance id 등'});
+      add(sc,'srep','hal','km',srep,{ch:[...A2, ['C','km','hal']], title:'getKeyslotData 응답', d:'확인을 통과해 hwcryptohal이 key를 가리키는 binder를 돌려줍니다.', c:['<code>IOpaqueKey</code> binder'], src:'', row:'IOpaqueKey'});
+    } else {
+      const fs = M.filter(m => m.from === 'vm-el0-keymint' && m.to === tl && m.kind === 'call' && m.t > rep.t), fr = M.filter(m => m.from === tl && m.to === 'vm-el0-keymint' && m.kind === 'reply' && m.t > rep.t);
+      add(sc,'file','km','st',fs.find(m => m.method === 'IFile.read') || fs[0],{sub:[...fs, ...fr].sort((a, b) => a.t - b.t), ch:[...A2, ['C','km','st']], title:'factory reset secret 읽기',
+        d:'KeyMint TA가 파일을 열고 읽습니다. 읽은 값은 TA의 메모리에 두고, 다음 <code>begin</code>부터는 storage를 호출하지 않습니다.',
+        c:['파일 이름, 읽을 범위'], src:'keymint/security_vm/secure_deletion_secret_manager.rs', row:'openFile, read. 이후 begin은 cache 사용'});
+    }
+  }
+  return out;
+}
+
+/* ---------- route of a message ---------- */
+function route(a, b) {              // segments in travel order: {p:[points], dash}
+  if (a === b) return [];
+  if (a === 'vmk') return [{p:[[cx(b), KY], [cx(b), N[b].r[3]]]}];
+  const down = [[cx(a), N[a].r[3]], [cx(a), KY]], up = [[cx(b), KY], [cx(b), N[b].r[3]]];
+  if (side(a) === side(b)) return [{p:[...down, ...up]}];
+  if (side(a) === 'vm') { const xv = 600, xt = 850;
+    return [{p:[...down, [N.vmk.r[2], KY]]}, {p:[[N.vmk.r[2], KY - 26], [N.teek.r[0], KY - 26]], dash:1, side:1},
+      {p:[[N.vmk.r[2], KY], [xv, KY], [xv, N.el2.ry], [xv, N.el3.ry], [xt, N.el3.ry], [xt, N.hf.ry], [xt, KY]]}, {p:[[xt, KY], ...up]}]; }
+  return [{p:[...down, [N.teek.r[0], KY]]}, {p:[[N.teek.r[0], KY], [N.vmk.r[2], KY]], dash:1}, {p:[[N.vmk.r[2], KY], ...up]}];
+}
+const segLen = p => p.slice(1).reduce((s, q, i) => s + Math.hypot(q[0] - p[i][0], q[1] - p[i][1]), 0);
+function along(segs, f) {           // the point at fraction f of the travelled path (side branches skipped)
+  const main = segs.filter(s => !s.side), total = main.reduce((s, g) => s + segLen(g.p), 0); let d = f * total;
+  for (const g of main) for (let i = 1; i < g.p.length; i++) { const l = Math.hypot(g.p[i][0] - g.p[i-1][0], g.p[i][1] - g.p[i-1][1]);
+    if (d <= l) return [g.p[i-1][0] + (g.p[i][0] - g.p[i-1][0]) * d / l, g.p[i-1][1] + (g.p[i][1] - g.p[i-1][1]) * d / l]; d -= l; }
+  const e = main[main.length - 1].p; return e[e.length - 1];
+}
+
+/* ---------- labels ---------- */
+function layout() { const f = $('fig'), k = f.clientWidth / W; f.style.height = (H * k) + 'px'; $('lay').style.transform = `scale(${k})`; }
+function labels() {
+  const s = S[cur], L = [];
+  const put = (x, y, cls, html, st='') => L.push(`<div class="${cls}" style="left:${x}px;top:${y}px;${st}">${html}</div>`);
+  put(64, 6, 'dom', 'security VM (Normal world, pKVM protected VM)', 'color:var(--vm)'); put(800, 6, 'dom', 'Secure world · TEE', 'color:var(--tee)');
+  [['EL0',122],['EL1',253],['EL2',374],['EL3',475]].forEach(([t, y]) => put(14, y, 'rowl', t));
+  for (const [id, n] of Object.entries(N)) {
+    const [x, y] = n.r, c = `color:var(--${n.w})`;
+    if (id === 'el2' || id === 'el3' || id === 'hf') { const bx = id === 'hf' ? 1262 : x + 10; put(bx, y + (n.r[3]-y)/2 - 9, 'nm', n.n, c); put(bx + (id === 'hf' ? 66 : id === 'el2' ? 50 : 46), y + (n.r[3]-y)/2 - 7, 'sm', n.s); }
+    else if (id === 'vmk') { put(x + 8, y + 8, 'nm', n.n, c); put(x + 8, y + 62, 'sm', n.s); }
+    else if (id === 'teek') { put(1262, y + 8, 'nm', n.n, c); put(1232, y + 62, 'sm', n.s); }
+    else { put(x + 8, y + 7, 'nm', n.n, c); put(x + 8, y + 26, 'sm', n.s); }
+  }
+  for (const [id, a, b] of s.ch) { const c = CH[id], xa = cx(a) + (c.off[a] || 0), xb = cx(b) + (c.off[b] || 0);
+    const t = id === 'C' ? (s.id === 'raw' || s.id === 'auth' || s.id === 'cli' ? '승인 대상 연결 (token)' : s.id === 'hand' || s.id === 'hok' || s.id === 'aok' ? 'TEE 쪽 끝을 HAL에 넘김' : s.id === 'fd' ? 'VM 쪽 끝을 KeyMint TA에 넘김' : '승인된 연결') : c.t;
+    put((xa + xb) / 2, c.y, 'chl', t, `color:var(--${c.c})`); }
+  const R = route(s.a, s.b), rc = '--rc:var(--' + (side(s.a) === 'vm' || s.a === 'vmk' ? 'req' : 'rep') + ')';
+  if (R.length > 2 && side(s.a) === 'vm') { put(610, 322, 'lg', 'HVC FFA_MSG_SEND_DIRECT_REQ2', rc); put(610, 432, 'lg', 'SMC', rc); put(860, 432, 'lg', 'ERET', rc); put(684, KY - 26, 'lg', 'TX virtqueue', rc + ';transform:translate(-50%,-135%)'); }
+  if (R.length > 2 && side(s.a) === 'tee') put(684, KY, 'lg', 'RX virtqueue · VM이 10 ms마다 확인', rc + ';transform:translate(-50%,-130%)');
+  const num = S.filter(q => q.sc === s.sc).indexOf(s) + 1, by = s.m ? ` · ${nf(s.m.bytes)} B` : '';
+  put(684, 188, 'act', `${num}. ${esc(s.title)}${by}`, rc);
+  $('lay').innerHTML = L.join('');
+}
+
+/* ---------- WebGL: boxes, connections, the route ---------- */
+const cv = $('gl'), gl = cv.getContext('webgl2', {antialias:true, premultipliedAlpha:true});
+let pr, U = {}, vao, ib;
+if (gl) {
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(o)); return o; };
+  pr = gl.createProgram();
+  gl.attachShader(pr, sh(gl.VERTEX_SHADER, `#version 300 es
+layout(location=0) in vec4 ab; layout(location=1) in vec4 k; layout(location=2) in vec4 c; layout(location=3) in vec4 bc;
+uniform vec2 res; out vec2 p; flat out vec4 AB; flat out vec4 K; flat out vec4 C; flat out vec4 BC;
+void main(){ vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1); vec2 lo = min(ab.xy, ab.zw), hi = max(ab.xy, ab.zw);
+  float m = k.x < .5 ? 2. : k.y + 3.; p = mix(lo - m, hi + m, q); AB = ab; K = k; C = c; BC = bc;
+  gl_Position = vec4(p.x / res.x * 2. - 1., 1. - p.y / res.y * 2., 0, 1); }`));
+  gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, `#version 300 es
+precision highp float; in vec2 p; flat in vec4 AB; flat in vec4 K; flat in vec4 C; flat in vec4 BC; uniform float T, aa; out vec4 o;
+void main(){ vec4 col = C; float a = 0.;
+  if (K.x < .5) { vec2 h = abs(AB.zw - AB.xy) * .5, q = abs(p - (AB.xy + AB.zw) * .5) - h + K.y; float d = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - K.y;
+    float f = 1. - smoothstep(-aa, aa, d), e = f * smoothstep(-K.z - aa, -K.z + aa, d); col = mix(C, BC, e); a = f * col.a; }
+  else if (K.x < 1.5) { vec2 ba = AB.zw - AB.xy; float L = length(ba); vec2 u = ba / L; float t = dot(p - AB.xy, u), s = abs(dot(p - AB.xy, vec2(-u.y, u.x)));
+    a = (1. - smoothstep(K.y * .5 - aa, K.y * .5 + aa, s)) * step(-K.y * .5, t) * step(t, L + K.y * .5);
+    if (K.z > 0.) a *= step(mod(t - T * K.w, K.z * 2.), K.z);
+    a *= C.a; }
+  else if (K.x < 2.5) { vec2 ba = AB.zw - AB.xy; float L = length(ba); vec2 u = ba / L; float t = dot(p - AB.xy, u) / L, s = abs(dot(p - AB.xy, vec2(-u.y, u.x)));
+    a = step(0., t) * step(t, 1.) * (1. - smoothstep(K.y * t - aa, K.y * t + aa, s)) * C.a; }
+  else { float d = length(p - AB.xy); a = (1. - smoothstep(K.y * K.z, K.y, d)) * C.a; }
+  o = vec4(col.rgb * a, a); }`));
+  gl.linkProgram(pr); for (const n of ['res','T','aa']) U[n] = gl.getUniformLocation(pr, n);
+  vao = gl.createVertexArray(); gl.bindVertexArray(vao); ib = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, ib);
+  for (let i = 0; i < 4; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 64, i*16); gl.vertexAttribDivisor(i, 1); }
+}
+let COL = {};
+function colors() {
+  const cs = getComputedStyle(document.documentElement), c = document.createElement('canvas').getContext('2d');
+  for (const n of ['bg','ink','mut','line','card','host','vm','tee','el3','req','rep']) { c.fillStyle = cs.getPropertyValue('--'+n).trim(); const h = c.fillStyle; COL[n] = [1,3,5].map(i => parseInt(h.slice(i, i+2), 16) / 255); }
+  COL.fill = parseFloat(cs.getPropertyValue('--fill'));
+}
+const chState = i => i < 0 || S[i].sc !== S[cur].sc ? (S[cur].sc ? [['A','fe','be']] : []) : S[i].ch;
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (!D) return;
+  const dt = Math.min(.1, (now - (last || now)) / 1000); last = now;
+  if (prog < 1) prog = Math.min(1, prog + dt * speed * .9);
+  if (playing) { hold += dt * speed; if (hold > 2.2) { hold = 0; if (cur < S.length-1) go(cur+1, true); else setPlay(false); } }
+  if (!gl) return;
+  const w = cv.clientWidth, dpr = Math.min(2, devicePixelRatio || 1), pw = Math.round(w*dpr), ph = Math.round(cv.clientHeight*dpr);
+  if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
+  gl.viewport(0, 0, pw, ph); gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  const Bf = []; let n = 0;
+  const add = (ab, k, c, a, bc=[0,0,0], ba=0) => { Bf.push(...ab, ...k, ...c, a, ...bc, ba); n++; };
+  const seg = (a, b, wd, c, al, dash=0, flow=0) => add([...a, ...b], [1, wd, dash, flow], c, al);
+  const head = (tip, dir, c, s=6, al=1) => add([...tip, tip[0]-dir[0]*s*1.7, tip[1]-dir[1]*s*1.7], [2, s, 0, 0], c, al);
+  const s = S[cur], R = route(s.a, s.b), rc = COL[side(s.a) === 'vm' || s.a === 'vmk' ? 'req' : 'rep'], mv = reduce ? 0 : 1, pg = reduce ? 1 : prog;
+  const onPath = new Set([s.a, s.b]);
+  if (R.length) { onPath.add(side(s.a) === 'tee' ? 'teek' : 'vmk'); if (side(s.a) !== side(s.b) && s.a !== 'vmk') { onPath.add('vmk'); onPath.add('teek'); if (side(s.a) === 'vm') { onPath.add('el2'); onPath.add('el3'); onPath.add('hf'); } } }
+  for (const [id, b] of Object.entries(N)) { const on = onPath.has(id), c = COL[b.w]; add(b.r, [0, 5, on ? 2.2 : 1, 0], c, COL.fill * (id === s.a || id === s.b ? 1.9 : 1), c, on ? 1 : .5); }
+  // connections: an end that changed since the last step moves there
+  const prev = chState(cur - 1), e = pg * pg * (3 - 2 * pg);
+  for (const [id, a, b] of s.ch) { const c = CH[id], was = prev.find(q => q[0] === id), X = n0 => cx(n0) + (c.off[n0] || 0);
+    const xa = was ? X(was[1]) + (X(a) - X(was[1])) * e : X(a), xb = was ? X(was[2]) + (X(b) - X(was[2])) * e : X(b), al = was ? 1 : e, col = COL[c.c];
+    seg([xa, 96], [xa, c.y], c.w, col, al); seg([xa, c.y], [xb, c.y], c.w, col, al); seg([xb, c.y], [xb, 96], c.w, col, al);
+    add([xa, 96, xa, 96], [3, c.w + 2.5, .7, 0], col, al); add([xb, 96, xb, 96], [3, c.w + 2.5, .7, 0], col, al); }
+  // the message
+  if (R.length) {
+    for (const g of R) for (let i = 1; i < g.p.length; i++) seg(g.p[i-1], g.p[i], g.dash ? 2.5 : 3.5, rc, g.dash ? .9 : .32, g.dash ? 6 : 0, g.dash ? 26 * mv : 0);
+    const main = R.filter(g => !g.side), total = main.reduce((q, g) => q + segLen(g.p), 0); let d = pg * total;
+    for (const g of main) for (let i = 1; i < g.p.length; i++) { const A = g.p[i-1], Z = g.p[i], l = Math.hypot(Z[0]-A[0], Z[1]-A[1]); if (d <= 0) break;
+      const f = Math.min(1, d / l); if (!g.dash) seg(A, [A[0] + (Z[0]-A[0]) * f, A[1] + (Z[1]-A[1]) * f], 4.5, rc, 1); d -= l; }
+    const lastSeg = main[main.length - 1].p, tip = lastSeg[lastSeg.length - 1], bef = lastSeg[lastSeg.length - 2], L = Math.hypot(tip[0]-bef[0], tip[1]-bef[1]);
+    head(tip, [(tip[0]-bef[0])/L, (tip[1]-bef[1])/L], rc, 8, .35 + .65 * (pg >= 1 ? 1 : 0));
+    const [x, y] = along(R, pg); add([x, y, x, y], [3, 15, .2, 0], rc, .45); add([x, y, x, y], [3, 6.5, .8, 0], rc, 1); add([x, y, x, y], [3, 3, .7, 0], COL.bg, 1);
+  } else { const r = N[s.b].r, q = mv * (.5 + .5*Math.sin(now/260)); add([r[0]-3, r[1]-3, r[2]+3, r[3]+3], [0, 7, 2.5, 0], rc, .06, rc, .5 + .5*q); }
+  gl.useProgram(pr); gl.uniform2f(U.res, W, H); gl.uniform1f(U.T, now/1000); gl.uniform1f(U.aa, .6 * W / pw);
+  gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, ib); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(Bf), gl.DYNAMIC_DRAW);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+}
+
+/* ---------- time axis of the current part ---------- */
+const TLN = ['km','fe','be','hal','st'], TY = i => 40 + i * 21;
+let tlx = null, tlsc = -1;
+function timeline() {
+  const s = S[cur], sc = s.sc, st = S.filter(q => q.sc === sc), M = D[SC[sc].key].msgs;
+  const t0 = st[0].t, t1 = Math.max(...st.map(q => q.t1)), pad = (t1 - t0) * .03 + 2, a = t0 - pad, b = t1 + pad, X = t => 150 + (t - a) / (b - a) * 1236;
+  tlx = X; tlsc = sc;
+  const o = [];
+  TLN.forEach((id, i) => o.push(`<line x1="150" x2="1386" y1="${TY(i)}" y2="${TY(i)}" stroke="var(--line)"/><text x="14" y="${TY(i)+4}" style="font-weight:600;fill:var(--${N[id].w})">${N[id].n.replace(' TA','')}</text>`));
+  const span = b - a, unit = [1,2,5,10,20,50,100,200,500,1000].find(u => span / u <= 12) || 2000;
+  for (let t = Math.ceil(a / unit) * unit; t <= b; t += unit) o.push(`<line x1="${X(t)}" x2="${X(t)}" y1="30" y2="134" stroke="var(--line)" stroke-dasharray="2 4"/><text x="${X(t)}" y="150" text-anchor="middle">${nf(t)}</text>`);
+  o.push(`<text x="14" y="150">시각(ms)</text>`);
+  for (const q of st) if (q.a === q.b) { const i = TLN.indexOf(q.a); o.push(`<rect x="${X(q.t)}" y="${TY(i)-5}" width="${Math.max(2, X(q.t1)-X(q.t))}" height="10" rx="3" fill="var(--mut)" fill-opacity=".35"/>`); }
+  for (const m of M) { const i = TLN.indexOf(LANE[m.from]), j = TLN.indexOf(LANE[m.to]); if (i < 0 || j < 0 || m.t < a || m.t > b) continue;
+    const main = m.kind === 'call' || m.kind === 'reply', c = m.kind === 'call' ? 'var(--req)' : m.kind === 'reply' ? 'var(--rep)' : 'var(--mut)';
+    o.push(`<line x1="${X(m.t)}" x2="${X(m.rt)}" y1="${TY(i)}" y2="${TY(j)}" stroke="${c}" stroke-width="${main ? 1.8 : 1}" stroke-opacity="${main ? .95 : .4}"/>`); }
+  st.forEach((q, k) => o.push(`<line x1="${X(q.t)}" x2="${X(q.t)}" y1="20" y2="30" stroke="var(--ink)" stroke-width="1.5"/>`));
+  o.push(`<g id="tc"></g>`);
+  $('tl').innerHTML = o.join(''); $('tl').setAttribute('aria-valuemax', S.length);
+}
+function cursor() {
+  const s = S[cur], num = S.filter(q => q.sc === s.sc).indexOf(s) + 1, x = tlx(s.t), x1 = Math.max(x + 3, tlx(s.t1));
+  $('tc').innerHTML = `<rect x="${x-1.5}" y="24" width="${x1-x+3}" height="112" fill="var(--req)" fill-opacity=".14" stroke="var(--req)"/><text x="${Math.min(1380, x)}" y="16" text-anchor="middle" style="font:600 12px var(--mono);fill:var(--req)">${num}</text>`;
+}
+const seek = e => { const r = $('tl').getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 1400; let best = -1, bd = 1e9;
+  S.forEach((q, i) => { if (q.sc !== tlsc) return; const d = Math.abs(tlx(q.t) - x); if (d < bd) { bd = d; best = i; } }); if (best >= 0) { setPlay(false); go(best); } };
+$('tl').addEventListener('mousedown', e => e.preventDefault());
+$('tl').addEventListener('pointerdown', seek);
+$('tl').addEventListener('pointermove', e => { if (e.buttons & 1 && e.pointerType === 'mouse') seek(e); });
+
+/* ---------- the step ---------- */
+const who = id => `<span style="color:var(--${N[id].w})">${EL[id]} ${esc(FULL[id])}</span>`;
+function show() {
+  const s = S[cur], st = S.filter(q => q.sc === s.sc), k = st.indexOf(s), m = s.m;
+  if (tlsc !== s.sc) timeline();
+  [0,1,2].forEach(i => $('s' + i).setAttribute('aria-pressed', s.sc === i));
+  labels(); cursor();
+  $('p1').innerHTML = `<div class="cap">${esc(SC[s.sc].name)} · ${k+1} / ${st.length}</div><div class="ttl">${esc(s.title)}</div><p>${s.d}</p>${s.note ? `<p>${s.note}</p>` : ''}
+    <div class="cap">전달 내용</div><ul>${s.c.map(c => `<li>${c}</li>`).join('')}</ul>`;
+  const rows = [];
+  if (m) {
+    if (m.method) rows.push([m.kind === 'reply' ? '응답' : '호출', `<code>${esc(m.method)}</code>`]);
+    rows.push(['크기', `${nf(m.bytes)} B` + (m.bytes >= 24 && (m.method || m.kind) ? ` <span style="color:var(--mut)">(RPC header 16 B 포함)</span>` : '')]);
+    rows.push(['보낸 시각', `${m.t.toFixed(3)} ms`], ['읽은 시각', `${m.rt.toFixed(3)} ms <span style="color:var(--mut)">(+${(m.rt - m.t).toFixed(2)})</span>`], ['vCPU', m.vcpu]);
+  } else rows.push(['구간', `${s.t.toFixed(3)} – ${s.t1.toFixed(3)} ms`], ['길이', `${ms(s.t1 - s.t)} ms`]);
+  const sub = s.sub && s.sub.length ? `<div class="cap" style="margin-top:10px">이 단계의 호출</div><table class="mini">${s.sub.map(q => `<tr><td class="mono">${q.t.toFixed(1)}</td><td>${q.kind === 'reply' ? '← ' : '→ '}<code>${esc(q.method.split('.').pop())}</code></td><td class="b">${nf(q.bytes)} B</td></tr>`).join('')}</table>` : '';
+  $('p2').innerHTML = `<div class="cap">기록</div><div class="hop">${s.a === s.b ? who(s.a) : `${who(s.a)} → ${who(s.b)}`}</div><dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>${sub}`;
+  const fn = m ? m.fn : s.fn, rf = m && m.rfn && m.rfn.length ? m.rfn : null;
+  $('p3').innerHTML = `<div class="cap">보낸 쪽 호출 stack (위가 가장 안쪽)</div>` + (fn && fn.length ? `<ol class="fr mono" start="0">${fn.map(f => `<li>${esc(f)}</li>`).join('')}</ol>` : `<p style="color:var(--mut)">${m ? 'server의 event loop에서 보낸 응답입니다. 구분할 함수가 stack에 없습니다.' : 'TA 안에서 처리하는 구간입니다.'}</p>`)
+    + (rf ? `<div class="cap">읽은 쪽</div><ol class="fr mono" start="0">${rf.map(f => `<li>${esc(f)}</li>`).join('')}</ol>` : '') + (s.src ? `<div class="cap">source</div><p class="mono" style="font-size:13px">${esc(s.src)}</p>` : '');
+  $('pos').textContent = `${cur+1} / ${S.length}`;
+  document.querySelectorAll('tr.on').forEach(r => r.classList.remove('on')); document.querySelectorAll(`tr[data-i="${cur}"]`).forEach(r => r.classList.add('on'));
+  $('tl').setAttribute('aria-valuenow', cur+1); $('tl').setAttribute('aria-valuetext', s.title);
+  const scr = $('scroll'); if (scr.scrollWidth > scr.clientWidth + 4) { const kx = $('fig').clientWidth / W, x = (cx(s.a) + cx(s.b)) / 2 * kx; if (x < scr.scrollLeft + 60 || x > scr.scrollLeft + scr.clientWidth - 110) scr.scrollTo({left: x - scr.clientWidth/2, behavior: reduce ? 'auto' : 'smooth'}); }
+}
+function go(i, keep) { cur = Math.max(0, Math.min(S.length-1, i)); prog = 0; if (!keep) hold = 0; show(); }
+function setPlay(on) { playing = on; hold = 0; $('play').textContent = on ? '멈춤' : '재생'; if (on && cur >= S.length-1) go(0); }
+
+/* ---------- tables ---------- */
+function table(sc) {
+  let out = '<thead><tr><th></th><th>보낸 쪽 → 받는 쪽</th><th>호출, 내용</th><th class="r">크기</th><th class="r">시각(ms)</th><th>처리</th></tr></thead><tbody>';
+  S.forEach((s, i) => { if (s.sc !== sc) return; const k = S.filter(q => q.sc === sc).indexOf(s) + 1, m = s.m;
+    out += `<tr data-i="${i}"><td class="n">${k}</td><td class="w">${s.a === s.b ? esc(N[s.a].n) : `${esc(N[s.a].n)} → ${esc(N[s.b].n)}`}</td><td>${esc(s.title)}${m && m.method && !s.title.includes(m.method.split('.').pop()) ? `<br><code>${esc(m.method)}</code>` : ''}</td>
+      <td class="b">${m ? nf(m.bytes) + ' B' : ''}</td><td class="t">${s.t.toFixed(1)}${!m ? ' – ' + s.t1.toFixed(1) : ''}</td><td>${esc(s.row)}</td></tr>`; });
+  return out + '</tbody>';
+}
+const rng = (f, d=0) => { const v = D.cycles.map(f).filter(x => x != null), a = Math.min(...v), b = Math.max(...v), F = x => x.toLocaleString('ko-KR', {maximumFractionDigits:d}); return a === b ? F(a) : `${F(a)}–${F(b)}`; };
+function flow() {
+  const B = D.boot.msgs, f = (meth, kind='call') => B.find(m => m.method.endsWith(meth) && m.kind === kind), au = f('authorizeAndConnectClientToTrustedService');
+  const C = [
+    ['TEE와 bootloader', 'S-EL0 hwbcc TA, LK', ['TEE가 DICE artifacts를 bootloader에 줍니다.', 'bootloader가 pvmfw를 검증하고 <code>loader</code> 인증서를 만듭니다.'], '<b>pvmfw로</b>: CDI, DICE chain (부팅 log: 552 B)'],
+    ['pvmfw', 'VM의 EL1, VM 시작 때', ['VM image(Trusty)를 AVB로 검증합니다.', 'image의 hash, 서명 key, 이름으로 <code>trusty_security_vm</code> 인증서를 더합니다.'], '<b>VM으로</b>: handover (CDI_attest, CDI_seal, chain). device tree의 <code>google,open-dice</code> 영역'],
+    ['AuthMgr-FE', 'VM의 EL0', ['handover를 읽어 보관합니다.', '1단계: chain을 보내고 CDI_attest에서 유도한 key로 challenge에 서명합니다.', '2단계: TA마다 leaf 인증서를 유도합니다.'], `<b>BE로</b>: <code>initAuthentication</code> ${nf(f('initAuthentication').bytes)} B, <code>completeAuthentication</code> ${nf(f('completeAuthentication').bytes)} B, <code>authorize…</code> ${nf(au.bytes)} B`],
+    ['AuthMgr-BE', 'TEE의 S-EL0', ['chain의 서명과 challenge 서명을 검증합니다.', 'instance id별 policy를 secure storage에 두고 다음 부팅의 chain과 대조합니다.', 'client마다 sequence number를 정합니다.'], `<b>HAL로</b>: <code>handoverConnection</code> ${nf(f('handoverConnection').bytes)} B (연결의 handle, sequence number)`],
+    ['Trusted HAL', 'TEE의 S-EL0', ['연결의 상대를 sequence number로 식별합니다.', 'hwcryptohal: <code>matchPolicy(seq, policy)</code>로 key blob의 DICE policy를 BE에 확인하고, 그 policy를 key 유도의 입력으로 씁니다.', 'storage: sequence number로 client session을 만듭니다.'], '<b>BE로 조회</b>: <code>getClientMetaData</code>, <code>matchPolicy</code>, <code>getPolicy</code>'],
+  ];
+  $('flow').innerHTML = C.map(([h, w, li, out]) => `<div><h3>${h}</h3><div class="where">${w}</div><ul>${li.map(x => `<li>${x}</li>`).join('')}</ul><div class="out">${out}</div></div>`).join('');
+}
+function facts() {
+  const F1 = D.first, B = D.boot, lg = (x, k) => x.log[k] || [0, 0], c0 = D.cycles[0];
+  const st1 = B.msgs.find(m => m.method === 'IFile.read' && m.kind === 'reply' && m.from === 's-el0-storage'), mp = F1.msgs.filter(m => m.method.endsWith('matchPolicy') && m.kind === 'call');
+  const meta = B.msgs.find(m => m.method.endsWith('getClientMetaData') && m.kind === 'call'), metar = B.msgs.find(m => m.method.endsWith('getClientMetaData') && m.kind === 'reply');
+  const F = [
+    ['FE와 BE가 통신하는 때', `1단계는 AuthMgr-FE가 시작할 때 한 번입니다. 2단계는 TA가 Trusted HAL 연결을 새로 열 때마다입니다. 이미 연 연결로 가는 요청에는 FE가 관여하지 않습니다. 평소의 <code>createOperation</code> 기록에 FE가 없는 것은 이 때문입니다.`],
+    ['이 기록의 연결', `부팅: KeyMint TA → hwcrypto, Gatekeeper TA → hwcrypto. 첫 <code>createOperation</code>: KeyMint TA → storage. KeyMint TA의 storage 연결은 처음 필요할 때 엽니다.`],
+    ['소요 시간', `1단계(<code>initAuthentication</code> 전송부터 <code>completeAuthentication</code> 응답 수신까지) ${rng(c => c.phase1)} ms. 2단계(<code>addConnection</code> 요청부터 handle 수신까지) 부팅 ${rng(c => c.boot_conn && c.boot_conn.total)} ms, 첫 <code>createOperation</code> ${rng(c => c.first_conn && c.first_conn.total)} ms. 세 번 기록한 값의 범위입니다.`],
+    ['2단계 시간의 내역', `첫 <code>createOperation</code>의 ${ms(c0.first_conn.total)} ms 가운데 FE가 BE를 호출하기 전 ${ms(c0.first_conn.fe_before)} ms, BE 처리 ${ms(c0.first_conn.be)} ms, FE가 응답을 받은 뒤 ${ms(c0.first_conn.fe_after)} ms입니다. 같은 기록에서 FE의 log 쓰기(<code>writev</code> 호출부터 반환까지)가 ${nf(lg(F1,'vm-el0-authmgr-fe')[0])}회, ${ms(lg(F1,'vm-el0-authmgr-fe')[1])} ms입니다. VM의 log는 UART에 한 글자씩 나갑니다.`],
+    ['첫 createOperation', `${rng(c => c.create)} ms. 연결이 이미 있는 평소 기록은 약 235 ms입니다. 차이는 storage 연결 승인, 그 연결의 RPC session 설정, 파일 읽기, log 출력입니다. KeyMint TA의 log 쓰기는 ${nf(lg(F1,'vm-el0-keymint')[0])}회, ${ms(lg(F1,'vm-el0-keymint')[1])} ms입니다.`],
+    ['BE의 secure storage 사용', `1단계에서 instance 기록을 읽습니다(응답 ${nf(st1.bytes)} B). 2단계에서는 그 VM에서 처음 보는 client일 때만 client 기록을 읽습니다. 같은 client의 두 번째 연결(KeyMint TA → storage)에서는 읽지 않습니다.`],
+    ['BE가 chain을 믿는 근거', `chain 안의 root public key부터 서명을 차례로 검증하고(<code>CertChain::validate</code>), challenge 서명으로 FE가 마지막 key의 소유자임을 확인합니다. 처음 인증할 때 instance id별로 policy를 secure storage에 저장하고, 이후에는 chain이 저장한 policy를 만족해야 합니다. debug mode chain의 기록은 normal mode와 따로 둡니다(source).`],
+    ['sequence number의 쓰임', `BE가 client마다 정해 <code>handoverConnection</code>으로 HAL에 줍니다. hwcryptohal은 부팅 때 <code>getClientMetaData(seq)</code>(${nf(meta.bytes)} B, 응답 ${nf(metar.bytes)} B), <code>createOperation</code>마다 <code>matchPolicy(seq, policy)</code> ${mp.length}회(${nf(mp[0].bytes)} B)로 BE에 조회합니다.`],
+    ['VM과 TEE 사이의 전달', `메시지는 공유 메모리의 virtqueue에 쓰고 <code>FFA_MSG_SEND_DIRECT_REQ2</code>로 알립니다. VM이 보낸 direct request는 부팅 기록 ${nf(B.summary.vm_ffa_tx + B.summary.vm_ffa_rx)}회, 첫 <code>createOperation</code> ${nf(F1.summary.vm_ffa_tx + F1.summary.vm_ffa_rx)}회이고 모두 virtio-msg <code>EVENT_AVAIL</code>입니다. EL 전환의 단계별 기록은 "createOperation: App → TEE 호출 경로" page에 있습니다.`],
+    ['반복 기록의 일치', `세 번의 기록에서 첫 <code>createOperation</code>의 호출과 응답 ${F1.msgs.filter(m => m.kind === 'call' || m.kind === 'reply').length}개는 순서와 크기가 같습니다. 부팅은 1단계와 KeyMint TA의 hwcrypto 연결 구간이 같습니다.`],
+  ];
+  $('facts').innerHTML = '<tbody>' + F.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('') + '</tbody>';
+}
+function all() {
+  const KN = {call:'호출', reply:'응답', setup:'session 설정', descriptor:'interface 확인', decstrong:'참조 해제', '':''}, nm = l => LANE[l] ? N[LANE[l]].n : l.replace(/^(vm|s)-el0-/, '') + ' TA';
+  let o = '<thead><tr><th>구간</th><th class="r">시각(ms)</th><th>보낸 쪽 → 받는 쪽</th><th class="r">크기</th><th>종류</th><th>method</th></tr></thead><tbody>';
+  for (const [k, n] of [['boot','VM 부팅'],['first','첫 createOperation']]) for (const m of D[k].msgs)
+    o += `<tr><td class="w">${n}</td><td class="t">${m.t.toFixed(3)}</td><td class="w">${esc(nm(m.from))} → ${esc(nm(m.to))}</td><td class="b">${nf(m.bytes)} B</td><td class="w">${KN[m.kind] ?? ''}</td><td><code>${esc(m.method)}</code></td></tr>`;
+  $('tall').innerHTML = o + '</tbody>';
+}
+
+/* ---------- input ---------- */
+$('play').onclick = () => setPlay(!playing);
+$('next').onclick = () => { setPlay(false); go(cur+1); };
+$('prev').onclick = () => { setPlay(false); go(cur-1); };
+[0,1,2].forEach(i => $('s' + i).onclick = () => { setPlay(false); go(S.findIndex(q => q.sc === i)); });
+$('speed').onclick = e => { speed = speed === 1 ? 2 : speed === 2 ? 4 : speed === 4 ? .5 : 1; e.target.textContent = speed + '×'; };
+addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight') { e.preventDefault(); setPlay(false); go(cur+1); } else if (e.key === 'ArrowLeft') { e.preventDefault(); setPlay(false); go(cur-1); }
+  else if (e.key === ' ' && !e.target.closest('button,summary')) { e.preventDefault(); setPlay(!playing); } });
+for (const id of ['t0','t1','t2']) $(id).addEventListener('click', e => { const r = e.target.closest('tr[data-i]'); if (r) { setPlay(false); go(+r.dataset.i); $('stage').scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block:'start'}); } });
+addEventListener('resize', layout);
+new MutationObserver(colors).observe(document.documentElement, {attributes:true, attributeFilter:['data-theme']});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', colors);
+
+/* ---------- data ---------- */
+(async () => {
+  try { const r = await fetch('flow.json'); if (!r.ok) throw new Error(r.status); D = await r.json(); }
+  catch (err) { D = null; $('p1').innerHTML = '<p>flow.json을 읽지 못했습니다. 이 page는 web server로 열어야 합니다.</p>'; return; }
+  S = build();
+  colors(); layout(); [0,1,2].forEach(i => $('t' + i).innerHTML = table(i)); flow(); facts(); all();
+  $('runname').textContent = `(${D.boot.run}, ${D.first.run})`;
+  $('nums').innerHTML = [[rng(c => c.phase1), 'ms · 1단계 VM 인증'], [rng(c => c.boot_conn && c.boot_conn.total), 'ms · 2단계, 부팅'], [rng(c => c.first_conn && c.first_conn.total), 'ms · 2단계, 첫 createOperation'], [rng(c => c.create), 'ms · 첫 createOperation 전체']].map(([a, b]) => `<li><b>${a}</b>${b}</li>`).join('');
+  go(0); if (!gl) $('fig').insertAdjacentHTML('beforeend', '<p style="position:absolute;right:12px;bottom:0;color:var(--mut)">WebGL2를 쓸 수 없어 경로선을 표시하지 못합니다.</p>');
+  requestAnimationFrame(frame);
+})();
+}
+</script>
+</body>
+</html>

@@ -437,6 +437,15 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
 - **부팅 시간은 두 무리로 갈린다**: 구성과 관계없이 zygote → 완료가 74 ~ 79초 또는 86 ~ 90초다. Android가 첫 activity를 overlay 설정 변경 때문에 다시 띄우는데, 시점이 겹치면 11초가 걸린다(사전 빌드 framework의 경쟁). 비교는 zygote까지로 하고, 완료 시각은 같은 무리끼리 본다.
 - **provisioning 정정**: VM 구성도 넣은 뒤 재부팅해야 한다. TA가 인증서 chain을 처음 읽은 것으로 계속 쓰기 때문이다. keybox의 EC key는 software fallback의 것과 다르다(`logs/356` 6절을 바로잡음).
 
+### 2026-12-18 — AuthMgr의 연결 승인 기록
+
+사용자 지시: AuthMgr가 개입해 Trusted HAL의 첫 요청이 들어가는 과정을 같은 방식으로 기록하고 page로. 기록 `logs/360_authmgr_connection_trace.log`.
+
+- **방법**: 실행 중인 device에서 security VM을 다시 시작해 기록한다(`scripts/rtrace/run_authmgr.sh`, `rtrace_app vmboot`). 1단계는 AuthMgr-FE가 시작할 때만 실행하기 때문이다. 세 번 반복.
+- **결과**: FE ↔ BE 통신은 1단계(VM 부팅, 92 ~ 232 ms)와 2단계(TA가 Trusted HAL 연결을 새로 열 때, 689 ~ 991 ms)에만 있다. BE가 연결을 HAL에 넘기면서 client sequence number를 주고, HAL은 이후 그 번호로 BE에 조회한다. KeyMint TA의 storage 연결은 VM 시작 뒤 첫 `begin`에서 열려, 그 `createOperation`은 1.9초가 걸린다(평소 약 235 ms). page `overview/authmgr/`.
+- **본 것**: 2단계 시간의 대부분은 VM의 log 출력이다(첫 `createOperation`에서 FE 554 ms, KeyMint TA 608 ms). 손대지 않았다.
+- **주의**: 기록 뒤 keystore2를 다시 시작한 상태가 되므로 device를 재부팅한다.
+
 ### 2026-12-17 — KeyMint 서명 왕복의 EL별 기록
 
 사용자 지시: Android 시험 앱 → VM KeyMint → TEE까지 갔다 오는 과정을 함수 단위·EL별로, WebGL page로. 기록 `logs/359_keymint_round_trip_trace.log`.

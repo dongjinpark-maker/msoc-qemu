@@ -1,0 +1,55 @@
+# 2026-12-18 AuthMgr: how a TA of the security VM gets its connection to a trusted HAL (scripts/rtrace)
+
+## 1. how
+Device: security VM configuration, same boot as logs/359 (plugin loaded, max=300000 records a vCPU).
+The VM can be started again on a running device: stop keystore2, the KeyMint HAL service and the
+launcher (init kills crosvm), start the launcher. Phase 1 succeeds again: AuthMgr-BE drops the
+VM's state when its RPC session closes. keystore2 has to be started again too (its binder to the
+old VM's KeyMint is dead: TRANSACTION_FAILED); it then lacks the keys it had unlocked, so the
+device was rebooted after the recording.
+scripts/rtrace/run_authmgr.sh 3 -> three cycles, each
+  run.1<n>.bin  rtrace_app vmboot: from the first AuthMgr-FE line in the kernel log to 2 s after
+                the first "Successfully authorized connection" (6.05 / 6.32 / 6.29 s,
+                250404 / 235347 / 281278 records, none dropped)
+  run.2<n>.bin  the first createOperation after the start (83910 / 84506 / 85354 records)
+kept as build/rtrace/out/run.*.bin.xz (analyze.py reads .xz).
+scripts/rtrace/analyze.py authmgr run.11 run.21 --more run.12,run.22 --more run.13,run.23
+  -> overview/authmgr/flow.json: boot 198 messages, first createOperation 122 messages
+
+## 2. what the messages show (cycle 1; bytes = send_msg, with the 16 byte RPC header)
+VM start, ms from the first AuthMgr-FE log line:
+   274.6  FE maps the DICE handover (vmm_obj "google,open-dice")
+  1863.0  FE -> BE 1 B CMD_RPC, RPC session (a first try as ITrustyAccessor at 959.8: BAD_TYPE)
+  2093.8  FE -> BE initAuthentication 1392 (DICE chain, instance id 64 B); reply 76 (challenge)
+  2142.2  FE -> BE completeAuthentication 652 (signed connection request, DICE policy)
+  2157.5  BE -> storage TA openFile 492 x2, getSize 148, read 164 -> 432: the instance record;
+          frames: handle_instance_in_persistent_storage, handle_instance_with_storage_mode_not_normal
+          (the chain is in debug mode)
+  2184.3  BE -> FE reply 40                                  phase 1: 106.6 ms (91.8, 231.7)
+  3130.4  KeyMint TA -> FE ITrustyAccessor.addConnection 112 (start_keymint_ta, IHwCryptoKey)
+  3581.5  FE -> BE new connection, 33 B CMD_RAW + token
+  3583.0  FE -> BE authorizeAndConnectClientToTrustedService 928
+  3636.6  BE -> storage TA openFile 556, getSize 148, read 164 -> 100: the client record
+  3701.5  BE -> hwcryptohal ITrustedServicesHandover.handoverConnection 188; reply 40
+  3817.4  BE -> FE reply 40;  4058.5 FE -> KeyMint TA reply 60 (the handle)
+                                                             phase 2: 990.9 ms (906.8, 840.3)
+  4126.4  KeyMint TA -> hwcryptohal RPC session on the authorized connection
+  4381.1  KeyMint TA -> hwcryptohal IHwCryptoKey.getHwCryptoOperations 164: the first request
+  4418.3  getKeyslotData 168; hwcryptohal -> BE IAuthMgrDICEPolicyMatching.getClientMetaData 196 / 140
+  5124.5  the same for Gatekeeper TA -> hwcrypto (authorize 980)
+first createOperation, ms from the call (1857.7 ms; 1892.9, 1959.2; about 235 ms with the connection open):
+    38.8  deriveDicePolicyBoundKey x2, deriveKey as in logs/359 (matchPolicy 608 / 44 twice)
+   375.3  KeyMint TA -> FE addConnection 112 (get_factory_reset_secret -> new_secure_storage)
+   756.0  FE -> BE 33 B;  756.3 authorize... 932; no storage access by BE (client known)
+   824.1  BE -> storage TA handoverConnection 188;  862.5 BE -> FE;  1063.9 FE -> KeyMint TA
+                                                             phase 2: 689.0 ms (710.4, 737.2)
+  1199.7  KeyMint TA -> storage TA ISecureStorage.startSession 188, 1337.7 openFile 240, 1379.3 read 164
+
+## 3. checks
+three cycles: the calls and replies of the first createOperation are the same in order and size
+(32); of the VM start the same up to the end of the recording window (cycle 3 ends inside
+Gatekeeper's authorization). VM FF-A direct requests: start 81 TX / 81 RX, first createOperation
+53 / 53 in all three, all virtio-msg EVENT_AVAIL.
+phase 2 of the first createOperation, cycle 1: FE before its call to BE 380.7 ms, BE 100.0 ms,
+FE after the reply 190.6 ms. Log writes (writev, call to return) in that record: AuthMgr-FE 111
+calls 553.7 ms, KeyMint TA 28 calls 608.4 ms: most of the added time is the VM's console.

@@ -3,6 +3,7 @@
  * scripts/rtrace/rtrace.c recording around it (HINT #122, see there).
  *
  *   rtrace_app [runs] [first run number]      (as root; default 3 runs, numbered from 1)
+ *   rtrace_app vmboot <run number>            (as root; the security VM is stopped)
  *
  * An EC P-256 signing key "rtrace_key" (domain APP, so the key of the calling uid) is made once
  * and kept. Each run: start recording, createOperation (KeyMint begin: the security VM's
@@ -10,6 +11,13 @@
  * finish (the signature), stop recording. Marks between the calls (x0 = 3, x1 = 1 .. 4) let
  * analyze.py cut the record into the three calls. The program writes its own memory map to
  * /data/local/tmp/rtrace/app.maps for the symbols.
+ *
+ * vmboot starts the security VM (ctl.start of its launcher) and records the part of its start
+ * in which the VM is authenticated to the TEE: from the first line of the VM's AuthMgr front end
+ * in the kernel log (the launcher writes the VM's console there) to 2 s after its first
+ * "Successfully authorized connection". Marks: 10 start, 11 "phase 1 succeeded", 12 the first
+ * authorized connection, 13 end. The lines arrive after the events they report (the VM's UART,
+ * crosvm, the launcher), so the marks only bound the search in analyze.py.
  */
 #include <aidl/android/system/keystore2/IKeystoreService.h>
 #include <aidl/android/system/keystore2/IKeystoreSecurityLevel.h>
@@ -17,9 +25,14 @@
 #include <android/binder_manager.h>
 #include <android/binder_process.h>
 
+#include <fcntl.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <sys/system_properties.h>
 #include <time.h>
+#include <unistd.h>
 
 #include <fstream>
 #include <string>
@@ -54,7 +67,58 @@ static bool ok(const ndk::ScopedAStatus& s, const char* what) {
     return true;
 }
 
+static int vmboot(int run) {
+    char line[4096];
+    int fd = open("/dev/kmsg", O_RDONLY | O_NONBLOCK);
+    if (fd < 0 || lseek(fd, 0, SEEK_END) < 0) {
+        perror("/dev/kmsg");
+        return 1;
+    }
+    if (__system_property_set("ctl.start", "trusty_security_vm_launcher")) {
+        fprintf(stderr, "ctl.start failed\n");
+        return 1;
+    }
+    double t_launch = now_ms(), t_start = 0, t_stop = 0;
+    bool phase1 = false;
+    for (;;) {
+        double now = now_ms();
+        if (t_stop && now >= t_stop) break;
+        if (now - t_launch > 90e3) {
+            fprintf(stderr, "no %s within 90 s\n", t_start ? "authorized connection" : "AuthMgr line");
+            if (t_start) rtrace(2, run);
+            return 1;
+        }
+        struct pollfd p = {fd, POLLIN, 0};
+        if (poll(&p, 1, 20) <= 0) continue;
+        ssize_t n = read(fd, line, sizeof(line) - 1);   /* one record per read */
+        if (n <= 0) continue;
+        line[n] = 0;
+        if (!strstr(line, "security_vm")) continue;
+        if (!t_start) {
+            if (strstr(line, "authmgr_fe_app: entry") || strstr(line, "authmgr-fe")) {
+                rtrace(1, run);
+                rtrace(3, 10);
+                t_start = now_ms();
+            }
+            continue;
+        }
+        if (!phase1 && strstr(line, "phase 1 succeeded")) {
+            rtrace(3, 11);
+            phase1 = true;
+        } else if (!t_stop && strstr(line, "Successfully authorized connection")) {
+            rtrace(3, 12);
+            t_stop = now_ms() + 2000;
+        }
+    }
+    rtrace(3, 13);
+    rtrace(2, run);
+    printf("run %d: launcher to first AuthMgr line %.0f ms, recorded %.0f ms%s\n", run,
+           t_start - t_launch, now_ms() - t_start, phase1 ? "" : ", no phase 1 line");
+    return 0;
+}
+
 int main(int argc, char** argv) {
+    if (argc > 2 && !strcmp(argv[1], "vmboot")) return vmboot(atoi(argv[2]));
     int runs = argc > 1 ? atoi(argv[1]) : 3;
     int first = argc > 2 ? atoi(argv[2]) : 1;
 

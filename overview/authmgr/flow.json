@@ -1,0 +1,6724 @@
+{
+"boot": {
+"run": "run.11.bin.xz",
+"ms": 6052.4,
+"msgs": [
+{
+"t": 959.817,
+"rt": 973.538,
+"from": "vm-el0-authmgr-fe",
+"to": "s-el0-authmgr-be",
+"bytes": 1,
+"kind": "",
+"method": "",
+"vcpu": 0,
+"fn": [
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": [
+"AuthMgrService::on_message",
+"AuthMgrService::on_new_connection"
+]
+},
+{
+"t": 976.786,
+"rt": 982.555,
+"from": "vm-el0-authmgr-fe",
+"to": "s-el0-authmgr-be",
+"bytes": 16,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::initAndAddConnection",
+"android::RpcSession::setupPreconnectedClient::$_0::operator",
+"ARpcSession_setupPreconnectedClient",
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": [
+"ARpcServerTrusty_handleConnect",
+"AuthMgrService::on_message",
+"AuthMgrService::on_new_connection"
+]
+},
+{
+"t": 982.731,
+"rt": 1001.331,
+"from": "s-el0-authmgr-be",
+"to": "vm-el0-authmgr-fe",
+"bytes": 8,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"ARpcServerTrusty_handleConnect",
+"AuthMgrService::on_message",
+"AuthMgrService::on_new_connection"
+],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 997.597,
+"rt": 1008.588,
+"from": "vm-el0-authmgr-fe",
+"to": "s-el0-authmgr-be",
+"bytes": 8,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::addOutgoingConnection",
+"android::RpcSession::initAndAddConnection",
+"android::RpcSession::setupPreconnectedClient::$_0::operator",
+"ARpcSession_setupPreconnectedClient",
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": [
+"android::RpcSession::preJoinSetup",
+"ARpcServerTrusty_handleConnect",
+"AuthMgrService::on_message"
+]
+},
+{
+"t": 1012.95,
+"rt": 1017.721,
+"from": "vm-el0-authmgr-fe",
+"to": "s-el0-authmgr-be",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::getRemoteMaxThreads",
+"ARpcSession_setupPreconnectedClient",
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": []
+},
+{
+"t": 1017.95,
+"rt": 1026.007,
+"from": "s-el0-authmgr-be",
+"to": "vm-el0-authmgr-fe",
+"bytes": 40,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"android::RpcSession::getRemoteMaxThreads",
+"ARpcSession_setupPreconnectedClient",
+"authmgr_fe::init_and_start_loop"
+],
+"re": 1
+},
+{
+"t": 1030.645,
+"rt": 1033.935,
+"from": "vm-el0-authmgr-fe",
+"to": "s-el0-authmgr-be",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::readId",
+"ARpcSession_setupPreconnectedClient",
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": []
+},
+{
+"t": 1034.093,
+"rt": 1040.131,
+"from": "s-el0-authmgr-be",
+"to": "vm-el0-authmgr-fe",
+"bytes": 72,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"android::RpcSession::readId",
+"ARpcSession_setupPreconnectedClient",
+"authmgr_fe::init_and_start_loop"
+],
+"re": 1
+},
+{
+"t": 1041.898,
+"rt": 1044.923,
+"from": "vm-el0-authmgr-fe",
+"to": "s-el0-authmgr-be",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"ARpcSession_setupPreconnectedClient",
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": []
+},
+{
+"t": 1045.286,
+"rt": 1051.949,
+"from": "s-el0-authmgr-be",
+"to": "vm-el0-authmgr-fe",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"authmgr_fe::init_and_start_loop"
+],
+"re": 1
+},
+{
+"t": 1157.165,
+"rt": 1160.911,
+"from": "vm-el0-authmgr-fe",
+"to": "s-el0-authmgr-be",
+"bytes": 56,
+"kind": "descriptor",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"ITrustyAccessor::try_from",
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": []
+},
+{
+"t": 1161.349,
+"rt": 1172.0,
+"from": "s-el0-authmgr-be",
+"to": "vm-el0-authmgr-fe",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"ITrustyAccessor::try_from"
+]
+},
+{
+"t": 1161.836,
+"rt": 1173.92,
+"from": "s-el0-authmgr-be",
+"to": "vm-el0-authmgr-fe",
+"bytes": 160,
+"kind": "descriptor",
+"method": "",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"ITrustyAccessor::try_from"
+],
+"re": 1
+},
+{
+"t": 1863.007,
+"rt": 1866.648,
+"from": "vm-el0-authmgr-fe",
+"to": "s-el0-authmgr-be",
+"bytes": 1,
+"kind": "",
+"method": "",
+"vcpu": 0,
+"fn": [
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": [
+"AuthMgrService::on_message",
+"AuthMgrService::on_new_connection"
+]
+},
+{
+"t": 1870.031,
+"rt": 1873.081,
+"from": "vm-el0-authmgr-fe",
+"to": "s-el0-authmgr-be",
+"bytes": 16,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::initAndAddConnection",
+"android::RpcSession::setupPreconnectedClient::$_0::operator",
+"ARpcSession_setupPreconnectedClient",
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": [
+"ARpcServerTrusty_handleConnect",
+"AuthMgrService::on_message",
+"AuthMgrService::on_new_connection"
+]
+},
+{
+"t": 1873.193,
+"rt": 1881.948,
+"from": "s-el0-authmgr-be",
+"to": "vm-el0-authmgr-fe",
+"bytes": 8,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"ARpcServerTrusty_handleConnect",
+"AuthMgrService::on_message",
+"AuthMgrService::on_new_connection"
+],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 1881.318,
+"rt": 1884.383,
+"from": "vm-el0-authmgr-fe",
+"to": "s-el0-authmgr-be",
+"bytes": 8,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::addOutgoingConnection",
+"android::RpcSession::initAndAddConnection",
+"android::RpcSession::setupPreconnectedClient::$_0::operator",
+"ARpcSession_setupPreconnectedClient",
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": [
+"android::RpcSession::preJoinSetup",
+"ARpcServerTrusty_handleConnect",
+"AuthMgrService::on_message"
+]
+},
+{
+"t": 1885.683,
+"rt": 1888.918,
+"from": "vm-el0-authmgr-fe",
+"to": "s-el0-authmgr-be",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::getRemoteMaxThreads",
+"ARpcSession_setupPreconnectedClient",
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": []
+},
+{
+"t": 1889.066,
+"rt": 1894.845,
+"from": "s-el0-authmgr-be",
+"to": "vm-el0-authmgr-fe",
+"bytes": 40,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"android::RpcSession::getRemoteMaxThreads",
+"ARpcSession_setupPreconnectedClient",
+"authmgr_fe::init_and_start_loop"
+],
+"re": 1
+},
+{
+"t": 1894.959,
+"rt": 1897.895,
+"from": "vm-el0-authmgr-fe",
+"to": "s-el0-authmgr-be",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::readId",
+"ARpcSession_setupPreconnectedClient",
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": []
+},
+{
+"t": 1898.048,
+"rt": 1906.237,
+"from": "s-el0-authmgr-be",
+"to": "vm-el0-authmgr-fe",
+"bytes": 72,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"android::RpcSession::readId",
+"ARpcSession_setupPreconnectedClient",
+"authmgr_fe::init_and_start_loop"
+],
+"re": 1
+},
+{
+"t": 1906.36,
+"rt": 1908.66,
+"from": "vm-el0-authmgr-fe",
+"to": "s-el0-authmgr-be",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"ARpcSession_setupPreconnectedClient",
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": []
+},
+{
+"t": 1908.829,
+"rt": 1918.754,
+"from": "s-el0-authmgr-be",
+"to": "vm-el0-authmgr-fe",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"authmgr_fe::init_and_start_loop"
+],
+"re": 1
+},
+{
+"t": 1921.934,
+"rt": 1924.305,
+"from": "vm-el0-authmgr-fe",
+"to": "s-el0-authmgr-be",
+"bytes": 56,
+"kind": "descriptor",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"IAuthMgrAuthorization::try_from",
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": []
+},
+{
+"t": 1924.545,
+"rt": 1933.259,
+"from": "s-el0-authmgr-be",
+"to": "vm-el0-authmgr-fe",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"IAuthMgrAuthorization::try_from"
+]
+},
+{
+"t": 1924.919,
+"rt": 1933.789,
+"from": "s-el0-authmgr-be",
+"to": "vm-el0-authmgr-fe",
+"bytes": 160,
+"kind": "descriptor",
+"method": "",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"IAuthMgrAuthorization::try_from"
+],
+"re": 1
+},
+{
+"t": 2093.78,
+"rt": 2097.767,
+"from": "vm-el0-authmgr-fe",
+"to": "s-el0-authmgr-be",
+"bytes": 1392,
+"kind": "call",
+"method": "IAuthMgrAuthorization.initAuthentication",
+"vcpu": 0,
+"fn": [
+"BpAuthMgrAuthorization::initAuthentication",
+"AuthMgrFe::authenticate_pvm",
+"authmgr_fe::authorization::authenticate_pvm",
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": []
+},
+{
+"t": 2101.361,
+"rt": 2113.178,
+"from": "s-el0-authmgr-be",
+"to": "vm-el0-authmgr-fe",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"BpAuthMgrAuthorization::initAuthentication",
+"AuthMgrFe::authenticate_pvm",
+"authmgr_fe::authorization::authenticate_pvm"
+]
+},
+{
+"t": 2101.846,
+"rt": 2113.702,
+"from": "s-el0-authmgr-be",
+"to": "vm-el0-authmgr-fe",
+"bytes": 76,
+"kind": "reply",
+"method": "IAuthMgrAuthorization.initAuthentication",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"BpAuthMgrAuthorization::initAuthentication",
+"AuthMgrFe::authenticate_pvm",
+"authmgr_fe::authorization::authenticate_pvm"
+],
+"re": 1
+},
+{
+"t": 2142.203,
+"rt": 2144.996,
+"from": "vm-el0-authmgr-fe",
+"to": "s-el0-authmgr-be",
+"bytes": 652,
+"kind": "call",
+"method": "IAuthMgrAuthorization.completeAuthentication",
+"vcpu": 0,
+"fn": [
+"BpAuthMgrAuthorization::completeAuthentication",
+"AuthMgrFe::authenticate_pvm",
+"authmgr_fe::authorization::authenticate_pvm",
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": []
+},
+{
+"t": 2157.519,
+"rt": 2158.154,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-storage",
+"bytes": 492,
+"kind": "call",
+"method": "IStorageSession.openFile",
+"vcpu": 1,
+"fn": [
+"BpStorageSession::openFile",
+"Session::read_file",
+"SecureStorage::read",
+"authmgr_be::authorization::read_persistent_instance_context",
+"AuthMgrBE::handle_instance_in_persistent_storage"
+],
+"rfn": []
+},
+{
+"t": 2158.908,
+"rt": 2161.322,
+"from": "s-el0-storage",
+"to": "s-el0-authmgr-be",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 1,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"BpStorageSession::openFile",
+"Session::read_file",
+"SecureStorage::read"
+]
+},
+{
+"t": 2161.475,
+"rt": 2161.844,
+"from": "s-el0-storage",
+"to": "s-el0-authmgr-be",
+"bytes": 56,
+"kind": "reply",
+"method": "IStorageSession.openFile",
+"vcpu": 1,
+"fn": [],
+"rfn": [
+"BpStorageSession::openFile",
+"Session::read_file",
+"SecureStorage::read"
+],
+"re": 1
+},
+{
+"t": 2162.59,
+"rt": 2165.109,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-storage",
+"bytes": 492,
+"kind": "call",
+"method": "IStorageSession.openFile",
+"vcpu": 0,
+"fn": [
+"BpStorageSession::openFile",
+"Session::read_file",
+"SecureStorage::read",
+"authmgr_be::authorization::read_persistent_instance_context",
+"AuthMgrBE::handle_instance_with_storage_mode_not_normal"
+],
+"rfn": []
+},
+{
+"t": 2165.911,
+"rt": 2166.433,
+"from": "s-el0-storage",
+"to": "s-el0-authmgr-be",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"BpStorageSession::openFile",
+"Session::read_file",
+"SecureStorage::read"
+]
+},
+{
+"t": 2165.989,
+"rt": 2166.774,
+"from": "s-el0-storage",
+"to": "s-el0-authmgr-be",
+"bytes": 60,
+"kind": "reply",
+"method": "IStorageSession.openFile",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"BpStorageSession::openFile",
+"Session::read_file",
+"SecureStorage::read"
+],
+"re": 1
+},
+{
+"t": 2169.174,
+"rt": 2169.682,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-storage",
+"bytes": 56,
+"kind": "descriptor",
+"method": "IStorageSession.openFile",
+"vcpu": 1,
+"fn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"BpStorageSession::openFile",
+"Session::read_file",
+"SecureStorage::read"
+],
+"rfn": []
+},
+{
+"t": 2169.983,
+"rt": 2170.463,
+"from": "s-el0-storage",
+"to": "s-el0-authmgr-be",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 1,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"BpStorageSession::openFile"
+]
+},
+{
+"t": 2170.057,
+"rt": 2172.963,
+"from": "s-el0-storage",
+"to": "s-el0-authmgr-be",
+"bytes": 128,
+"kind": "descriptor",
+"method": "IStorageSession.openFile",
+"vcpu": 1,
+"fn": [],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"BpStorageSession::openFile"
+],
+"re": 1
+},
+{
+"t": 2173.22,
+"rt": 2173.649,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-storage",
+"bytes": 148,
+"kind": "call",
+"method": "IFile.getSize",
+"vcpu": 1,
+"fn": [
+"BpFile::getSize",
+"Session::read_file",
+"SecureStorage::read",
+"authmgr_be::authorization::read_persistent_instance_context",
+"AuthMgrBE::handle_instance_with_storage_mode_not_normal"
+],
+"rfn": []
+},
+{
+"t": 2174.019,
+"rt": 2174.516,
+"from": "s-el0-storage",
+"to": "s-el0-authmgr-be",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 1,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"BpFile::getSize",
+"Session::read_file",
+"SecureStorage::read"
+]
+},
+{
+"t": 2174.093,
+"rt": 2177.213,
+"from": "s-el0-storage",
+"to": "s-el0-authmgr-be",
+"bytes": 48,
+"kind": "reply",
+"method": "IFile.getSize",
+"vcpu": 1,
+"fn": [],
+"rfn": [
+"BpFile::getSize",
+"Session::read_file",
+"SecureStorage::read"
+],
+"re": 1
+},
+{
+"t": 2177.547,
+"rt": 2178.151,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-storage",
+"bytes": 164,
+"kind": "call",
+"method": "IFile.read",
+"vcpu": 1,
+"fn": [
+"BpFile::read",
+"Session::read_file",
+"SecureStorage::read",
+"authmgr_be::authorization::read_persistent_instance_context",
+"AuthMgrBE::handle_instance_with_storage_mode_not_normal"
+],
+"rfn": []
+},
+{
+"t": 2178.667,
+"rt": 2181.207,
+"from": "s-el0-storage",
+"to": "s-el0-authmgr-be",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 1,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"BpFile::read",
+"Session::read_file",
+"SecureStorage::read"
+]
+},
+{
+"t": 2178.739,
+"rt": 2181.591,
+"from": "s-el0-storage",
+"to": "s-el0-authmgr-be",
+"bytes": 432,
+"kind": "reply",
+"method": "IFile.read",
+"vcpu": 1,
+"fn": [],
+"rfn": [
+"BpFile::read",
+"Session::read_file",
+"SecureStorage::read"
+],
+"re": 1
+},
+{
+"t": 2181.85,
+"rt": 2185.188,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-storage",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 1,
+"fn": [
+"android::RpcState::maybeSendDecStrong",
+"virtual thunk to ABpBinder::~ABpBinder",
+"AIBinder_decStrong",
+"ptr::drop_in_place",
+"Session::read_file"
+],
+"rfn": []
+},
+{
+"t": 2182.696,
+"rt": 2185.248,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-storage",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 1,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": []
+},
+{
+"t": 2184.341,
+"rt": 2200.397,
+"from": "s-el0-authmgr-be",
+"to": "vm-el0-authmgr-fe",
+"bytes": 40,
+"kind": "reply",
+"method": "IAuthMgrAuthorization.completeAuthentication",
+"vcpu": 1,
+"fn": [],
+"rfn": [
+"BpAuthMgrAuthorization::completeAuthentication",
+"AuthMgrFe::authenticate_pvm",
+"authmgr_fe::authorization::authenticate_pvm"
+],
+"re": 1
+},
+{
+"t": 2987.937,
+"rt": 2989.74,
+"from": "vm-el0-gatekeeper",
+"to": "vm-el0-authmgr-fe",
+"bytes": 16,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::initAndAddConnection",
+"android::RpcSession::setupPreconnectedClient::$_0::operator",
+"ARpcSession_setupPreconnectedClient",
+"service_manager::setup_trusty_client"
+],
+"rfn": [
+"android::RpcServerTrusty::handleConnectInternal",
+"RpcServer::on_connect",
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 2990.041,
+"rt": 3009.826,
+"from": "vm-el0-authmgr-fe",
+"to": "vm-el0-gatekeeper",
+"bytes": 8,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcServerTrusty::handleConnectInternal",
+"RpcServer::on_connect",
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"service_manager::setup_trusty_client"
+]
+},
+{
+"t": 3005.766,
+"rt": 3014.488,
+"from": "vm-el0-gatekeeper",
+"to": "vm-el0-authmgr-fe",
+"bytes": 8,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::addOutgoingConnection",
+"android::RpcSession::initAndAddConnection",
+"android::RpcSession::setupPreconnectedClient::$_0::operator",
+"ARpcSession_setupPreconnectedClient",
+"service_manager::setup_trusty_client"
+],
+"rfn": [
+"android::RpcSession::preJoinSetup",
+"android::RpcServerTrusty::handleConnectInternal",
+"RpcServer::on_connect"
+]
+},
+{
+"t": 3022.07,
+"rt": 3024.019,
+"from": "vm-el0-keymint",
+"to": "vm-el0-authmgr-fe",
+"bytes": 16,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::initAndAddConnection",
+"android::RpcSession::setupPreconnectedClient::$_0::operator",
+"ARpcSession_setupPreconnectedClient",
+"service_manager::setup_trusty_client",
+"security_vm::ipc_manager::start_keymint_ta"
+],
+"rfn": [
+"android::RpcServerTrusty::handleConnectInternal",
+"RpcServer::on_connect",
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 3025.28,
+"rt": 3030.321,
+"from": "vm-el0-authmgr-fe",
+"to": "vm-el0-keymint",
+"bytes": 8,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcServerTrusty::handleConnectInternal",
+"RpcServer::on_connect",
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"service_manager::setup_trusty_client",
+"security_vm::ipc_manager::start_keymint_ta"
+]
+},
+{
+"t": 3026.752,
+"rt": 3033.515,
+"from": "vm-el0-keymint",
+"to": "vm-el0-authmgr-fe",
+"bytes": 8,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::addOutgoingConnection",
+"android::RpcSession::initAndAddConnection",
+"android::RpcSession::setupPreconnectedClient::$_0::operator",
+"ARpcSession_setupPreconnectedClient",
+"service_manager::setup_trusty_client"
+],
+"rfn": [
+"android::RpcSession::preJoinSetup",
+"android::RpcServerTrusty::handleConnectInternal",
+"RpcServer::on_connect"
+]
+},
+{
+"t": 3034.198,
+"rt": 3035.486,
+"from": "vm-el0-keymint",
+"to": "vm-el0-authmgr-fe",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::getRemoteMaxThreads",
+"ARpcSession_setupPreconnectedClient",
+"service_manager::setup_trusty_client",
+"security_vm::ipc_manager::start_keymint_ta"
+],
+"rfn": [
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 3037.444,
+"rt": 3040.846,
+"from": "vm-el0-authmgr-fe",
+"to": "vm-el0-keymint",
+"bytes": 40,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": [
+"android::RpcSession::getRemoteMaxThreads",
+"ARpcSession_setupPreconnectedClient",
+"service_manager::setup_trusty_client"
+],
+"re": 1
+},
+{
+"t": 3047.706,
+"rt": 3048.282,
+"from": "vm-el0-keymint",
+"to": "vm-el0-authmgr-fe",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::readId",
+"ARpcSession_setupPreconnectedClient",
+"service_manager::setup_trusty_client",
+"security_vm::ipc_manager::start_keymint_ta"
+],
+"rfn": [
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 3048.471,
+"rt": 3048.827,
+"from": "vm-el0-authmgr-fe",
+"to": "vm-el0-keymint",
+"bytes": 72,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": [
+"android::RpcSession::readId",
+"ARpcSession_setupPreconnectedClient",
+"service_manager::setup_trusty_client"
+],
+"re": 1
+},
+{
+"t": 3051.735,
+"rt": 3052.25,
+"from": "vm-el0-gatekeeper",
+"to": "vm-el0-authmgr-fe",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::getRemoteMaxThreads",
+"ARpcSession_setupPreconnectedClient",
+"service_manager::setup_trusty_client"
+],
+"rfn": [
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 3052.348,
+"rt": 3053.167,
+"from": "vm-el0-authmgr-fe",
+"to": "vm-el0-gatekeeper",
+"bytes": 40,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": [
+"android::RpcSession::getRemoteMaxThreads",
+"ARpcSession_setupPreconnectedClient",
+"service_manager::setup_trusty_client"
+],
+"re": 1
+},
+{
+"t": 3057.619,
+"rt": 3058.154,
+"from": "vm-el0-gatekeeper",
+"to": "vm-el0-authmgr-fe",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::readId",
+"ARpcSession_setupPreconnectedClient",
+"service_manager::setup_trusty_client"
+],
+"rfn": [
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 3058.243,
+"rt": 3058.516,
+"from": "vm-el0-authmgr-fe",
+"to": "vm-el0-gatekeeper",
+"bytes": 72,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": [
+"android::RpcSession::readId",
+"ARpcSession_setupPreconnectedClient",
+"service_manager::setup_trusty_client"
+],
+"re": 1
+},
+{
+"t": 3062.554,
+"rt": 3062.917,
+"from": "vm-el0-gatekeeper",
+"to": "vm-el0-authmgr-fe",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"ARpcSession_setupPreconnectedClient",
+"service_manager::setup_trusty_client"
+],
+"rfn": [
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 3066.646,
+"rt": 3068.759,
+"from": "vm-el0-authmgr-fe",
+"to": "vm-el0-gatekeeper",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"service_manager::setup_trusty_client"
+],
+"re": 1
+},
+{
+"t": 3083.988,
+"rt": 3084.393,
+"from": "vm-el0-keymint",
+"to": "vm-el0-authmgr-fe",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"ARpcSession_setupPreconnectedClient",
+"service_manager::setup_trusty_client",
+"security_vm::ipc_manager::start_keymint_ta"
+],
+"rfn": [
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 3085.051,
+"rt": 3086.013,
+"from": "vm-el0-authmgr-fe",
+"to": "vm-el0-keymint",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"service_manager::setup_trusty_client",
+"security_vm::ipc_manager::start_keymint_ta"
+],
+"re": 1
+},
+{
+"t": 3104.675,
+"rt": 3105.147,
+"from": "vm-el0-keymint",
+"to": "vm-el0-authmgr-fe",
+"bytes": 56,
+"kind": "descriptor",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"ITrustyAccessor::try_from",
+"service_manager::setup_trusty_client",
+"security_vm::ipc_manager::start_keymint_ta"
+],
+"rfn": [
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 3107.771,
+"rt": 3108.085,
+"from": "vm-el0-authmgr-fe",
+"to": "vm-el0-keymint",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong",
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"ITrustyAccessor::try_from"
+]
+},
+{
+"t": 3109.163,
+"rt": 3110.002,
+"from": "vm-el0-authmgr-fe",
+"to": "vm-el0-keymint",
+"bytes": 92,
+"kind": "descriptor",
+"method": "",
+"vcpu": 0,
+"fn": [
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"ITrustyAccessor::try_from"
+],
+"re": 1
+},
+{
+"t": 3115.851,
+"rt": 3116.218,
+"from": "vm-el0-keymint",
+"to": "vm-el0-authmgr-fe",
+"bytes": 112,
+"kind": "call",
+"method": "ITrustyAccessor.getInstanceName",
+"vcpu": 0,
+"fn": [
+"BpTrustyAccessor::getInstanceName",
+"service_manager::fd_from_accessor",
+"security_vm::ipc_manager::start_keymint_ta"
+],
+"rfn": [
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 3118.134,
+"rt": 3118.468,
+"from": "vm-el0-authmgr-fe",
+"to": "vm-el0-keymint",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong",
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": [
+"BpTrustyAccessor::getInstanceName",
+"service_manager::fd_from_accessor",
+"security_vm::ipc_manager::start_keymint_ta"
+]
+},
+{
+"t": 3118.723,
+"rt": 3120.639,
+"from": "vm-el0-authmgr-fe",
+"to": "vm-el0-keymint",
+"bytes": 164,
+"kind": "reply",
+"method": "ITrustyAccessor.getInstanceName",
+"vcpu": 0,
+"fn": [
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": [
+"BpTrustyAccessor::getInstanceName",
+"service_manager::fd_from_accessor",
+"security_vm::ipc_manager::start_keymint_ta"
+],
+"re": 1
+},
+{
+"t": 3130.406,
+"rt": 3132.102,
+"from": "vm-el0-keymint",
+"to": "vm-el0-authmgr-fe",
+"bytes": 112,
+"kind": "call",
+"method": "ITrustyAccessor.addConnection",
+"vcpu": 0,
+"fn": [
+"BpTrustyAccessor::addConnection",
+"service_manager::fd_from_accessor",
+"security_vm::ipc_manager::start_keymint_ta"
+],
+"rfn": [
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 3581.529,
+"rt": 3597.641,
+"from": "vm-el0-authmgr-fe",
+"to": "s-el0-authmgr-be",
+"bytes": 33,
+"kind": "",
+"method": "",
+"vcpu": 0,
+"fn": [
+"TrustyConnectionToAuthorize::send",
+"AuthMgrAccessor::try_authorize_connection",
+"AuthMgrAccessor::addConnection"
+],
+"rfn": [
+"AuthMgrService::on_message",
+"AuthMgrService::on_new_connection"
+]
+},
+{
+"t": 3583.006,
+"rt": 3601.357,
+"from": "vm-el0-authmgr-fe",
+"to": "s-el0-authmgr-be",
+"bytes": 928,
+"kind": "call",
+"method": "IAuthMgrAuthorization.authorizeAndConnectClientToTrustedService",
+"vcpu": 0,
+"fn": [
+"BpAuthMgrAuthorization::authorizeAndConnectClientToTrustedService",
+"AuthMgrAccessor::try_authorize_connection",
+"AuthMgrAccessor::addConnection"
+],
+"rfn": []
+},
+{
+"t": 3636.648,
+"rt": 3637.977,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-storage",
+"bytes": 556,
+"kind": "call",
+"method": "IStorageSession.openFile",
+"vcpu": 0,
+"fn": [
+"BpStorageSession::openFile",
+"Session::read_file",
+"SecureStorage::read",
+"authmgr_be::authorization::read_persistent_client_context",
+"AuthMgrBE::handle_client_in_persistent_storage"
+],
+"rfn": []
+},
+{
+"t": 3638.611,
+"rt": 3642.013,
+"from": "s-el0-storage",
+"to": "s-el0-authmgr-be",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 1,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"BpStorageSession::openFile",
+"Session::read_file",
+"SecureStorage::read"
+]
+},
+{
+"t": 3638.719,
+"rt": 3645.145,
+"from": "s-el0-storage",
+"to": "s-el0-authmgr-be",
+"bytes": 60,
+"kind": "reply",
+"method": "IStorageSession.openFile",
+"vcpu": 1,
+"fn": [],
+"rfn": [
+"BpStorageSession::openFile",
+"Session::read_file",
+"SecureStorage::read"
+],
+"re": 1
+},
+{
+"t": 3645.443,
+"rt": 3646.002,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-storage",
+"bytes": 56,
+"kind": "descriptor",
+"method": "IStorageSession.openFile",
+"vcpu": 0,
+"fn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"BpStorageSession::openFile",
+"Session::read_file",
+"SecureStorage::read"
+],
+"rfn": []
+},
+{
+"t": 3646.274,
+"rt": 3646.805,
+"from": "s-el0-storage",
+"to": "s-el0-authmgr-be",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"BpStorageSession::openFile"
+]
+},
+{
+"t": 3646.356,
+"rt": 3652.298,
+"from": "s-el0-storage",
+"to": "s-el0-authmgr-be",
+"bytes": 128,
+"kind": "descriptor",
+"method": "IStorageSession.openFile",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"BpStorageSession::openFile"
+],
+"re": 1
+},
+{
+"t": 3652.518,
+"rt": 3653.188,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-storage",
+"bytes": 148,
+"kind": "call",
+"method": "IFile.getSize",
+"vcpu": 1,
+"fn": [
+"BpFile::getSize",
+"Session::read_file",
+"SecureStorage::read",
+"authmgr_be::authorization::read_persistent_client_context",
+"AuthMgrBE::handle_client_in_persistent_storage"
+],
+"rfn": []
+},
+{
+"t": 3653.417,
+"rt": 3653.885,
+"from": "s-el0-storage",
+"to": "s-el0-authmgr-be",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"BpFile::getSize",
+"Session::read_file",
+"SecureStorage::read"
+]
+},
+{
+"t": 3653.483,
+"rt": 3654.21,
+"from": "s-el0-storage",
+"to": "s-el0-authmgr-be",
+"bytes": 48,
+"kind": "reply",
+"method": "IFile.getSize",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"BpFile::getSize",
+"Session::read_file",
+"SecureStorage::read"
+],
+"re": 1
+},
+{
+"t": 3654.373,
+"rt": 3656.433,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-storage",
+"bytes": 164,
+"kind": "call",
+"method": "IFile.read",
+"vcpu": 0,
+"fn": [
+"BpFile::read",
+"Session::read_file",
+"SecureStorage::read",
+"authmgr_be::authorization::read_persistent_client_context",
+"AuthMgrBE::handle_client_in_persistent_storage"
+],
+"rfn": []
+},
+{
+"t": 3656.804,
+"rt": 3657.328,
+"from": "s-el0-storage",
+"to": "s-el0-authmgr-be",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"BpFile::read",
+"Session::read_file",
+"SecureStorage::read"
+]
+},
+{
+"t": 3656.914,
+"rt": 3657.677,
+"from": "s-el0-storage",
+"to": "s-el0-authmgr-be",
+"bytes": 100,
+"kind": "reply",
+"method": "IFile.read",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"BpFile::read",
+"Session::read_file",
+"SecureStorage::read"
+],
+"re": 1
+},
+{
+"t": 3657.83,
+"rt": 3662.713,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong",
+"virtual thunk to ABpBinder::~ABpBinder",
+"AIBinder_decStrong",
+"ptr::drop_in_place",
+"Session::read_file"
+],
+"rfn": [
+"ARpcServerTrusty_handleConnect"
+]
+},
+{
+"t": 3662.456,
+"rt": 3665.532,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-storage",
+"bytes": 16,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::setupPreconnectedClient::$_0::operator",
+"ARpcSession_setupPreconnectedClient",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service",
+"AuthMgrAuthorizationRPCService::authorizeAndConnectClientToTrustedService"
+],
+"rfn": []
+},
+{
+"t": 3662.897,
+"rt": 3669.979,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 8,
+"kind": "setup",
+"method": "",
+"vcpu": 1,
+"fn": [
+"ARpcServerTrusty_handleConnect"
+],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service"
+]
+},
+{
+"t": 3666.203,
+"rt": 3670.682,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 8,
+"kind": "setup",
+"method": "",
+"vcpu": 1,
+"fn": [
+"android::RpcSession::addOutgoingConnection",
+"android::RpcSession::setupPreconnectedClient::$_0::operator",
+"ARpcSession_setupPreconnectedClient",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service"
+],
+"rfn": [
+"android::RpcSession::preJoinSetup",
+"ARpcServerTrusty_handleConnect"
+]
+},
+{
+"t": 3677.608,
+"rt": 3678.208,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 2,
+"fn": [
+"ARpcSession_setupPreconnectedClient",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service",
+"AuthMgrAuthorizationRPCService::authorizeAndConnectClientToTrustedService"
+],
+"rfn": []
+},
+{
+"t": 3678.711,
+"rt": 3682.573,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 40,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service"
+],
+"re": 1
+},
+{
+"t": 3685.979,
+"rt": 3689.185,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 1,
+"fn": [
+"ARpcSession_setupPreconnectedClient",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service",
+"AuthMgrAuthorizationRPCService::authorizeAndConnectClientToTrustedService"
+],
+"rfn": []
+},
+{
+"t": 3689.531,
+"rt": 3693.562,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 72,
+"kind": "setup",
+"method": "",
+"vcpu": 6,
+"fn": [],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service"
+],
+"re": 1
+},
+{
+"t": 3696.295,
+"rt": 3696.775,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 2,
+"fn": [
+"ARpcSession_setupPreconnectedClient",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service",
+"AuthMgrAuthorizationRPCService::authorizeAndConnectClientToTrustedService"
+],
+"rfn": []
+},
+{
+"t": 3697.144,
+"rt": 3697.602,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 2,
+"fn": [],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service"
+],
+"re": 1
+},
+{
+"t": 3697.836,
+"rt": 3698.328,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 56,
+"kind": "descriptor",
+"method": "",
+"vcpu": 2,
+"fn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"ITrustedServicesHandover::try_from",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service"
+],
+"rfn": []
+},
+{
+"t": 3698.7,
+"rt": 3700.291,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 2,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"ITrustedServicesHandover::try_from"
+]
+},
+{
+"t": 3700.645,
+"rt": 3701.098,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 140,
+"kind": "descriptor",
+"method": "",
+"vcpu": 2,
+"fn": [],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"ITrustedServicesHandover::try_from"
+],
+"re": 1
+},
+{
+"t": 3701.457,
+"rt": 3701.94,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 188,
+"kind": "call",
+"method": "ITrustedServicesHandover.handoverConnection",
+"vcpu": 2,
+"fn": [
+"BpTrustedServicesHandover::handoverConnection",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service",
+"AuthMgrAuthorizationRPCService::authorizeAndConnectClientToTrustedService"
+],
+"rfn": []
+},
+{
+"t": 3702.738,
+"rt": 3705.08,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 2,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"BpTrustedServicesHandover::handoverConnection",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service"
+]
+},
+{
+"t": 3705.561,
+"rt": 3712.981,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 40,
+"kind": "reply",
+"method": "ITrustedServicesHandover.handoverConnection",
+"vcpu": 5,
+"fn": [],
+"rfn": [
+"BpTrustedServicesHandover::handoverConnection",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service"
+],
+"re": 1
+},
+{
+"t": 3814.629,
+"rt": 3826.79,
+"from": "s-el0-authmgr-be",
+"to": "vm-el0-authmgr-fe",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 5,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"BpAuthMgrAuthorization::authorizeAndConnectClientToTrustedService",
+"AuthMgrAccessor::try_authorize_connection",
+"AuthMgrAccessor::addConnection"
+]
+},
+{
+"t": 3817.372,
+"rt": 3831.613,
+"from": "s-el0-authmgr-be",
+"to": "vm-el0-authmgr-fe",
+"bytes": 40,
+"kind": "reply",
+"method": "IAuthMgrAuthorization.authorizeAndConnectClientToTrustedService",
+"vcpu": 5,
+"fn": [],
+"rfn": [
+"BpAuthMgrAuthorization::authorizeAndConnectClientToTrustedService",
+"AuthMgrAccessor::try_authorize_connection",
+"AuthMgrAccessor::addConnection"
+],
+"re": 1
+},
+{
+"t": 4057.535,
+"rt": 4058.228,
+"from": "vm-el0-authmgr-fe",
+"to": "vm-el0-keymint",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong",
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": [
+"BpTrustyAccessor::addConnection",
+"service_manager::fd_from_accessor",
+"security_vm::ipc_manager::start_keymint_ta"
+]
+},
+{
+"t": 4058.516,
+"rt": 4121.288,
+"from": "vm-el0-authmgr-fe",
+"to": "vm-el0-keymint",
+"bytes": 60,
+"kind": "reply",
+"method": "ITrustyAccessor.addConnection",
+"vcpu": 0,
+"fn": [
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": [
+"BpTrustyAccessor::addConnection",
+"service_manager::fd_from_accessor",
+"security_vm::ipc_manager::start_keymint_ta"
+],
+"re": 1
+},
+{
+"t": 4061.555,
+"rt": 4061.851,
+"from": "vm-el0-authmgr-fe",
+"to": "vm-el0-gatekeeper",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong",
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"ITrustyAccessor::try_from"
+]
+},
+{
+"t": 4063.964,
+"rt": 4064.815,
+"from": "vm-el0-authmgr-fe",
+"to": "vm-el0-gatekeeper",
+"bytes": 92,
+"kind": "",
+"method": "",
+"vcpu": 0,
+"fn": [
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"ITrustyAccessor::try_from"
+]
+},
+{
+"t": 4073.23,
+"rt": 4073.773,
+"from": "vm-el0-gatekeeper",
+"to": "vm-el0-authmgr-fe",
+"bytes": 112,
+"kind": "call",
+"method": "ITrustyAccessor.getInstanceName",
+"vcpu": 0,
+"fn": [
+"BpTrustyAccessor::getInstanceName",
+"service_manager::fd_from_accessor"
+],
+"rfn": [
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 4074.033,
+"rt": 4074.326,
+"from": "vm-el0-authmgr-fe",
+"to": "vm-el0-gatekeeper",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong",
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": [
+"BpTrustyAccessor::getInstanceName",
+"service_manager::fd_from_accessor"
+]
+},
+{
+"t": 4074.834,
+"rt": 4076.594,
+"from": "vm-el0-authmgr-fe",
+"to": "vm-el0-gatekeeper",
+"bytes": 164,
+"kind": "reply",
+"method": "ITrustyAccessor.getInstanceName",
+"vcpu": 0,
+"fn": [
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": [
+"BpTrustyAccessor::getInstanceName",
+"service_manager::fd_from_accessor"
+],
+"re": 1
+},
+{
+"t": 4084.728,
+"rt": 4085.365,
+"from": "vm-el0-gatekeeper",
+"to": "vm-el0-authmgr-fe",
+"bytes": 112,
+"kind": "call",
+"method": "ITrustyAccessor.addConnection",
+"vcpu": 0,
+"fn": [
+"BpTrustyAccessor::addConnection",
+"service_manager::fd_from_accessor"
+],
+"rfn": [
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 4126.364,
+"rt": 4129.119,
+"from": "vm-el0-keymint",
+"to": "s-el0-hwcryptohal",
+"bytes": 16,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::initAndAddConnection",
+"android::RpcSession::setupPreconnectedClient::$_0::operator",
+"ARpcSession_setupPreconnectedClient",
+"security_vm::ipc_manager::start_keymint_ta"
+],
+"rfn": [
+"ARpcServerTrusty_handleConnect"
+]
+},
+{
+"t": 4129.237,
+"rt": 4137.31,
+"from": "s-el0-hwcryptohal",
+"to": "vm-el0-keymint",
+"bytes": 8,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"ARpcServerTrusty_handleConnect"
+],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"security_vm::ipc_manager::start_keymint_ta"
+]
+},
+{
+"t": 4137.06,
+"rt": 4140.751,
+"from": "vm-el0-keymint",
+"to": "s-el0-hwcryptohal",
+"bytes": 8,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::addOutgoingConnection",
+"android::RpcSession::initAndAddConnection",
+"android::RpcSession::setupPreconnectedClient::$_0::operator",
+"ARpcSession_setupPreconnectedClient",
+"security_vm::ipc_manager::start_keymint_ta"
+],
+"rfn": [
+"android::RpcSession::preJoinSetup",
+"ARpcServerTrusty_handleConnect"
+]
+},
+{
+"t": 4146.705,
+"rt": 4149.402,
+"from": "vm-el0-keymint",
+"to": "s-el0-hwcryptohal",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::getRemoteMaxThreads",
+"ARpcSession_setupPreconnectedClient",
+"security_vm::ipc_manager::start_keymint_ta"
+],
+"rfn": []
+},
+{
+"t": 4149.533,
+"rt": 4161.288,
+"from": "s-el0-hwcryptohal",
+"to": "vm-el0-keymint",
+"bytes": 40,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"android::RpcSession::getRemoteMaxThreads",
+"ARpcSession_setupPreconnectedClient",
+"security_vm::ipc_manager::start_keymint_ta"
+],
+"re": 1
+},
+{
+"t": 4161.495,
+"rt": 4164.543,
+"from": "vm-el0-keymint",
+"to": "s-el0-hwcryptohal",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::readId",
+"ARpcSession_setupPreconnectedClient",
+"security_vm::ipc_manager::start_keymint_ta"
+],
+"rfn": []
+},
+{
+"t": 4164.67,
+"rt": 4172.247,
+"from": "s-el0-hwcryptohal",
+"to": "vm-el0-keymint",
+"bytes": 72,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"android::RpcSession::readId",
+"ARpcSession_setupPreconnectedClient",
+"security_vm::ipc_manager::start_keymint_ta"
+],
+"re": 1
+},
+{
+"t": 4172.76,
+"rt": 4174.686,
+"from": "vm-el0-keymint",
+"to": "s-el0-hwcryptohal",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"ARpcSession_setupPreconnectedClient",
+"security_vm::ipc_manager::start_keymint_ta"
+],
+"rfn": []
+},
+{
+"t": 4174.841,
+"rt": 4185.621,
+"from": "s-el0-hwcryptohal",
+"to": "vm-el0-keymint",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"security_vm::ipc_manager::start_keymint_ta"
+],
+"re": 1
+},
+{
+"t": 4221.789,
+"rt": 4225.056,
+"from": "vm-el0-keymint",
+"to": "s-el0-hwcryptohal",
+"bytes": 56,
+"kind": "descriptor",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"IHwCryptoKey::try_from",
+"security_vm::ipc_manager::start_keymint_ta"
+],
+"rfn": []
+},
+{
+"t": 4225.292,
+"rt": 4232.949,
+"from": "s-el0-hwcryptohal",
+"to": "vm-el0-keymint",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"IHwCryptoKey::try_from"
+]
+},
+{
+"t": 4225.683,
+"rt": 4233.498,
+"from": "s-el0-hwcryptohal",
+"to": "vm-el0-keymint",
+"bytes": 144,
+"kind": "descriptor",
+"method": "",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"IHwCryptoKey::try_from"
+],
+"re": 1
+},
+{
+"t": 4381.081,
+"rt": 4385.188,
+"from": "vm-el0-keymint",
+"to": "s-el0-hwcryptohal",
+"bytes": 164,
+"kind": "call",
+"method": "IHwCryptoKey.getHwCryptoOperations",
+"vcpu": 0,
+"fn": [
+"BpHwCryptoKey::getHwCryptoOperations",
+"HwCryptoHmac::new",
+"security_vm::ipc_manager::start_keymint_ta"
+],
+"rfn": []
+},
+{
+"t": 4385.728,
+"rt": 4394.818,
+"from": "s-el0-hwcryptohal",
+"to": "vm-el0-keymint",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"BpHwCryptoKey::getHwCryptoOperations",
+"HwCryptoHmac::new",
+"security_vm::ipc_manager::start_keymint_ta"
+]
+},
+{
+"t": 4386.227,
+"rt": 4397.897,
+"from": "s-el0-hwcryptohal",
+"to": "vm-el0-keymint",
+"bytes": 60,
+"kind": "reply",
+"method": "IHwCryptoKey.getHwCryptoOperations",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"BpHwCryptoKey::getHwCryptoOperations",
+"HwCryptoHmac::new",
+"security_vm::ipc_manager::start_keymint_ta"
+],
+"re": 1
+},
+{
+"t": 4400.592,
+"rt": 4402.475,
+"from": "vm-el0-keymint",
+"to": "s-el0-hwcryptohal",
+"bytes": 56,
+"kind": "descriptor",
+"method": "IHwCryptoKey.getHwCryptoOperations",
+"vcpu": 0,
+"fn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"IHwCryptoOperations::try_from",
+"BpHwCryptoKey::read_response_getHwCryptoOperations",
+"BpHwCryptoKey::getHwCryptoOperations"
+],
+"rfn": []
+},
+{
+"t": 4402.768,
+"rt": 4417.027,
+"from": "s-el0-hwcryptohal",
+"to": "vm-el0-keymint",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"IHwCryptoOperations::try_from"
+]
+},
+{
+"t": 4402.852,
+"rt": 4417.6,
+"from": "s-el0-hwcryptohal",
+"to": "vm-el0-keymint",
+"bytes": 160,
+"kind": "descriptor",
+"method": "IHwCryptoKey.getHwCryptoOperations",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"IHwCryptoOperations::try_from"
+],
+"re": 1
+},
+{
+"t": 4418.252,
+"rt": 4420.406,
+"from": "vm-el0-keymint",
+"to": "s-el0-hwcryptohal",
+"bytes": 168,
+"kind": "call",
+"method": "IHwCryptoKey.getKeyslotData",
+"vcpu": 0,
+"fn": [
+"BpHwCryptoKey::getKeyslotData",
+"HwCryptoHmac::new",
+"security_vm::ipc_manager::start_keymint_ta"
+],
+"rfn": []
+},
+{
+"t": 4421.248,
+"rt": 4421.561,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 16,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::setupPreconnectedClient::$_0::operator",
+"ARpcSession_setupPreconnectedClient",
+"authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
+"TrustyDiceIdentification::client_can_access_keyslot",
+"HwCryptoKey::getKeyslotData"
+],
+"rfn": [
+"ARpcServerTrusty_handleConnect",
+"RpcServer::on_new_connection"
+]
+},
+{
+"t": 4421.674,
+"rt": 4422.27,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 8,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"ARpcServerTrusty_handleConnect",
+"RpcServer::on_new_connection"
+],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
+"TrustyDiceIdentification::client_can_access_keyslot"
+]
+},
+{
+"t": 4421.966,
+"rt": 4422.689,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 8,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::addOutgoingConnection",
+"android::RpcSession::setupPreconnectedClient::$_0::operator",
+"ARpcSession_setupPreconnectedClient",
+"authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
+"TrustyDiceIdentification::client_can_access_keyslot"
+],
+"rfn": [
+"android::RpcSession::preJoinSetup",
+"ARpcServerTrusty_handleConnect",
+"RpcServer::on_new_connection"
+]
+},
+{
+"t": 4425.192,
+"rt": 4425.657,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"ARpcSession_setupPreconnectedClient",
+"authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
+"TrustyDiceIdentification::client_can_access_keyslot",
+"HwCryptoKey::getKeyslotData"
+],
+"rfn": []
+},
+{
+"t": 4425.789,
+"rt": 4426.2,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 40,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
+"TrustyDiceIdentification::client_can_access_keyslot"
+],
+"re": 1
+},
+{
+"t": 4426.339,
+"rt": 4426.757,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"ARpcSession_setupPreconnectedClient",
+"authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
+"TrustyDiceIdentification::client_can_access_keyslot",
+"HwCryptoKey::getKeyslotData"
+],
+"rfn": []
+},
+{
+"t": 4429.058,
+"rt": 4429.523,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 72,
+"kind": "setup",
+"method": "",
+"vcpu": 1,
+"fn": [],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
+"TrustyDiceIdentification::client_can_access_keyslot"
+],
+"re": 1
+},
+{
+"t": 4429.772,
+"rt": 4430.39,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 1,
+"fn": [
+"ARpcSession_setupPreconnectedClient",
+"authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
+"TrustyDiceIdentification::client_can_access_keyslot",
+"HwCryptoKey::getKeyslotData"
+],
+"rfn": []
+},
+{
+"t": 4430.557,
+"rt": 4433.222,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 1,
+"fn": [],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
+"TrustyDiceIdentification::client_can_access_keyslot"
+],
+"re": 1
+},
+{
+"t": 4433.596,
+"rt": 4434.027,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 56,
+"kind": "descriptor",
+"method": "",
+"vcpu": 1,
+"fn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"IAuthMgrDICEPolicyMatching::try_from",
+"authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
+"TrustyDiceIdentification::client_can_access_keyslot"
+],
+"rfn": []
+},
+{
+"t": 4434.43,
+"rt": 4436.378,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 1,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"IAuthMgrDICEPolicyMatching::try_from"
+]
+},
+{
+"t": 4436.768,
+"rt": 4438.298,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 168,
+"kind": "descriptor",
+"method": "",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"IAuthMgrDICEPolicyMatching::try_from"
+],
+"re": 1
+},
+{
+"t": 4438.775,
+"rt": 4441.273,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 196,
+"kind": "call",
+"method": "IAuthMgrDICEPolicyMatching.getClientMetaData",
+"vcpu": 1,
+"fn": [
+"BpAuthMgrDICEPolicyMatching::getClientMetaData",
+"TrustyDiceIdentification::client_can_access_keyslot",
+"HwCryptoKey::getKeyslotData"
+],
+"rfn": []
+},
+{
+"t": 4441.729,
+"rt": 4442.135,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 1,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"BpAuthMgrDICEPolicyMatching::getClientMetaData",
+"TrustyDiceIdentification::client_can_access_keyslot",
+"HwCryptoKey::getKeyslotData"
+]
+},
+{
+"t": 4442.614,
+"rt": 4445.534,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 140,
+"kind": "reply",
+"method": "IAuthMgrDICEPolicyMatching.getClientMetaData",
+"vcpu": 1,
+"fn": [],
+"rfn": [
+"BpAuthMgrDICEPolicyMatching::getClientMetaData",
+"TrustyDiceIdentification::client_can_access_keyslot",
+"HwCryptoKey::getKeyslotData"
+],
+"re": 1
+},
+{
+"t": 4542.265,
+"rt": 4564.636,
+"from": "s-el0-hwcryptohal",
+"to": "vm-el0-keymint",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"BpHwCryptoKey::getKeyslotData",
+"HwCryptoHmac::new",
+"security_vm::ipc_manager::start_keymint_ta"
+]
+},
+{
+"t": 4542.784,
+"rt": 4565.233,
+"from": "s-el0-hwcryptohal",
+"to": "vm-el0-keymint",
+"bytes": 60,
+"kind": "reply",
+"method": "IHwCryptoKey.getKeyslotData",
+"vcpu": 2,
+"fn": [],
+"rfn": [
+"BpHwCryptoKey::getKeyslotData",
+"HwCryptoHmac::new",
+"security_vm::ipc_manager::start_keymint_ta"
+],
+"re": 1
+},
+{
+"t": 4566.919,
+"rt": 4573.005,
+"from": "vm-el0-keymint",
+"to": "s-el0-hwcryptohal",
+"bytes": 56,
+"kind": "descriptor",
+"method": "IHwCryptoKey.getKeyslotData",
+"vcpu": 0,
+"fn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"IOpaqueKey::try_from",
+"BpHwCryptoKey::read_response_getKeyslotData",
+"BpHwCryptoKey::getKeyslotData"
+],
+"rfn": []
+},
+{
+"t": 4573.28,
+"rt": 4582.639,
+"from": "s-el0-hwcryptohal",
+"to": "vm-el0-keymint",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"IOpaqueKey::try_from"
+]
+},
+{
+"t": 4573.718,
+"rt": 4583.867,
+"from": "s-el0-hwcryptohal",
+"to": "vm-el0-keymint",
+"bytes": 140,
+"kind": "descriptor",
+"method": "IHwCryptoKey.getKeyslotData",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"IOpaqueKey::try_from"
+],
+"re": 1
+},
+{
+"t": 5124.16,
+"rt": 5133.281,
+"from": "vm-el0-authmgr-fe",
+"to": "s-el0-authmgr-be",
+"bytes": 33,
+"kind": "",
+"method": "",
+"vcpu": 0,
+"fn": [
+"TrustyConnectionToAuthorize::send",
+"AuthMgrAccessor::try_authorize_connection",
+"AuthMgrAccessor::addConnection"
+],
+"rfn": [
+"AuthMgrService::on_message",
+"AuthMgrService::on_new_connection"
+]
+},
+{
+"t": 5124.491,
+"rt": 5133.826,
+"from": "vm-el0-authmgr-fe",
+"to": "s-el0-authmgr-be",
+"bytes": 980,
+"kind": "call",
+"method": "IAuthMgrAuthorization.authorizeAndConnectClientToTrustedService",
+"vcpu": 0,
+"fn": [
+"BpAuthMgrAuthorization::authorizeAndConnectClientToTrustedService",
+"AuthMgrAccessor::try_authorize_connection",
+"AuthMgrAccessor::addConnection"
+],
+"rfn": []
+},
+{
+"t": 5182.773,
+"rt": 5188.707,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-storage",
+"bytes": 556,
+"kind": "call",
+"method": "IStorageSession.openFile",
+"vcpu": 2,
+"fn": [
+"BpStorageSession::openFile",
+"Session::read_file",
+"SecureStorage::read",
+"authmgr_be::authorization::read_persistent_client_context",
+"AuthMgrBE::handle_client_in_persistent_storage"
+],
+"rfn": []
+},
+{
+"t": 5189.258,
+"rt": 5190.013,
+"from": "s-el0-storage",
+"to": "s-el0-authmgr-be",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"BpStorageSession::openFile",
+"Session::read_file",
+"SecureStorage::read"
+]
+},
+{
+"t": 5189.397,
+"rt": 5190.413,
+"from": "s-el0-storage",
+"to": "s-el0-authmgr-be",
+"bytes": 60,
+"kind": "reply",
+"method": "IStorageSession.openFile",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"BpStorageSession::openFile",
+"Session::read_file",
+"SecureStorage::read"
+],
+"re": 1
+},
+{
+"t": 5190.647,
+"rt": 5193.423,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-storage",
+"bytes": 56,
+"kind": "descriptor",
+"method": "IStorageSession.openFile",
+"vcpu": 0,
+"fn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"BpStorageSession::openFile",
+"Session::read_file",
+"SecureStorage::read"
+],
+"rfn": []
+},
+{
+"t": 5193.739,
+"rt": 5194.363,
+"from": "s-el0-storage",
+"to": "s-el0-authmgr-be",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 1,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"BpStorageSession::openFile"
+]
+},
+{
+"t": 5193.84,
+"rt": 5196.767,
+"from": "s-el0-storage",
+"to": "s-el0-authmgr-be",
+"bytes": 128,
+"kind": "descriptor",
+"method": "IStorageSession.openFile",
+"vcpu": 1,
+"fn": [],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"BpStorageSession::openFile"
+],
+"re": 1
+},
+{
+"t": 5197.027,
+"rt": 5197.564,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-storage",
+"bytes": 148,
+"kind": "call",
+"method": "IFile.getSize",
+"vcpu": 0,
+"fn": [
+"BpFile::getSize",
+"Session::read_file",
+"SecureStorage::read",
+"authmgr_be::authorization::read_persistent_client_context",
+"AuthMgrBE::handle_client_in_persistent_storage"
+],
+"rfn": []
+},
+{
+"t": 5197.934,
+"rt": 5198.653,
+"from": "s-el0-storage",
+"to": "s-el0-authmgr-be",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"BpFile::getSize",
+"Session::read_file",
+"SecureStorage::read"
+]
+},
+{
+"t": 5198.021,
+"rt": 5201.903,
+"from": "s-el0-storage",
+"to": "s-el0-authmgr-be",
+"bytes": 48,
+"kind": "reply",
+"method": "IFile.getSize",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"BpFile::getSize",
+"Session::read_file",
+"SecureStorage::read"
+],
+"re": 1
+},
+{
+"t": 5202.583,
+"rt": 5206.759,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-storage",
+"bytes": 164,
+"kind": "call",
+"method": "IFile.read",
+"vcpu": 2,
+"fn": [
+"BpFile::read",
+"Session::read_file",
+"SecureStorage::read",
+"authmgr_be::authorization::read_persistent_client_context",
+"AuthMgrBE::handle_client_in_persistent_storage"
+],
+"rfn": []
+},
+{
+"t": 5209.119,
+"rt": 5209.909,
+"from": "s-el0-storage",
+"to": "s-el0-authmgr-be",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"BpFile::read",
+"Session::read_file",
+"SecureStorage::read"
+]
+},
+{
+"t": 5209.26,
+"rt": 5217.457,
+"from": "s-el0-storage",
+"to": "s-el0-authmgr-be",
+"bytes": 128,
+"kind": "reply",
+"method": "IFile.read",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"BpFile::read",
+"Session::read_file",
+"SecureStorage::read"
+],
+"re": 1
+},
+{
+"t": 5217.826,
+"rt": 5220.225,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-storage",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 1,
+"fn": [
+"android::RpcState::maybeSendDecStrong",
+"virtual thunk to ABpBinder::~ABpBinder",
+"AIBinder_decStrong",
+"ptr::drop_in_place",
+"Session::read_file"
+],
+"rfn": []
+},
+{
+"t": 5225.874,
+"rt": 5226.797,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 16,
+"kind": "setup",
+"method": "",
+"vcpu": 5,
+"fn": [
+"android::RpcSession::setupPreconnectedClient::$_0::operator",
+"ARpcSession_setupPreconnectedClient",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service",
+"AuthMgrAuthorizationRPCService::authorizeAndConnectClientToTrustedService"
+],
+"rfn": [
+"ARpcServerTrusty_handleConnect"
+]
+},
+{
+"t": 5233.285,
+"rt": 5234.459,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 8,
+"kind": "setup",
+"method": "",
+"vcpu": 1,
+"fn": [
+"ARpcServerTrusty_handleConnect"
+],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service"
+]
+},
+{
+"t": 5233.481,
+"rt": 5234.362,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 8,
+"kind": "setup",
+"method": "",
+"vcpu": 6,
+"fn": [
+"android::RpcSession::addOutgoingConnection",
+"android::RpcSession::setupPreconnectedClient::$_0::operator",
+"ARpcSession_setupPreconnectedClient",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service"
+],
+"rfn": [
+"android::RpcSession::preJoinSetup",
+"ARpcServerTrusty_handleConnect"
+]
+},
+{
+"t": 5234.655,
+"rt": 5238.326,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 6,
+"fn": [
+"ARpcSession_setupPreconnectedClient",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service",
+"AuthMgrAuthorizationRPCService::authorizeAndConnectClientToTrustedService"
+],
+"rfn": []
+},
+{
+"t": 5238.543,
+"rt": 5246.78,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 40,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service"
+],
+"re": 1
+},
+{
+"t": 5249.314,
+"rt": 5250.057,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"ARpcSession_setupPreconnectedClient",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service",
+"AuthMgrAuthorizationRPCService::authorizeAndConnectClientToTrustedService"
+],
+"rfn": []
+},
+{
+"t": 5250.289,
+"rt": 5254.359,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 72,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service"
+],
+"re": 1
+},
+{
+"t": 5254.582,
+"rt": 5256.842,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 1,
+"fn": [
+"ARpcSession_setupPreconnectedClient",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service",
+"AuthMgrAuthorizationRPCService::authorizeAndConnectClientToTrustedService"
+],
+"rfn": []
+},
+{
+"t": 5257.055,
+"rt": 5257.858,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service"
+],
+"re": 1
+},
+{
+"t": 5258.189,
+"rt": 5258.802,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 56,
+"kind": "descriptor",
+"method": "",
+"vcpu": 1,
+"fn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"ITrustedServicesHandover::try_from",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service"
+],
+"rfn": []
+},
+{
+"t": 5260.785,
+"rt": 5261.319,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 1,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"ITrustedServicesHandover::try_from"
+]
+},
+{
+"t": 5261.747,
+"rt": 5262.341,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 140,
+"kind": "descriptor",
+"method": "",
+"vcpu": 1,
+"fn": [],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"ITrustedServicesHandover::try_from"
+],
+"re": 1
+},
+{
+"t": 5262.708,
+"rt": 5265.543,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 188,
+"kind": "call",
+"method": "ITrustedServicesHandover.handoverConnection",
+"vcpu": 1,
+"fn": [
+"BpTrustedServicesHandover::handoverConnection",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service",
+"AuthMgrAuthorizationRPCService::authorizeAndConnectClientToTrustedService"
+],
+"rfn": []
+},
+{
+"t": 5266.26,
+"rt": 5266.828,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"BpTrustedServicesHandover::handoverConnection",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service"
+]
+},
+{
+"t": 5269.393,
+"rt": 5270.388,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 40,
+"kind": "reply",
+"method": "ITrustedServicesHandover.handoverConnection",
+"vcpu": 2,
+"fn": [],
+"rfn": [
+"BpTrustedServicesHandover::handoverConnection",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service"
+],
+"re": 1
+},
+{
+"t": 5338.154,
+"rt": 5357.27,
+"from": "s-el0-authmgr-be",
+"to": "vm-el0-authmgr-fe",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 5,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"BpAuthMgrAuthorization::authorizeAndConnectClientToTrustedService",
+"AuthMgrAccessor::try_authorize_connection",
+"AuthMgrAccessor::addConnection"
+]
+},
+{
+"t": 5342.431,
+"rt": 5357.873,
+"from": "s-el0-authmgr-be",
+"to": "vm-el0-authmgr-fe",
+"bytes": 40,
+"kind": "reply",
+"method": "IAuthMgrAuthorization.authorizeAndConnectClientToTrustedService",
+"vcpu": 5,
+"fn": [],
+"rfn": [
+"BpAuthMgrAuthorization::authorizeAndConnectClientToTrustedService",
+"AuthMgrAccessor::try_authorize_connection",
+"AuthMgrAccessor::addConnection"
+],
+"re": 1
+},
+{
+"t": 5845.203,
+"rt": 5846.073,
+"from": "vm-el0-authmgr-fe",
+"to": "vm-el0-gatekeeper",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong",
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": [
+"BpTrustyAccessor::addConnection",
+"service_manager::fd_from_accessor"
+]
+},
+{
+"t": 5846.402,
+"rt": 5857.441,
+"from": "vm-el0-authmgr-fe",
+"to": "vm-el0-gatekeeper",
+"bytes": 60,
+"kind": "reply",
+"method": "ITrustyAccessor.addConnection",
+"vcpu": 0,
+"fn": [
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": [
+"BpTrustyAccessor::addConnection",
+"service_manager::fd_from_accessor"
+],
+"re": 1
+},
+{
+"t": 5862.156,
+"rt": 5864.711,
+"from": "vm-el0-gatekeeper",
+"to": "s-el0-hwcryptohal",
+"bytes": 16,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::initAndAddConnection",
+"android::RpcSession::setupPreconnectedClient::$_0::operator",
+"ARpcSession_setupPreconnectedClient"
+],
+"rfn": [
+"ARpcServerTrusty_handleConnect"
+]
+},
+{
+"t": 5864.833,
+"rt": 5872.05,
+"from": "s-el0-hwcryptohal",
+"to": "vm-el0-gatekeeper",
+"bytes": 8,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"ARpcServerTrusty_handleConnect"
+],
+"rfn": [
+"ARpcSession_setupPreconnectedClient"
+]
+},
+{
+"t": 5871.815,
+"rt": 5874.024,
+"from": "vm-el0-gatekeeper",
+"to": "s-el0-hwcryptohal",
+"bytes": 8,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::addOutgoingConnection",
+"android::RpcSession::initAndAddConnection",
+"android::RpcSession::setupPreconnectedClient::$_0::operator",
+"ARpcSession_setupPreconnectedClient"
+],
+"rfn": [
+"android::RpcSession::preJoinSetup",
+"ARpcServerTrusty_handleConnect"
+]
+},
+{
+"t": 5877.6,
+"rt": 5881.448,
+"from": "vm-el0-gatekeeper",
+"to": "s-el0-hwcryptohal",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::getRemoteMaxThreads",
+"ARpcSession_setupPreconnectedClient"
+],
+"rfn": []
+},
+{
+"t": 5881.69,
+"rt": 5889.44,
+"from": "s-el0-hwcryptohal",
+"to": "vm-el0-gatekeeper",
+"bytes": 40,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"android::RpcSession::getRemoteMaxThreads",
+"ARpcSession_setupPreconnectedClient"
+],
+"re": 1
+},
+{
+"t": 5889.716,
+"rt": 5892.454,
+"from": "vm-el0-gatekeeper",
+"to": "s-el0-hwcryptohal",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::readId",
+"ARpcSession_setupPreconnectedClient"
+],
+"rfn": []
+},
+{
+"t": 5892.586,
+"rt": 5899.656,
+"from": "s-el0-hwcryptohal",
+"to": "vm-el0-gatekeeper",
+"bytes": 72,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"android::RpcSession::readId",
+"ARpcSession_setupPreconnectedClient"
+],
+"re": 1
+},
+{
+"t": 5900.506,
+"rt": 5902.697,
+"from": "vm-el0-gatekeeper",
+"to": "s-el0-hwcryptohal",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"ARpcSession_setupPreconnectedClient"
+],
+"rfn": []
+},
+{
+"t": 5904.229,
+"rt": 5910.686,
+"from": "s-el0-hwcryptohal",
+"to": "vm-el0-gatekeeper",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"ARpcSession_setupPreconnectedClient"
+],
+"re": 1
+},
+{
+"t": 5914.499,
+"rt": 5917.157,
+"from": "vm-el0-gatekeeper",
+"to": "s-el0-hwcryptohal",
+"bytes": 56,
+"kind": "descriptor",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"IHwCryptoKey::try_from"
+],
+"rfn": []
+},
+{
+"t": 5917.64,
+"rt": 5927.506,
+"from": "s-el0-hwcryptohal",
+"to": "vm-el0-gatekeeper",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"IHwCryptoKey::try_from"
+]
+},
+{
+"t": 5918.058,
+"rt": 5928.418,
+"from": "s-el0-hwcryptohal",
+"to": "vm-el0-gatekeeper",
+"bytes": 144,
+"kind": "descriptor",
+"method": "",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"IHwCryptoKey::try_from"
+],
+"re": 1
+}
+],
+"events": [
+{
+"t": 274.55,
+"who": "vm-el0-authmgr-fe",
+"call": "connect",
+"ret": 1000,
+"fn": [
+"vmm_obj_map_ro",
+"vmm_obj::get_vmm_obj",
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 902.666,
+"who": "vm-el0-authmgr-fe",
+"call": "port_create",
+"ret": 1000,
+"fn": [
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 940.958,
+"who": "vm-el0-authmgr-fe",
+"call": "connect",
+"ret": 1001,
+"fn": [
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 952.475,
+"who": "s-el0-authmgr-be",
+"call": "accept2",
+"ret": 1004,
+"fn": []
+},
+{
+"t": 973.948,
+"who": "s-el0-authmgr-be",
+"call": "dup",
+"ret": 1005,
+"fn": [
+"ARpcServerTrusty_handleConnect",
+"AuthMgrService::on_message",
+"AuthMgrService::on_new_connection"
+]
+},
+{
+"t": 1008.791,
+"who": "s-el0-authmgr-be",
+"call": "dup",
+"ret": 1006,
+"fn": [
+"AuthMgrService::on_message",
+"AuthMgrService::on_new_connection"
+]
+},
+{
+"t": 1350.891,
+"who": "vm-el0-gatekeeper",
+"call": "connect",
+"ret": null,
+"fn": []
+},
+{
+"t": 1389.804,
+"who": "vm-el0-keymint",
+"call": "connect",
+"ret": 1000,
+"fn": [
+"bssl::CRYPTO_sysrand",
+"bssl::BCM_rand_bytes_with_additional_data",
+"RAND_bytes",
+"openssl::rand::rand_bytes"
+]
+},
+{
+"t": 1409.581,
+"who": "vm-el0-keymint",
+"call": "connect",
+"ret": null,
+"fn": [
+"security_vm::ipc_manager::start_keymint_ta"
+]
+},
+{
+"t": 1852.427,
+"who": "vm-el0-authmgr-fe",
+"call": "connect",
+"ret": 1001,
+"fn": [
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 1859.943,
+"who": "s-el0-authmgr-be",
+"call": "accept2",
+"ret": 1004,
+"fn": []
+},
+{
+"t": 1866.79,
+"who": "s-el0-authmgr-be",
+"call": "dup",
+"ret": 1005,
+"fn": [
+"ARpcServerTrusty_handleConnect",
+"AuthMgrService::on_message",
+"AuthMgrService::on_new_connection"
+]
+},
+{
+"t": 1884.534,
+"who": "s-el0-authmgr-be",
+"call": "dup",
+"ret": 1006,
+"fn": [
+"AuthMgrService::on_message",
+"AuthMgrService::on_new_connection"
+]
+},
+{
+"t": 2965.353,
+"who": "vm-el0-authmgr-fe",
+"call": "port_create",
+"ret": 1002,
+"fn": [
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 2966.683,
+"who": "vm-el0-authmgr-fe",
+"call": "port_create",
+"ret": 1003,
+"fn": [
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 2967.82,
+"who": "vm-el0-authmgr-fe",
+"call": "port_create",
+"ret": 1004,
+"fn": [
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 2968.155,
+"who": "vm-el0-authmgr-fe",
+"call": "port_create",
+"ret": 1005,
+"fn": [
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 2972.949,
+"who": "vm-el0-authmgr-fe",
+"call": "port_create",
+"ret": 1006,
+"fn": [
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 2980.49,
+"who": "vm-el0-authmgr-fe",
+"call": "accept",
+"ret": 1008,
+"fn": [
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 2983.536,
+"who": "vm-el0-authmgr-fe",
+"call": "dup",
+"ret": 1009,
+"fn": [
+"android::RpcServerTrusty::handleConnectInternal",
+"RpcServer::on_connect",
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 2993.363,
+"who": "vm-el0-authmgr-fe",
+"call": "connect",
+"ret": 1010,
+"fn": [
+"bssl::CRYPTO_sysrand",
+"bssl::BCM_rand_bytes_with_additional_data",
+"android::RpcServerTrusty::handleConnectInternal",
+"RpcServer::on_connect"
+]
+},
+{
+"t": 3017.499,
+"who": "vm-el0-authmgr-fe",
+"call": "accept",
+"ret": 1010,
+"fn": [
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 3018.388,
+"who": "vm-el0-authmgr-fe",
+"call": "dup",
+"ret": 1011,
+"fn": [
+"android::RpcServerTrusty::handleConnectInternal",
+"RpcServer::on_connect",
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 3552.4,
+"who": "vm-el0-authmgr-fe",
+"call": "connect",
+"ret": 1012,
+"fn": [
+"AuthMgrAccessor::try_authorize_connection",
+"AuthMgrAccessor::addConnection"
+]
+},
+{
+"t": 3577.412,
+"who": "s-el0-authmgr-be",
+"call": "accept2",
+"ret": 1004,
+"fn": []
+},
+{
+"t": 3597.749,
+"who": "s-el0-authmgr-be",
+"call": "dup",
+"ret": 1007,
+"fn": [
+"AuthMgrService::on_new_connection"
+]
+},
+{
+"t": 3661.827,
+"who": "s-el0-authmgr-be",
+"call": "connect",
+"ret": 1004,
+"fn": [
+"rpcbinder::session::request_fd_wrapper",
+"android::RpcSession::setupPreconnectedClient::$_0::operator",
+"ARpcSession_setupPreconnectedClient",
+"DeviceInformation::handover_client_connection"
+]
+},
+{
+"t": 3662.131,
+"who": "s-el0-hwcryptohal",
+"call": "accept2",
+"ret": 1006,
+"fn": []
+},
+{
+"t": 3662.487,
+"who": "s-el0-hwcryptohal",
+"call": "dup",
+"ret": 1007,
+"fn": [
+"ARpcServerTrusty_handleConnect"
+]
+},
+{
+"t": 3701.311,
+"who": "s-el0-authmgr-be",
+"call": "dup",
+"ret": 1008,
+"fn": [
+"AParcel_writeParcelFileDescriptor",
+"ParcelFileDescriptor::serialize",
+"BpTrustedServicesHandover::handoverConnection",
+"DeviceInformation::handover_client_connection"
+]
+},
+{
+"t": 3702.237,
+"who": "s-el0-hwcryptohal",
+"call": "dup",
+"ret": 1010,
+"fn": [
+"android::os::ParcelFileDescriptor::readFromParcel",
+"AParcel_readParcelFileDescriptor",
+"ParcelFileDescriptor::deserialize_option"
+]
+},
+{
+"t": 3702.355,
+"who": "s-el0-hwcryptohal",
+"call": "dup",
+"ret": 1012,
+"fn": []
+},
+{
+"t": 3706.377,
+"who": "s-el0-hwcryptohal",
+"call": "dup",
+"ret": 1008,
+"fn": [
+"ARpcServerTrusty_handleConnect"
+]
+},
+{
+"t": 4042.095,
+"who": "vm-el0-authmgr-fe",
+"call": "dup",
+"ret": 1013,
+"fn": [
+"AParcel_writeParcelFileDescriptor",
+"ParcelFileDescriptor::serialize"
+]
+},
+{
+"t": 4124.131,
+"who": "vm-el0-keymint",
+"call": "dup",
+"ret": 1002,
+"fn": [
+"android::os::ParcelFileDescriptor::readFromParcel",
+"AParcel_readParcelFileDescriptor",
+"ParcelFileDescriptor::deserialize_option",
+"BpTrustyAccessor::read_response_addConnection"
+]
+},
+{
+"t": 4420.705,
+"who": "s-el0-hwcryptohal",
+"call": "connect",
+"ret": 1006,
+"fn": [
+"rpcbinder::session::request_fd_wrapper",
+"android::RpcSession::setupPreconnectedClient::$_0::operator",
+"ARpcSession_setupPreconnectedClient",
+"authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service"
+]
+},
+{
+"t": 4420.92,
+"who": "s-el0-authmgr-be",
+"call": "accept2",
+"ret": 1004,
+"fn": []
+},
+{
+"t": 4421.041,
+"who": "s-el0-authmgr-be",
+"call": "dup",
+"ret": 1007,
+"fn": [
+"ARpcServerTrusty_handleConnect",
+"RpcServer::on_new_connection"
+]
+},
+{
+"t": 4584.958,
+"who": "vm-el0-keymint",
+"call": "connect",
+"ret": 1000,
+"fn": [
+"vmm_obj_map_ro",
+"vmm_obj::get_vmm_obj",
+"security_vm::ipc_manager::start_keymint_ta"
+]
+},
+{
+"t": 5114.828,
+"who": "vm-el0-authmgr-fe",
+"call": "connect",
+"ret": 1012,
+"fn": [
+"AuthMgrAccessor::try_authorize_connection",
+"AuthMgrAccessor::addConnection"
+]
+},
+{
+"t": 5122.22,
+"who": "s-el0-authmgr-be",
+"call": "accept2",
+"ret": 1004,
+"fn": []
+},
+{
+"t": 5133.412,
+"who": "s-el0-authmgr-be",
+"call": "dup",
+"ret": 1007,
+"fn": [
+"AuthMgrService::on_new_connection"
+]
+},
+{
+"t": 5221.751,
+"who": "s-el0-authmgr-be",
+"call": "connect",
+"ret": 1004,
+"fn": [
+"rpcbinder::session::request_fd_wrapper",
+"android::RpcSession::setupPreconnectedClient::$_0::operator",
+"ARpcSession_setupPreconnectedClient",
+"DeviceInformation::handover_client_connection"
+]
+},
+{
+"t": 5222.144,
+"who": "s-el0-hwcryptohal",
+"call": "accept2",
+"ret": 1006,
+"fn": []
+},
+{
+"t": 5222.52,
+"who": "s-el0-hwcryptohal",
+"call": "dup",
+"ret": 1007,
+"fn": [
+"ARpcServerTrusty_handleConnect"
+]
+},
+{
+"t": 5262.537,
+"who": "s-el0-authmgr-be",
+"call": "dup",
+"ret": 1008,
+"fn": [
+"AParcel_writeParcelFileDescriptor",
+"ParcelFileDescriptor::serialize",
+"BpTrustedServicesHandover::handoverConnection",
+"DeviceInformation::handover_client_connection"
+]
+},
+{
+"t": 5265.874,
+"who": "s-el0-hwcryptohal",
+"call": "dup",
+"ret": 1013,
+"fn": [
+"android::os::ParcelFileDescriptor::readFromParcel",
+"AParcel_readParcelFileDescriptor",
+"ParcelFileDescriptor::deserialize_option"
+]
+},
+{
+"t": 5265.947,
+"who": "s-el0-hwcryptohal",
+"call": "dup",
+"ret": 1014,
+"fn": []
+},
+{
+"t": 5269.896,
+"who": "s-el0-hwcryptohal",
+"call": "dup",
+"ret": 1010,
+"fn": [
+"ARpcServerTrusty_handleConnect"
+]
+},
+{
+"t": 5668.681,
+"who": "vm-el0-keymint",
+"call": "port_create",
+"ret": 1000,
+"fn": [
+"security_vm::ipc_manager::start_keymint_ta"
+]
+},
+{
+"t": 5668.915,
+"who": "vm-el0-keymint",
+"call": "port_create",
+"ret": 1001,
+"fn": [
+"security_vm::ipc_manager::start_keymint_ta"
+]
+},
+{
+"t": 5668.976,
+"who": "vm-el0-keymint",
+"call": "port_create",
+"ret": 1003,
+"fn": [
+"security_vm::ipc_manager::start_keymint_ta"
+]
+},
+{
+"t": 5669.01,
+"who": "vm-el0-keymint",
+"call": "port_create",
+"ret": 1004,
+"fn": [
+"security_vm::ipc_manager::start_keymint_ta"
+]
+},
+{
+"t": 5669.036,
+"who": "vm-el0-keymint",
+"call": "port_create",
+"ret": 1005,
+"fn": [
+"security_vm::ipc_manager::start_keymint_ta"
+]
+},
+{
+"t": 5693.869,
+"who": "vm-el0-authmgr-fe",
+"call": "dup",
+"ret": 1013,
+"fn": [
+"AParcel_writeParcelFileDescriptor",
+"ParcelFileDescriptor::serialize"
+]
+},
+{
+"t": 5860.32,
+"who": "vm-el0-gatekeeper",
+"call": "dup",
+"ret": 1002,
+"fn": [
+"android::os::ParcelFileDescriptor::readFromParcel",
+"AParcel_readParcelFileDescriptor",
+"ParcelFileDescriptor::deserialize_option",
+"BpTrustyAccessor::read_response_addConnection"
+]
+}
+],
+"summary": {
+"el2_entries": 46278,
+"el3_entries": 2025,
+"vm_ffa_tx": 81,
+"s_el2_entries": 6316,
+"notif_get": 229,
+"host_ffa_run": 516,
+"vm_ffa_rx": 81,
+"ms": 6052.4
+},
+"apps": [
+"NS authmgr-fe",
+"NS gatekeeper",
+"NS keymint",
+"S authmgr-be",
+"S hwcryptohal",
+"S storage"
+],
+"log": {
+"vm-el0-authmgr-fe": [
+378,
+4393.4
+],
+"vm-el0-gatekeeper": [
+20,
+1063.2
+],
+"vm-el0-keymint": [
+167,
+1730.1
+],
+"s-el0-authmgr-be": [
+176,
+244.5
+],
+"s-el0-hwcryptohal": [
+175,
+90.4
+]
+}
+},
+"first": {
+"run": "run.21.bin.xz",
+"ms": 1857.7,
+"msgs": [
+{
+"t": 38.775,
+"rt": 42.405,
+"from": "vm-el0-keymint",
+"to": "s-el0-hwcryptohal",
+"bytes": 696,
+"kind": "call",
+"method": "IHwCryptoKey.deriveDicePolicyBoundKey",
+"vcpu": 0,
+"fn": [
+"BpHwCryptoKey::deriveDicePolicyBoundKey",
+"VmRetrieveKeyMaterial::derive_dice_policy_bound_key",
+"VmRetrieveKeyMaterial::kek_context_is_outdated",
+"KeyMintTa::keyblob_parse_decrypt_backlevel",
+"KeyMintTa::keyblob_parse_decrypt"
+],
+"rfn": []
+},
+{
+"t": 43.651,
+"rt": 43.965,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-hwcrypto",
+"bytes": 92,
+"kind": "call",
+"method": "Hwkey.derive",
+"vcpu": 0,
+"fn": [
+"Hwkey::derive",
+"TrustyDeviceKeys::derive_caller_unique_key",
+"EncryptionHeader::derive_raw_service_encryption_key",
+"EncryptionHeader::decrypt_content_service_encryption_key",
+"HwCryptoKey::derive_dice_policy_bound_key"
+],
+"rfn": []
+},
+{
+"t": 44.147,
+"rt": 46.049,
+"from": "s-el0-hwcrypto",
+"to": "s-el0-hwcryptohal",
+"bytes": 92,
+"kind": "reply",
+"method": "Hwkey.derive",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"Hwkey::derive",
+"TrustyDeviceKeys::derive_caller_unique_key",
+"EncryptionHeader::derive_raw_service_encryption_key"
+],
+"re": 1
+},
+{
+"t": 47.126,
+"rt": 47.443,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 16,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::setupPreconnectedClient::$_0::operator",
+"ARpcSession_setupPreconnectedClient",
+"authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
+"TrustyDiceIdentification::check_client_policy",
+"TrustyClientIdentificationImpl::check_client_policy"
+],
+"rfn": [
+"ARpcServerTrusty_handleConnect",
+"RpcServer::on_new_connection"
+]
+},
+{
+"t": 47.576,
+"rt": 48.079,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 8,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"ARpcServerTrusty_handleConnect",
+"RpcServer::on_new_connection"
+],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
+"TrustyDiceIdentification::check_client_policy"
+]
+},
+{
+"t": 47.855,
+"rt": 51.044,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 8,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::addOutgoingConnection",
+"android::RpcSession::setupPreconnectedClient::$_0::operator",
+"ARpcSession_setupPreconnectedClient",
+"authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
+"TrustyDiceIdentification::check_client_policy"
+],
+"rfn": [
+"android::RpcSession::preJoinSetup",
+"ARpcServerTrusty_handleConnect",
+"RpcServer::on_new_connection"
+]
+},
+{
+"t": 51.743,
+"rt": 54.694,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 1,
+"fn": [
+"ARpcSession_setupPreconnectedClient",
+"authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
+"TrustyDiceIdentification::check_client_policy",
+"TrustyClientIdentificationImpl::check_client_policy",
+"HwCryptoKey::derive_dice_policy_bound_key"
+],
+"rfn": []
+},
+{
+"t": 55.158,
+"rt": 58.48,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 40,
+"kind": "setup",
+"method": "",
+"vcpu": 2,
+"fn": [],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
+"TrustyDiceIdentification::check_client_policy"
+],
+"re": 1
+},
+{
+"t": 58.848,
+"rt": 59.838,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 2,
+"fn": [
+"ARpcSession_setupPreconnectedClient",
+"authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
+"TrustyDiceIdentification::check_client_policy",
+"TrustyClientIdentificationImpl::check_client_policy",
+"HwCryptoKey::derive_dice_policy_bound_key"
+],
+"rfn": []
+},
+{
+"t": 60.05,
+"rt": 62.326,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 72,
+"kind": "setup",
+"method": "",
+"vcpu": 4,
+"fn": [],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
+"TrustyDiceIdentification::check_client_policy"
+],
+"re": 1
+},
+{
+"t": 62.704,
+"rt": 66.197,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"ARpcSession_setupPreconnectedClient",
+"authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
+"TrustyDiceIdentification::check_client_policy",
+"TrustyClientIdentificationImpl::check_client_policy",
+"HwCryptoKey::derive_dice_policy_bound_key"
+],
+"rfn": []
+},
+{
+"t": 66.374,
+"rt": 66.792,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 5,
+"fn": [],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
+"TrustyDiceIdentification::check_client_policy"
+],
+"re": 1
+},
+{
+"t": 67.042,
+"rt": 67.468,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 56,
+"kind": "descriptor",
+"method": "",
+"vcpu": 5,
+"fn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"IAuthMgrDICEPolicyMatching::try_from",
+"authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
+"TrustyDiceIdentification::check_client_policy"
+],
+"rfn": []
+},
+{
+"t": 67.701,
+"rt": 67.996,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 5,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"IAuthMgrDICEPolicyMatching::try_from"
+]
+},
+{
+"t": 70.251,
+"rt": 70.68,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 168,
+"kind": "descriptor",
+"method": "",
+"vcpu": 5,
+"fn": [],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"IAuthMgrDICEPolicyMatching::try_from"
+],
+"re": 1
+},
+{
+"t": 70.899,
+"rt": 71.321,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 608,
+"kind": "call",
+"method": "IAuthMgrDICEPolicyMatching.matchPolicy",
+"vcpu": 5,
+"fn": [
+"BpAuthMgrDICEPolicyMatching::matchPolicy",
+"TrustyDiceIdentification::check_client_policy",
+"TrustyClientIdentificationImpl::check_client_policy",
+"HwCryptoKey::derive_dice_policy_bound_key",
+"HwCryptoKey::deriveDicePolicyBoundKey"
+],
+"rfn": []
+},
+{
+"t": 72.268,
+"rt": 74.105,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 5,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"BpAuthMgrDICEPolicyMatching::matchPolicy",
+"TrustyDiceIdentification::check_client_policy",
+"TrustyClientIdentificationImpl::check_client_policy"
+]
+},
+{
+"t": 74.553,
+"rt": 74.996,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 44,
+"kind": "reply",
+"method": "IAuthMgrDICEPolicyMatching.matchPolicy",
+"vcpu": 5,
+"fn": [],
+"rfn": [
+"BpAuthMgrDICEPolicyMatching::matchPolicy",
+"TrustyDiceIdentification::check_client_policy",
+"TrustyClientIdentificationImpl::check_client_policy"
+],
+"re": 1
+},
+{
+"t": 82.045,
+"rt": 82.357,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-hwcrypto",
+"bytes": 481,
+"kind": "call",
+"method": "Hwkey.derive",
+"vcpu": 5,
+"fn": [
+"Hwkey::derive",
+"TrustyDeviceKeys::derive_caller_unique_key",
+"HwCryptoKey::derive_dice_policy_bound_key",
+"HwCryptoKey::deriveDicePolicyBoundKey"
+],
+"rfn": []
+},
+{
+"t": 82.525,
+"rt": 82.916,
+"from": "s-el0-hwcrypto",
+"to": "s-el0-hwcryptohal",
+"bytes": 92,
+"kind": "reply",
+"method": "Hwkey.derive",
+"vcpu": 5,
+"fn": [],
+"rfn": [
+"Hwkey::derive",
+"TrustyDeviceKeys::derive_caller_unique_key",
+"HwCryptoKey::derive_dice_policy_bound_key"
+],
+"re": 1
+},
+{
+"t": 83.492,
+"rt": 105.353,
+"from": "s-el0-hwcryptohal",
+"to": "vm-el0-keymint",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 5,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"BpHwCryptoKey::deriveDicePolicyBoundKey",
+"VmRetrieveKeyMaterial::derive_dice_policy_bound_key",
+"VmRetrieveKeyMaterial::kek_context_is_outdated"
+]
+},
+{
+"t": 84.035,
+"rt": 106.263,
+"from": "s-el0-hwcryptohal",
+"to": "vm-el0-keymint",
+"bytes": 72,
+"kind": "reply",
+"method": "IHwCryptoKey.deriveDicePolicyBoundKey",
+"vcpu": 5,
+"fn": [],
+"rfn": [
+"BpHwCryptoKey::deriveDicePolicyBoundKey",
+"VmRetrieveKeyMaterial::derive_dice_policy_bound_key",
+"VmRetrieveKeyMaterial::kek_context_is_outdated"
+],
+"re": 1
+},
+{
+"t": 107.641,
+"rt": 109.978,
+"from": "vm-el0-keymint",
+"to": "s-el0-hwcryptohal",
+"bytes": 56,
+"kind": "descriptor",
+"method": "IHwCryptoKey.deriveDicePolicyBoundKey",
+"vcpu": 0,
+"fn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"IOpaqueKey::try_from",
+"DiceBoundKeyResult::read_from_parcel",
+"DiceBoundKeyResult::deserialize"
+],
+"rfn": []
+},
+{
+"t": 110.22,
+"rt": 131.04,
+"from": "s-el0-hwcryptohal",
+"to": "vm-el0-keymint",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"IOpaqueKey::try_from"
+]
+},
+{
+"t": 110.641,
+"rt": 131.563,
+"from": "s-el0-hwcryptohal",
+"to": "vm-el0-keymint",
+"bytes": 140,
+"kind": "descriptor",
+"method": "IHwCryptoKey.deriveDicePolicyBoundKey",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"IOpaqueKey::try_from"
+],
+"re": 1
+},
+{
+"t": 133.54,
+"rt": 137.803,
+"from": "vm-el0-keymint",
+"to": "s-el0-hwcryptohal",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong",
+"android::RefBase::decStrong const",
+"virtual thunk to ABpBinder::~ABpBinder",
+"android::RefBase::decStrong const",
+"ptr::drop_in_place"
+],
+"rfn": []
+},
+{
+"t": 139.603,
+"rt": 141.931,
+"from": "vm-el0-keymint",
+"to": "s-el0-hwcryptohal",
+"bytes": 696,
+"kind": "call",
+"method": "IHwCryptoKey.deriveDicePolicyBoundKey",
+"vcpu": 0,
+"fn": [
+"BpHwCryptoKey::deriveDicePolicyBoundKey",
+"VmRetrieveKeyMaterial::derive_dice_policy_bound_key",
+"VmRetrieveKeyMaterial::root_kek",
+"KeyMintTa::keyblob_parse_decrypt_backlevel",
+"KeyMintTa::keyblob_parse_decrypt"
+],
+"rfn": []
+},
+{
+"t": 142.852,
+"rt": 143.065,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-hwcrypto",
+"bytes": 92,
+"kind": "call",
+"method": "Hwkey.derive",
+"vcpu": 0,
+"fn": [
+"Hwkey::derive",
+"TrustyDeviceKeys::derive_caller_unique_key",
+"EncryptionHeader::derive_raw_service_encryption_key",
+"EncryptionHeader::decrypt_content_service_encryption_key",
+"HwCryptoKey::derive_dice_policy_bound_key"
+],
+"rfn": []
+},
+{
+"t": 143.174,
+"rt": 143.411,
+"from": "s-el0-hwcrypto",
+"to": "s-el0-hwcryptohal",
+"bytes": 92,
+"kind": "reply",
+"method": "Hwkey.derive",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"Hwkey::derive",
+"TrustyDeviceKeys::derive_caller_unique_key",
+"EncryptionHeader::derive_raw_service_encryption_key"
+],
+"re": 1
+},
+{
+"t": 144.214,
+"rt": 145.879,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 16,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::setupPreconnectedClient::$_0::operator",
+"ARpcSession_setupPreconnectedClient",
+"authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
+"TrustyDiceIdentification::check_client_policy",
+"TrustyClientIdentificationImpl::check_client_policy"
+],
+"rfn": [
+"ARpcServerTrusty_handleConnect",
+"RpcServer::on_new_connection"
+]
+},
+{
+"t": 146.027,
+"rt": 146.712,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 8,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"ARpcServerTrusty_handleConnect",
+"RpcServer::on_new_connection"
+],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
+"TrustyDiceIdentification::check_client_policy"
+]
+},
+{
+"t": 146.439,
+"rt": 147.217,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 8,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::addOutgoingConnection",
+"android::RpcSession::setupPreconnectedClient::$_0::operator",
+"ARpcSession_setupPreconnectedClient",
+"authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
+"TrustyDiceIdentification::check_client_policy"
+],
+"rfn": [
+"android::RpcSession::preJoinSetup",
+"ARpcServerTrusty_handleConnect",
+"RpcServer::on_new_connection"
+]
+},
+{
+"t": 147.539,
+"rt": 147.966,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"ARpcSession_setupPreconnectedClient",
+"authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
+"TrustyDiceIdentification::check_client_policy",
+"TrustyClientIdentificationImpl::check_client_policy",
+"HwCryptoKey::derive_dice_policy_bound_key"
+],
+"rfn": []
+},
+{
+"t": 148.096,
+"rt": 149.844,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 40,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
+"TrustyDiceIdentification::check_client_policy"
+],
+"re": 1
+},
+{
+"t": 149.979,
+"rt": 150.371,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"ARpcSession_setupPreconnectedClient",
+"authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
+"TrustyDiceIdentification::check_client_policy",
+"TrustyClientIdentificationImpl::check_client_policy",
+"HwCryptoKey::derive_dice_policy_bound_key"
+],
+"rfn": []
+},
+{
+"t": 150.499,
+"rt": 150.865,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 72,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
+"TrustyDiceIdentification::check_client_policy"
+],
+"re": 1
+},
+{
+"t": 150.997,
+"rt": 151.446,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"ARpcSession_setupPreconnectedClient",
+"authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
+"TrustyDiceIdentification::check_client_policy",
+"TrustyClientIdentificationImpl::check_client_policy",
+"HwCryptoKey::derive_dice_policy_bound_key"
+],
+"rfn": []
+},
+{
+"t": 151.591,
+"rt": 152.197,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
+"TrustyDiceIdentification::check_client_policy"
+],
+"re": 1
+},
+{
+"t": 155.21,
+"rt": 156.13,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 56,
+"kind": "descriptor",
+"method": "",
+"vcpu": 1,
+"fn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"IAuthMgrDICEPolicyMatching::try_from",
+"authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service",
+"TrustyDiceIdentification::check_client_policy"
+],
+"rfn": []
+},
+{
+"t": 157.966,
+"rt": 158.467,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"IAuthMgrDICEPolicyMatching::try_from"
+]
+},
+{
+"t": 158.827,
+"rt": 159.31,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 168,
+"kind": "descriptor",
+"method": "",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"IAuthMgrDICEPolicyMatching::try_from"
+],
+"re": 1
+},
+{
+"t": 159.523,
+"rt": 159.951,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-authmgr-be",
+"bytes": 608,
+"kind": "call",
+"method": "IAuthMgrDICEPolicyMatching.matchPolicy",
+"vcpu": 0,
+"fn": [
+"BpAuthMgrDICEPolicyMatching::matchPolicy",
+"TrustyDiceIdentification::check_client_policy",
+"TrustyClientIdentificationImpl::check_client_policy",
+"HwCryptoKey::derive_dice_policy_bound_key",
+"HwCryptoKey::deriveDicePolicyBoundKey"
+],
+"rfn": []
+},
+{
+"t": 163.547,
+"rt": 163.895,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 1,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"BpAuthMgrDICEPolicyMatching::matchPolicy",
+"TrustyDiceIdentification::check_client_policy",
+"TrustyClientIdentificationImpl::check_client_policy"
+]
+},
+{
+"t": 164.213,
+"rt": 166.581,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-hwcryptohal",
+"bytes": 44,
+"kind": "reply",
+"method": "IAuthMgrDICEPolicyMatching.matchPolicy",
+"vcpu": 1,
+"fn": [],
+"rfn": [
+"BpAuthMgrDICEPolicyMatching::matchPolicy",
+"TrustyDiceIdentification::check_client_policy",
+"TrustyClientIdentificationImpl::check_client_policy"
+],
+"re": 1
+},
+{
+"t": 178.079,
+"rt": 178.342,
+"from": "s-el0-hwcryptohal",
+"to": "s-el0-hwcrypto",
+"bytes": 481,
+"kind": "call",
+"method": "Hwkey.derive",
+"vcpu": 2,
+"fn": [
+"Hwkey::derive",
+"TrustyDeviceKeys::derive_caller_unique_key",
+"HwCryptoKey::derive_dice_policy_bound_key",
+"HwCryptoKey::deriveDicePolicyBoundKey"
+],
+"rfn": []
+},
+{
+"t": 178.47,
+"rt": 178.97,
+"from": "s-el0-hwcrypto",
+"to": "s-el0-hwcryptohal",
+"bytes": 92,
+"kind": "reply",
+"method": "Hwkey.derive",
+"vcpu": 2,
+"fn": [],
+"rfn": [
+"Hwkey::derive",
+"TrustyDeviceKeys::derive_caller_unique_key",
+"HwCryptoKey::derive_dice_policy_bound_key"
+],
+"re": 1
+},
+{
+"t": 179.386,
+"rt": 198.491,
+"from": "s-el0-hwcryptohal",
+"to": "vm-el0-keymint",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 2,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"BpHwCryptoKey::deriveDicePolicyBoundKey",
+"VmRetrieveKeyMaterial::derive_dice_policy_bound_key",
+"VmRetrieveKeyMaterial::root_kek"
+]
+},
+{
+"t": 179.801,
+"rt": 199.061,
+"from": "s-el0-hwcryptohal",
+"to": "vm-el0-keymint",
+"bytes": 72,
+"kind": "reply",
+"method": "IHwCryptoKey.deriveDicePolicyBoundKey",
+"vcpu": 2,
+"fn": [],
+"rfn": [
+"BpHwCryptoKey::deriveDicePolicyBoundKey",
+"VmRetrieveKeyMaterial::derive_dice_policy_bound_key",
+"VmRetrieveKeyMaterial::root_kek"
+],
+"re": 1
+},
+{
+"t": 199.284,
+"rt": 201.862,
+"from": "vm-el0-keymint",
+"to": "s-el0-hwcryptohal",
+"bytes": 56,
+"kind": "descriptor",
+"method": "IHwCryptoKey.deriveDicePolicyBoundKey",
+"vcpu": 0,
+"fn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"IOpaqueKey::try_from",
+"DiceBoundKeyResult::read_from_parcel",
+"DiceBoundKeyResult::deserialize"
+],
+"rfn": []
+},
+{
+"t": 202.151,
+"rt": 213.155,
+"from": "s-el0-hwcryptohal",
+"to": "vm-el0-keymint",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"IOpaqueKey::try_from"
+]
+},
+{
+"t": 202.567,
+"rt": 214.103,
+"from": "s-el0-hwcryptohal",
+"to": "vm-el0-keymint",
+"bytes": 140,
+"kind": "descriptor",
+"method": "IHwCryptoKey.deriveDicePolicyBoundKey",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"IOpaqueKey::try_from"
+],
+"re": 1
+},
+{
+"t": 216.945,
+"rt": 218.983,
+"from": "vm-el0-keymint",
+"to": "s-el0-hwcryptohal",
+"bytes": 240,
+"kind": "call",
+"method": "IHwCryptoKey.deriveKey",
+"vcpu": 0,
+"fn": [
+"BpHwCryptoKey::deriveKey",
+"VmRetrieveKeyMaterial::root_kek",
+"KeyMintTa::keyblob_parse_decrypt_backlevel",
+"KeyMintTa::keyblob_parse_decrypt",
+"KeyMintTa::begin_operation"
+],
+"rfn": []
+},
+{
+"t": 219.116,
+"rt": 240.016,
+"from": "s-el0-hwcryptohal",
+"to": "vm-el0-keymint",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong",
+"android::Parcel::rpcSetDataReference"
+],
+"rfn": [
+"BpHwCryptoKey::deriveKey",
+"VmRetrieveKeyMaterial::root_kek",
+"KeyMintTa::keyblob_parse_decrypt_backlevel"
+]
+},
+{
+"t": 220.093,
+"rt": 240.094,
+"from": "s-el0-hwcryptohal",
+"to": "vm-el0-keymint",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"BpHwCryptoKey::deriveKey",
+"VmRetrieveKeyMaterial::root_kek",
+"KeyMintTa::keyblob_parse_decrypt_backlevel"
+]
+},
+{
+"t": 220.452,
+"rt": 254.346,
+"from": "s-el0-hwcryptohal",
+"to": "vm-el0-keymint",
+"bytes": 68,
+"kind": "reply",
+"method": "IHwCryptoKey.deriveKey",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"BpHwCryptoKey::deriveKey",
+"VmRetrieveKeyMaterial::root_kek",
+"KeyMintTa::keyblob_parse_decrypt_backlevel"
+],
+"re": 1
+},
+{
+"t": 256.14,
+"rt": 263.637,
+"from": "vm-el0-keymint",
+"to": "s-el0-hwcryptohal",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong",
+"android::RefBase::decStrong const",
+"virtual thunk to ABpBinder::~ABpBinder",
+"android::RefBase::decStrong const",
+"ptr::drop_in_place"
+],
+"rfn": []
+},
+{
+"t": 363.634,
+"rt": 363.914,
+"from": "vm-el0-keymint",
+"to": "vm-el0-authmgr-fe",
+"bytes": 16,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::initAndAddConnection",
+"android::RpcSession::setupPreconnectedClient::$_0::operator",
+"ARpcSession_setupPreconnectedClient",
+"service_manager::setup_trusty_client",
+"security_vm::trusted_hal::new_secure_storage"
+],
+"rfn": [
+"android::RpcServerTrusty::handleConnectInternal",
+"RpcServer::on_connect",
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 364.002,
+"rt": 365.021,
+"from": "vm-el0-authmgr-fe",
+"to": "vm-el0-keymint",
+"bytes": 8,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcServerTrusty::handleConnectInternal",
+"RpcServer::on_connect",
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"service_manager::setup_trusty_client",
+"security_vm::trusted_hal::new_secure_storage"
+]
+},
+{
+"t": 364.316,
+"rt": 365.499,
+"from": "vm-el0-keymint",
+"to": "vm-el0-authmgr-fe",
+"bytes": 8,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::addOutgoingConnection",
+"android::RpcSession::initAndAddConnection",
+"android::RpcSession::setupPreconnectedClient::$_0::operator",
+"ARpcSession_setupPreconnectedClient",
+"service_manager::setup_trusty_client"
+],
+"rfn": [
+"android::RpcSession::preJoinSetup",
+"android::RpcServerTrusty::handleConnectInternal",
+"RpcServer::on_connect"
+]
+},
+{
+"t": 365.788,
+"rt": 366.12,
+"from": "vm-el0-keymint",
+"to": "vm-el0-authmgr-fe",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::getRemoteMaxThreads",
+"ARpcSession_setupPreconnectedClient",
+"service_manager::setup_trusty_client",
+"security_vm::trusted_hal::new_secure_storage",
+"VmSecureDeletionSecretManager::get_factory_reset_secret"
+],
+"rfn": [
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 367.099,
+"rt": 367.443,
+"from": "vm-el0-authmgr-fe",
+"to": "vm-el0-keymint",
+"bytes": 40,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": [
+"android::RpcSession::getRemoteMaxThreads",
+"ARpcSession_setupPreconnectedClient",
+"service_manager::setup_trusty_client"
+],
+"re": 1
+},
+{
+"t": 367.543,
+"rt": 367.825,
+"from": "vm-el0-keymint",
+"to": "vm-el0-authmgr-fe",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::readId",
+"ARpcSession_setupPreconnectedClient",
+"service_manager::setup_trusty_client",
+"security_vm::trusted_hal::new_secure_storage",
+"VmSecureDeletionSecretManager::get_factory_reset_secret"
+],
+"rfn": [
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 367.911,
+"rt": 368.213,
+"from": "vm-el0-authmgr-fe",
+"to": "vm-el0-keymint",
+"bytes": 72,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": [
+"android::RpcSession::readId",
+"ARpcSession_setupPreconnectedClient",
+"service_manager::setup_trusty_client"
+],
+"re": 1
+},
+{
+"t": 368.312,
+"rt": 369.354,
+"from": "vm-el0-keymint",
+"to": "vm-el0-authmgr-fe",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"ARpcSession_setupPreconnectedClient",
+"service_manager::setup_trusty_client",
+"security_vm::trusted_hal::new_secure_storage",
+"VmSecureDeletionSecretManager::get_factory_reset_secret",
+"kmr_common::keyblob::decrypt"
+],
+"rfn": [
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 369.473,
+"rt": 369.764,
+"from": "vm-el0-authmgr-fe",
+"to": "vm-el0-keymint",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"service_manager::setup_trusty_client",
+"security_vm::trusted_hal::new_secure_storage"
+],
+"re": 1
+},
+{
+"t": 370.136,
+"rt": 370.438,
+"from": "vm-el0-keymint",
+"to": "vm-el0-authmgr-fe",
+"bytes": 56,
+"kind": "descriptor",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"ITrustyAccessor::try_from",
+"service_manager::setup_trusty_client",
+"security_vm::trusted_hal::new_secure_storage"
+],
+"rfn": [
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 370.599,
+"rt": 370.849,
+"from": "vm-el0-authmgr-fe",
+"to": "vm-el0-keymint",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong",
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"ITrustyAccessor::try_from"
+]
+},
+{
+"t": 371.055,
+"rt": 371.345,
+"from": "vm-el0-authmgr-fe",
+"to": "vm-el0-keymint",
+"bytes": 92,
+"kind": "descriptor",
+"method": "",
+"vcpu": 0,
+"fn": [
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"ITrustyAccessor::try_from"
+],
+"re": 1
+},
+{
+"t": 371.78,
+"rt": 372.061,
+"from": "vm-el0-keymint",
+"to": "vm-el0-authmgr-fe",
+"bytes": 112,
+"kind": "call",
+"method": "ITrustyAccessor.getInstanceName",
+"vcpu": 0,
+"fn": [
+"BpTrustyAccessor::getInstanceName",
+"service_manager::fd_from_accessor",
+"security_vm::trusted_hal::new_secure_storage",
+"VmSecureDeletionSecretManager::get_factory_reset_secret",
+"kmr_common::keyblob::decrypt"
+],
+"rfn": [
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 372.255,
+"rt": 372.475,
+"from": "vm-el0-authmgr-fe",
+"to": "vm-el0-keymint",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong",
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": [
+"BpTrustyAccessor::getInstanceName",
+"service_manager::fd_from_accessor",
+"security_vm::trusted_hal::new_secure_storage"
+]
+},
+{
+"t": 374.249,
+"rt": 374.558,
+"from": "vm-el0-authmgr-fe",
+"to": "vm-el0-keymint",
+"bytes": 168,
+"kind": "reply",
+"method": "ITrustyAccessor.getInstanceName",
+"vcpu": 0,
+"fn": [
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": [
+"BpTrustyAccessor::getInstanceName",
+"service_manager::fd_from_accessor",
+"security_vm::trusted_hal::new_secure_storage"
+],
+"re": 1
+},
+{
+"t": 375.347,
+"rt": 375.656,
+"from": "vm-el0-keymint",
+"to": "vm-el0-authmgr-fe",
+"bytes": 112,
+"kind": "call",
+"method": "ITrustyAccessor.addConnection",
+"vcpu": 0,
+"fn": [
+"BpTrustyAccessor::addConnection",
+"service_manager::fd_from_accessor",
+"security_vm::trusted_hal::new_secure_storage",
+"VmSecureDeletionSecretManager::get_factory_reset_secret",
+"kmr_common::keyblob::decrypt"
+],
+"rfn": [
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 756.045,
+"rt": 759.395,
+"from": "vm-el0-authmgr-fe",
+"to": "s-el0-authmgr-be",
+"bytes": 33,
+"kind": "",
+"method": "",
+"vcpu": 0,
+"fn": [
+"TrustyConnectionToAuthorize::send",
+"AuthMgrAccessor::try_authorize_connection",
+"AuthMgrAccessor::addConnection"
+],
+"rfn": [
+"AuthMgrService::on_message",
+"AuthMgrService::on_new_connection"
+]
+},
+{
+"t": 756.32,
+"rt": 762.461,
+"from": "vm-el0-authmgr-fe",
+"to": "s-el0-authmgr-be",
+"bytes": 932,
+"kind": "call",
+"method": "IAuthMgrAuthorization.authorizeAndConnectClientToTrustedService",
+"vcpu": 0,
+"fn": [
+"BpAuthMgrAuthorization::authorizeAndConnectClientToTrustedService",
+"AuthMgrAccessor::try_authorize_connection",
+"AuthMgrAccessor::addConnection"
+],
+"rfn": []
+},
+{
+"t": 802.399,
+"rt": 803.44,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-storage",
+"bytes": 16,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::setupPreconnectedClient::$_0::operator",
+"ARpcSession_setupPreconnectedClient",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service",
+"AuthMgrAuthorizationRPCService::authorizeAndConnectClientToTrustedService"
+],
+"rfn": [
+"android::RpcServerTrusty::handleConnect",
+"tipc_add_connection",
+"port_event_handler_proc.cfi"
+]
+},
+{
+"t": 802.624,
+"rt": 803.798,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-storage",
+"bytes": 8,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::addOutgoingConnection",
+"android::RpcSession::setupPreconnectedClient::$_0::operator",
+"ARpcSession_setupPreconnectedClient",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service"
+],
+"rfn": [
+"android::RpcSession::preJoinSetup",
+"android::RpcServerTrusty::handleConnect",
+"tipc_add_connection"
+]
+},
+{
+"t": 803.544,
+"rt": 804.179,
+"from": "s-el0-storage",
+"to": "s-el0-authmgr-be",
+"bytes": 8,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcServerTrusty::handleConnect",
+"tipc_add_connection",
+"port_event_handler_proc.cfi"
+],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service"
+]
+},
+{
+"t": 804.294,
+"rt": 807.431,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-storage",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"ARpcSession_setupPreconnectedClient",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service",
+"AuthMgrAuthorizationRPCService::authorizeAndConnectClientToTrustedService"
+],
+"rfn": []
+},
+{
+"t": 807.618,
+"rt": 811.731,
+"from": "s-el0-storage",
+"to": "s-el0-authmgr-be",
+"bytes": 40,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service"
+],
+"re": 1
+},
+{
+"t": 811.951,
+"rt": 815.197,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-storage",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 1,
+"fn": [
+"ARpcSession_setupPreconnectedClient",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service",
+"AuthMgrAuthorizationRPCService::authorizeAndConnectClientToTrustedService"
+],
+"rfn": []
+},
+{
+"t": 815.369,
+"rt": 815.875,
+"from": "s-el0-storage",
+"to": "s-el0-authmgr-be",
+"bytes": 72,
+"kind": "setup",
+"method": "",
+"vcpu": 1,
+"fn": [],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service"
+],
+"re": 1
+},
+{
+"t": 816.031,
+"rt": 818.393,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-storage",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 1,
+"fn": [
+"ARpcSession_setupPreconnectedClient",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service",
+"AuthMgrAuthorizationRPCService::authorizeAndConnectClientToTrustedService"
+],
+"rfn": []
+},
+{
+"t": 818.976,
+"rt": 819.853,
+"from": "s-el0-storage",
+"to": "s-el0-authmgr-be",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 1,
+"fn": [],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service"
+],
+"re": 1
+},
+{
+"t": 820.088,
+"rt": 822.167,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-storage",
+"bytes": 56,
+"kind": "descriptor",
+"method": "",
+"vcpu": 1,
+"fn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"ITrustedServicesHandover::try_from",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service"
+],
+"rfn": []
+},
+{
+"t": 822.428,
+"rt": 823.062,
+"from": "s-el0-storage",
+"to": "s-el0-authmgr-be",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 1,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"ITrustedServicesHandover::try_from"
+]
+},
+{
+"t": 822.5,
+"rt": 823.722,
+"from": "s-el0-storage",
+"to": "s-el0-authmgr-be",
+"bytes": 140,
+"kind": "descriptor",
+"method": "",
+"vcpu": 1,
+"fn": [],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"ITrustedServicesHandover::try_from"
+],
+"re": 1
+},
+{
+"t": 824.055,
+"rt": 826.006,
+"from": "s-el0-authmgr-be",
+"to": "s-el0-storage",
+"bytes": 188,
+"kind": "call",
+"method": "ITrustedServicesHandover.handoverConnection",
+"vcpu": 1,
+"fn": [
+"BpTrustedServicesHandover::handoverConnection",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service",
+"AuthMgrAuthorizationRPCService::authorizeAndConnectClientToTrustedService"
+],
+"rfn": []
+},
+{
+"t": 826.624,
+"rt": 827.199,
+"from": "s-el0-storage",
+"to": "s-el0-authmgr-be",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 1,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"BpTrustedServicesHandover::handoverConnection",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service"
+]
+},
+{
+"t": 826.701,
+"rt": 827.53,
+"from": "s-el0-storage",
+"to": "s-el0-authmgr-be",
+"bytes": 40,
+"kind": "reply",
+"method": "ITrustedServicesHandover.handoverConnection",
+"vcpu": 1,
+"fn": [],
+"rfn": [
+"BpTrustedServicesHandover::handoverConnection",
+"DeviceInformation::handover_client_connection",
+"AuthMgrBE::authorize_and_connect_client_to_trusted_service"
+],
+"re": 1
+},
+{
+"t": 861.97,
+"rt": 871.851,
+"from": "s-el0-authmgr-be",
+"to": "vm-el0-authmgr-fe",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"BpAuthMgrAuthorization::authorizeAndConnectClientToTrustedService",
+"AuthMgrAccessor::try_authorize_connection",
+"AuthMgrAccessor::addConnection"
+]
+},
+{
+"t": 862.46,
+"rt": 873.221,
+"from": "s-el0-authmgr-be",
+"to": "vm-el0-authmgr-fe",
+"bytes": 40,
+"kind": "reply",
+"method": "IAuthMgrAuthorization.authorizeAndConnectClientToTrustedService",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"BpAuthMgrAuthorization::authorizeAndConnectClientToTrustedService",
+"AuthMgrAccessor::try_authorize_connection",
+"AuthMgrAccessor::addConnection"
+],
+"re": 1
+},
+{
+"t": 1063.203,
+"rt": 1063.584,
+"from": "vm-el0-authmgr-fe",
+"to": "vm-el0-keymint",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong",
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": [
+"BpTrustyAccessor::addConnection",
+"service_manager::fd_from_accessor",
+"security_vm::trusted_hal::new_secure_storage"
+]
+},
+{
+"t": 1063.866,
+"rt": 1064.31,
+"from": "vm-el0-authmgr-fe",
+"to": "vm-el0-keymint",
+"bytes": 60,
+"kind": "reply",
+"method": "ITrustyAccessor.addConnection",
+"vcpu": 0,
+"fn": [
+"authmgr_fe::init_and_start_loop"
+],
+"rfn": [
+"BpTrustyAccessor::addConnection",
+"service_manager::fd_from_accessor",
+"security_vm::trusted_hal::new_secure_storage"
+],
+"re": 1
+},
+{
+"t": 1066.108,
+"rt": 1070.198,
+"from": "vm-el0-keymint",
+"to": "s-el0-storage",
+"bytes": 16,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::initAndAddConnection",
+"android::RpcSession::setupPreconnectedClient::$_0::operator",
+"ARpcSession_setupPreconnectedClient",
+"security_vm::trusted_hal::new_secure_storage",
+"VmSecureDeletionSecretManager::get_factory_reset_secret"
+],
+"rfn": [
+"android::RpcServerTrusty::handleConnect",
+"tipc_add_connection",
+"android::RpcServerTrusty::queueConnect::AddConnectionTodo::DoWork"
+]
+},
+{
+"t": 1070.315,
+"rt": 1076.175,
+"from": "s-el0-storage",
+"to": "vm-el0-keymint",
+"bytes": 8,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcServerTrusty::handleConnect",
+"tipc_add_connection",
+"android::RpcServerTrusty::queueConnect::AddConnectionTodo::DoWork"
+],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"security_vm::trusted_hal::new_secure_storage",
+"VmSecureDeletionSecretManager::get_factory_reset_secret"
+]
+},
+{
+"t": 1075.949,
+"rt": 1078.762,
+"from": "vm-el0-keymint",
+"to": "s-el0-storage",
+"bytes": 8,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::addOutgoingConnection",
+"android::RpcSession::initAndAddConnection",
+"android::RpcSession::setupPreconnectedClient::$_0::operator",
+"ARpcSession_setupPreconnectedClient",
+"security_vm::trusted_hal::new_secure_storage"
+],
+"rfn": [
+"android::RpcSession::preJoinSetup",
+"android::RpcServerTrusty::handleConnect",
+"tipc_add_connection"
+]
+},
+{
+"t": 1080.398,
+"rt": 1082.724,
+"from": "vm-el0-keymint",
+"to": "s-el0-storage",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::getRemoteMaxThreads",
+"ARpcSession_setupPreconnectedClient",
+"security_vm::trusted_hal::new_secure_storage",
+"VmSecureDeletionSecretManager::get_factory_reset_secret",
+"kmr_common::keyblob::decrypt"
+],
+"rfn": []
+},
+{
+"t": 1082.852,
+"rt": 1087.992,
+"from": "s-el0-storage",
+"to": "vm-el0-keymint",
+"bytes": 40,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"android::RpcSession::getRemoteMaxThreads",
+"ARpcSession_setupPreconnectedClient",
+"security_vm::trusted_hal::new_secure_storage"
+],
+"re": 1
+},
+{
+"t": 1088.099,
+"rt": 1090.514,
+"from": "vm-el0-keymint",
+"to": "s-el0-storage",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcSession::readId",
+"ARpcSession_setupPreconnectedClient",
+"security_vm::trusted_hal::new_secure_storage",
+"VmSecureDeletionSecretManager::get_factory_reset_secret",
+"kmr_common::keyblob::decrypt"
+],
+"rfn": []
+},
+{
+"t": 1090.639,
+"rt": 1100.049,
+"from": "s-el0-storage",
+"to": "vm-el0-keymint",
+"bytes": 72,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"android::RpcSession::readId",
+"ARpcSession_setupPreconnectedClient",
+"security_vm::trusted_hal::new_secure_storage"
+],
+"re": 1
+},
+{
+"t": 1100.172,
+"rt": 1102.864,
+"from": "vm-el0-keymint",
+"to": "s-el0-storage",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [
+"ARpcSession_setupPreconnectedClient",
+"security_vm::trusted_hal::new_secure_storage",
+"VmSecureDeletionSecretManager::get_factory_reset_secret",
+"kmr_common::keyblob::decrypt",
+"KeyMintTa::keyblob_parse_decrypt_backlevel"
+],
+"rfn": []
+},
+{
+"t": 1103.21,
+"rt": 1111.747,
+"from": "s-el0-storage",
+"to": "vm-el0-keymint",
+"bytes": 56,
+"kind": "setup",
+"method": "",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"ARpcSession_setupPreconnectedClient",
+"security_vm::trusted_hal::new_secure_storage",
+"VmSecureDeletionSecretManager::get_factory_reset_secret"
+],
+"re": 1
+},
+{
+"t": 1113.751,
+"rt": 1117.85,
+"from": "vm-el0-keymint",
+"to": "s-el0-storage",
+"bytes": 56,
+"kind": "descriptor",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"ISecureStorage::try_from",
+"security_vm::trusted_hal::new_secure_storage",
+"VmSecureDeletionSecretManager::get_factory_reset_secret"
+],
+"rfn": []
+},
+{
+"t": 1118.176,
+"rt": 1128.223,
+"from": "s-el0-storage",
+"to": "vm-el0-keymint",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"ISecureStorage::try_from"
+]
+},
+{
+"t": 1118.561,
+"rt": 1129.544,
+"from": "s-el0-storage",
+"to": "vm-el0-keymint",
+"bytes": 148,
+"kind": "descriptor",
+"method": "",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"ISecureStorage::try_from"
+],
+"re": 1
+},
+{
+"t": 1199.653,
+"rt": 1202.845,
+"from": "vm-el0-keymint",
+"to": "s-el0-storage",
+"bytes": 188,
+"kind": "call",
+"method": "ISecureStorage.startSession",
+"vcpu": 0,
+"fn": [
+"BpSecureStorage::startSession",
+"Session::new",
+"security_vm::trusted_hal::new_early_persistent_fs_session",
+"VmSecureDeletionSecretManager::get_factory_reset_secret",
+"kmr_common::keyblob::decrypt"
+],
+"rfn": []
+},
+{
+"t": 1203.242,
+"rt": 1214.621,
+"from": "s-el0-storage",
+"to": "vm-el0-keymint",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"BpSecureStorage::startSession",
+"Session::new",
+"security_vm::trusted_hal::new_early_persistent_fs_session"
+]
+},
+{
+"t": 1203.683,
+"rt": 1215.176,
+"from": "s-el0-storage",
+"to": "vm-el0-keymint",
+"bytes": 60,
+"kind": "reply",
+"method": "ISecureStorage.startSession",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"BpSecureStorage::startSession",
+"Session::new",
+"security_vm::trusted_hal::new_early_persistent_fs_session"
+],
+"re": 1
+},
+{
+"t": 1216.063,
+"rt": 1218.406,
+"from": "vm-el0-keymint",
+"to": "s-el0-storage",
+"bytes": 56,
+"kind": "descriptor",
+"method": "ISecureStorage.startSession",
+"vcpu": 0,
+"fn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"IStorageSession::try_from",
+"BpSecureStorage::read_response_startSession",
+"BpSecureStorage::startSession"
+],
+"rfn": []
+},
+{
+"t": 1218.758,
+"rt": 1228.283,
+"from": "s-el0-storage",
+"to": "vm-el0-keymint",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"IStorageSession::try_from"
+]
+},
+{
+"t": 1219.145,
+"rt": 1229.37,
+"from": "s-el0-storage",
+"to": "vm-el0-keymint",
+"bytes": 148,
+"kind": "descriptor",
+"method": "ISecureStorage.startSession",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"IStorageSession::try_from"
+],
+"re": 1
+},
+{
+"t": 1337.652,
+"rt": 1342.567,
+"from": "vm-el0-keymint",
+"to": "s-el0-storage",
+"bytes": 240,
+"kind": "call",
+"method": "IStorageSession.openFile",
+"vcpu": 0,
+"fn": [
+"BpStorageSession::openFile",
+"SecretFile::open_read",
+"VmSecureDeletionSecretManager::get_factory_reset_secret",
+"kmr_common::keyblob::decrypt",
+"KeyMintTa::keyblob_parse_decrypt_backlevel"
+],
+"rfn": []
+},
+{
+"t": 1343.039,
+"rt": 1356.381,
+"from": "s-el0-storage",
+"to": "vm-el0-keymint",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"BpStorageSession::openFile",
+"SecretFile::open_read",
+"VmSecureDeletionSecretManager::get_factory_reset_secret"
+]
+},
+{
+"t": 1343.471,
+"rt": 1358.967,
+"from": "s-el0-storage",
+"to": "vm-el0-keymint",
+"bytes": 60,
+"kind": "reply",
+"method": "IStorageSession.openFile",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"BpStorageSession::openFile",
+"SecretFile::open_read",
+"VmSecureDeletionSecretManager::get_factory_reset_secret"
+],
+"re": 1
+},
+{
+"t": 1359.715,
+"rt": 1362.283,
+"from": "vm-el0-keymint",
+"to": "s-el0-storage",
+"bytes": 56,
+"kind": "descriptor",
+"method": "IStorageSession.openFile",
+"vcpu": 0,
+"fn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"IFile::try_from",
+"BpStorageSession::read_response_openFile",
+"BpStorageSession::openFile"
+],
+"rfn": []
+},
+{
+"t": 1362.541,
+"rt": 1377.294,
+"from": "s-el0-storage",
+"to": "vm-el0-keymint",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"IFile::try_from"
+]
+},
+{
+"t": 1362.917,
+"rt": 1377.937,
+"from": "s-el0-storage",
+"to": "vm-el0-keymint",
+"bytes": 128,
+"kind": "descriptor",
+"method": "IStorageSession.openFile",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"android::BpBinder::getInterfaceDescriptor const",
+"AIBinder_associateClass",
+"IFile::try_from"
+],
+"re": 1
+},
+{
+"t": 1379.316,
+"rt": 1382.287,
+"from": "vm-el0-keymint",
+"to": "s-el0-storage",
+"bytes": 164,
+"kind": "call",
+"method": "IFile.read",
+"vcpu": 0,
+"fn": [
+"BpFile::read",
+"File::read_all_at",
+"SecretFile::read_factory_reset_secret",
+"VmSecureDeletionSecretManager::get_factory_reset_secret",
+"kmr_common::keyblob::decrypt"
+],
+"rfn": []
+},
+{
+"t": 1382.559,
+"rt": 1390.904,
+"from": "s-el0-storage",
+"to": "vm-el0-keymint",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong"
+],
+"rfn": [
+"BpFile::read",
+"File::read_all_at",
+"SecretFile::read_factory_reset_secret"
+]
+},
+{
+"t": 1382.943,
+"rt": 1391.39,
+"from": "s-el0-storage",
+"to": "vm-el0-keymint",
+"bytes": 76,
+"kind": "reply",
+"method": "IFile.read",
+"vcpu": 0,
+"fn": [],
+"rfn": [
+"BpFile::read",
+"File::read_all_at",
+"SecretFile::read_factory_reset_secret"
+],
+"re": 1
+},
+{
+"t": 1392.283,
+"rt": 1398.742,
+"from": "vm-el0-keymint",
+"to": "s-el0-storage",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong",
+"android::RefBase::decStrong const",
+"virtual thunk to ABpBinder::~ABpBinder",
+"android::RefBase::decStrong const",
+"ptr::drop_in_place"
+],
+"rfn": []
+},
+{
+"t": 1402.088,
+"rt": 1416.293,
+"from": "vm-el0-keymint",
+"to": "s-el0-storage",
+"bytes": 32,
+"kind": "decstrong",
+"method": "",
+"vcpu": 0,
+"fn": [
+"android::RpcState::maybeSendDecStrong",
+"android::RefBase::decStrong const",
+"virtual thunk to ABpBinder::~ABpBinder",
+"android::RefBase::decStrong const",
+"ptr::drop_in_place"
+],
+"rfn": []
+}
+],
+"events": [
+{
+"t": 42.915,
+"who": "s-el0-hwcryptohal",
+"call": "connect",
+"ret": 1006,
+"fn": [
+"TrustyDeviceKeys::derive_caller_unique_key",
+"EncryptionHeader::derive_raw_service_encryption_key",
+"EncryptionHeader::decrypt_content_service_encryption_key",
+"HwCryptoKey::derive_dice_policy_bound_key"
+]
+},
+{
+"t": 43.138,
+"who": "s-el0-hwcrypto",
+"call": "accept2",
+"ret": 1003,
+"fn": [
+"port_event_handler_proc.cfi"
+]
+},
+{
+"t": 46.607,
+"who": "s-el0-hwcryptohal",
+"call": "connect",
+"ret": 1006,
+"fn": [
+"rpcbinder::session::request_fd_wrapper",
+"android::RpcSession::setupPreconnectedClient::$_0::operator",
+"ARpcSession_setupPreconnectedClient",
+"authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service"
+]
+},
+{
+"t": 46.795,
+"who": "s-el0-authmgr-be",
+"call": "accept2",
+"ret": 1004,
+"fn": []
+},
+{
+"t": 46.915,
+"who": "s-el0-authmgr-be",
+"call": "dup",
+"ret": 1007,
+"fn": [
+"ARpcServerTrusty_handleConnect",
+"RpcServer::on_new_connection"
+]
+},
+{
+"t": 79.944,
+"who": "s-el0-hwcryptohal",
+"call": "connect",
+"ret": 1006,
+"fn": [
+"TrustyDeviceKeys::derive_caller_unique_key",
+"HwCryptoKey::derive_dice_policy_bound_key",
+"HwCryptoKey::deriveDicePolicyBoundKey"
+]
+},
+{
+"t": 80.12,
+"who": "s-el0-hwcrypto",
+"call": "accept2",
+"ret": 1003,
+"fn": [
+"port_event_handler_proc.cfi"
+]
+},
+{
+"t": 142.254,
+"who": "s-el0-hwcryptohal",
+"call": "connect",
+"ret": 1006,
+"fn": [
+"TrustyDeviceKeys::derive_caller_unique_key",
+"EncryptionHeader::derive_raw_service_encryption_key",
+"EncryptionHeader::decrypt_content_service_encryption_key",
+"HwCryptoKey::derive_dice_policy_bound_key"
+]
+},
+{
+"t": 142.42,
+"who": "s-el0-hwcrypto",
+"call": "accept2",
+"ret": 1003,
+"fn": [
+"port_event_handler_proc.cfi"
+]
+},
+{
+"t": 143.781,
+"who": "s-el0-hwcryptohal",
+"call": "connect",
+"ret": 1006,
+"fn": [
+"rpcbinder::session::request_fd_wrapper",
+"android::RpcSession::setupPreconnectedClient::$_0::operator",
+"ARpcSession_setupPreconnectedClient",
+"authmgr_be_lib::dice_policy_matching_service_client::get_dice_policy_matching_service"
+]
+},
+{
+"t": 143.932,
+"who": "s-el0-authmgr-be",
+"call": "accept2",
+"ret": 1004,
+"fn": []
+},
+{
+"t": 144.032,
+"who": "s-el0-authmgr-be",
+"call": "dup",
+"ret": 1007,
+"fn": [
+"ARpcServerTrusty_handleConnect",
+"RpcServer::on_new_connection"
+]
+},
+{
+"t": 175.95,
+"who": "s-el0-hwcryptohal",
+"call": "connect",
+"ret": 1006,
+"fn": [
+"TrustyDeviceKeys::derive_caller_unique_key",
+"HwCryptoKey::derive_dice_policy_bound_key",
+"HwCryptoKey::deriveDicePolicyBoundKey"
+]
+},
+{
+"t": 176.113,
+"who": "s-el0-hwcrypto",
+"call": "accept2",
+"ret": 1003,
+"fn": [
+"port_event_handler_proc.cfi"
+]
+},
+{
+"t": 361.978,
+"who": "vm-el0-keymint",
+"call": "connect",
+"ret": 1011,
+"fn": [
+"security_vm::trusted_hal::new_secure_storage",
+"VmSecureDeletionSecretManager::get_factory_reset_secret",
+"kmr_common::keyblob::decrypt",
+"KeyMintTa::keyblob_parse_decrypt_backlevel"
+]
+},
+{
+"t": 363.26,
+"who": "vm-el0-authmgr-fe",
+"call": "accept",
+"ret": 1008,
+"fn": [
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 363.382,
+"who": "vm-el0-authmgr-fe",
+"call": "dup",
+"ret": 1009,
+"fn": [
+"android::RpcServerTrusty::handleConnectInternal",
+"RpcServer::on_connect",
+"authmgr_fe::init_and_start_loop"
+]
+},
+{
+"t": 747.248,
+"who": "vm-el0-authmgr-fe",
+"call": "connect",
+"ret": 1010,
+"fn": [
+"AuthMgrAccessor::try_authorize_connection",
+"AuthMgrAccessor::addConnection"
+]
+},
+{
+"t": 752.121,
+"who": "s-el0-authmgr-be",
+"call": "accept2",
+"ret": 1004,
+"fn": []
+},
+{
+"t": 759.524,
+"who": "s-el0-authmgr-be",
+"call": "dup",
+"ret": 1007,
+"fn": [
+"AuthMgrService::on_new_connection"
+]
+},
+{
+"t": 800.061,
+"who": "s-el0-authmgr-be",
+"call": "connect",
+"ret": 1004,
+"fn": [
+"rpcbinder::session::request_fd_wrapper",
+"android::RpcSession::setupPreconnectedClient::$_0::operator",
+"ARpcSession_setupPreconnectedClient",
+"DeviceInformation::handover_client_connection"
+]
+},
+{
+"t": 800.31,
+"who": "s-el0-storage",
+"call": "accept2",
+"ret": 1013,
+"fn": [
+"port_event_handler_proc.cfi"
+]
+},
+{
+"t": 802.18,
+"who": "s-el0-storage",
+"call": "dup",
+"ret": 1014,
+"fn": [
+"android::RpcServerTrusty::handleConnect",
+"tipc_add_connection",
+"port_event_handler_proc.cfi"
+]
+},
+{
+"t": 823.945,
+"who": "s-el0-authmgr-be",
+"call": "dup",
+"ret": 1008,
+"fn": [
+"AParcel_writeParcelFileDescriptor",
+"ParcelFileDescriptor::serialize",
+"BpTrustedServicesHandover::handoverConnection",
+"DeviceInformation::handover_client_connection"
+]
+},
+{
+"t": 826.192,
+"who": "s-el0-storage",
+"call": "dup",
+"ret": 1018,
+"fn": [
+"android::os::ParcelFileDescriptor::readFromParcel",
+"android::trusty::handover::BnTrustedServicesHandover::onTransact"
+]
+},
+{
+"t": 826.273,
+"who": "s-el0-storage",
+"call": "dup",
+"ret": 1019,
+"fn": [
+"storage_service::::HandoverService::handoverConnection",
+"android::trusty::handover::BnTrustedServicesHandover::onTransact"
+]
+},
+{
+"t": 826.944,
+"who": "s-el0-storage",
+"call": "dup",
+"ret": 1016,
+"fn": [
+"android::RpcServerTrusty::handleConnect",
+"tipc_add_connection",
+"android::RpcServerTrusty::queueConnect::AddConnectionTodo::DoWork"
+]
+},
+{
+"t": 1061.604,
+"who": "vm-el0-authmgr-fe",
+"call": "dup",
+"ret": 1011,
+"fn": [
+"AParcel_writeParcelFileDescriptor",
+"ParcelFileDescriptor::serialize"
+]
+},
+{
+"t": 1065.614,
+"who": "vm-el0-keymint",
+"call": "dup",
+"ret": 1013,
+"fn": [
+"android::os::ParcelFileDescriptor::readFromParcel",
+"AParcel_readParcelFileDescriptor",
+"ParcelFileDescriptor::deserialize_option",
+"BpTrustyAccessor::read_response_addConnection"
+]
+}
+],
+"summary": {
+"el3_entries": 841,
+"notif_get": 96,
+"el2_entries": 14574,
+"host_ffa_run": 181,
+"s_el2_entries": 2883,
+"vm_ffa_tx": 53,
+"vm_ffa_rx": 53,
+"ms": 1857.7
+},
+"apps": [
+"NS authmgr-fe",
+"NS keymint",
+"S authmgr-be",
+"S hwcrypto",
+"S hwcryptohal",
+"S storage"
+],
+"log": {
+"s-el0-hwcryptohal": [
+2,
+13.4
+],
+"vm-el0-keymint": [
+28,
+608.4
+],
+"vm-el0-authmgr-fe": [
+111,
+553.7
+],
+"s-el0-authmgr-be": [
+87,
+67.7
+]
+}
+},
+"cycles": [
+{
+"phase1": 106.6,
+"boot_conn": {
+"total": 990.9,
+"fe_before": 450.9,
+"be": 216.0,
+"fe_after": 226.9
+},
+"first_conn": {
+"total": 689.0,
+"fe_before": 380.7,
+"be": 100.0,
+"fe_after": 190.6
+},
+"boot": "run.11.bin.xz",
+"first": "run.21.bin.xz",
+"create": 1857.7,
+"ffa": [
+53,
+53
+]
+},
+{
+"phase1": 91.8,
+"boot_conn": {
+"total": 906.8,
+"fe_before": 419.6,
+"be": 106.6,
+"fe_after": 265.1
+},
+"first_conn": {
+"total": 710.4,
+"fe_before": 386.7,
+"be": 87.6,
+"fe_after": 203.3
+},
+"boot": "run.12.bin.xz",
+"first": "run.22.bin.xz",
+"create": 1892.9,
+"ffa": [
+53,
+53
+]
+},
+{
+"phase1": 231.7,
+"boot_conn": {
+"total": 840.3,
+"fe_before": 436.5,
+"be": 134.1,
+"fe_after": 219.6
+},
+"first_conn": {
+"total": 737.2,
+"fe_before": 396.7,
+"be": 89.5,
+"fe_after": 229.0
+},
+"boot": "run.13.bin.xz",
+"first": "run.23.bin.xz",
+"create": 1959.2,
+"ffa": [
+53,
+53
+]
+}
+]
+}

@@ -3,9 +3,15 @@
 
 Usage: scripts/rtrace/analyze.py dump RUN [--from MS] [--to MS] [--ctx PATTERN]
        scripts/rtrace/analyze.py path RUN --out FILE.json
+       scripts/rtrace/analyze.py authmgr BOOT_RUN FIRST_RUN [--more BOOT,FIRST ...] --out FILE.json
 
 RUN is build/rtrace/out/run.<n>.bin. Device data of the same boot (scripts/rtrace/collect.sh)
-is in build/rtrace/dev: kallsyms, threads.txt, maps/<name>.<pid>.maps and lib/<device path>.
+is in build/rtrace/dev (--dev DIR for another copy): kallsyms, threads.txt,
+maps/<name>.<pid>.maps and lib/<device path>.
+path: the round trip of createOperation (scripts/rtrace/run.sh), for overview/roundtrip.
+authmgr: the messages between the trusted apps while the security VM starts (BOOT_RUN) and during
+the first createOperation after it (FIRST_RUN), both of scripts/rtrace/run_authmgr.sh, for
+overview/authmgr; --more adds the times of further cycles.
 
 Every record gets a context: the exception level, the security state, the VM (VMID of
 VTTBR_EL2) and the address space (ASID), and from these the image its addresses belong to:
@@ -34,7 +40,7 @@ TYPES = {1: 'SVC', 2: 'HVC', 3: 'SMC', 4: 'ERET', 5: 'EXC', 6: 'IRQ', 7: 'MARK',
 
 # ---------------------------------------------------------------- records
 def load_run(path):
-    d = open(path, 'rb').read()
+    d = (lzma.open(path) if path.endswith('.xz') else open(path, 'rb')).read()
     magic, sz, nv, nf = struct.unpack_from('<4I', d, 0)
     if magic != 0x31544352 or sz != SZ:
         sys.exit(f'{path}: not a record file of this layout')
@@ -701,6 +707,20 @@ def finish_steps(steps):
     return steps
 
 
+def brief(name):
+    """A Rust or C++ function name without module paths: the type and the method."""
+    s = re.sub(r' \(\.[\w.]+\)$', '', name.strip())
+    def tail(path, n=2):
+        path = re.sub(r'<[^<>]*>', '', re.sub(r'<[^<>]*>', '', path))
+        return '::'.join(p for p in path.split('::')[-n:] if p)
+    m = re.match(r'<(.+?) as .+>::(\w+)$', s) or re.match(r'<(.+)>::(\w+)$', s)
+    if m:
+        return f'{tail(m[1], 1)}::{m[2]}'
+    if '(' in s or s.startswith('<'):
+        return short(s)
+    return tail(s, 3)
+
+
 def ret_of(ev, i):
     """The return value of the system call recorded at i: x0 at the return to the next instruction."""
     e = ev[i]
@@ -850,10 +870,15 @@ def messages(ev, dev):
     return out
 
 
-def summary(ev, dev):
-    """Counts over createOperation."""
-    t0 = next(e['t'] for e in ev if e['type'] == 'MARK' and e['x'][0] == 3 and e['to'] == 1)
-    t1 = next(e['t'] for e in ev if e['type'] == 'MARK' and e['x'][0] == 3 and e['to'] == 2)
+def mark(ev, n):
+    """The time of the program's mark n (HINT #122 with x0 = 3, x1 = n)."""
+    return next(e['t'] for e in ev if e['type'] == 'MARK' and e['x'][0] == 3 and e['to'] == n)
+
+
+def summary(ev, dev, t0=None, t1=None):
+    """Counts over createOperation, or over t0 .. t1."""
+    t0 = mark(ev, 1) if t0 is None else t0
+    t1 = mark(ev, 2) if t1 is None else t1
     c = collections.Counter()
     for e in ev:
         if not t0 <= e['t'] <= t1:
@@ -872,16 +897,221 @@ def summary(ev, dev):
     return dict(c)
 
 
+# ---------------------------------------------------------------- AuthMgr
+TA_CALLS = ('_trusty_send_msg', '_trusty_read_msg', '_trusty_connect', '_trusty_dup', '_trusty_close',
+            '_trusty_accept', '_trusty_accept2', '_trusty_port_create')
+# frames that every binder RPC message has: not what tells one message from another
+PLUMBING = re.compile(r'RpcState::(rpcRec|rpcSend|getAndExecuteCommand|drainCommands|processCommand|'
+                      r'transactInternal|processTransact\w*|waitForReply)|RpcSession::transact|'
+                      r'BpBinder::transact|AIBinder_transact|ARpcServerTrusty_handleMessage|'
+                      r'RpcServerTrusty::handleMessage|run_event_loop|EventLoop<|main_loop|'
+                      r'interruptableWriteFully|interruptableReadFully|lang_start|libc_start|'
+                      r'^(main|0x[0-9a-f]+)$|_app::main|chan_event_handler_proc|on_transact|'
+                      r'InterfaceClassMethods|ABBinder::onTransact|BBinder::transact|Manager<')
+SETUP = re.compile(r'setupPreconnectedClient|initAndAddConnection|addOutgoingConnection|'
+                   r'getRemoteMaxThreads|RpcSession::readId|handleConnect|preJoinSetup')
+
+
+def ta_calls(ev, dev):
+    """The system calls of the trusted apps (VM and TEE) that open, pass or use a channel."""
+    out = []
+    for i, e in enumerate(ev):
+        if e['type'] != 'SVC' or e['el'] != 0 or (e['ns'] and e['vmid'] != dev.sec_vmid):
+            continue
+        ctx, img = dev.ctx(e)
+        if img is None or isinstance(img, tuple):
+            continue
+        call = dev.sym(img, e['pc'])
+        if call not in TA_CALLS:
+            continue
+        ret = ret_of(ev, i)
+        if call in ('_trusty_send_msg', '_trusty_read_msg') and (ret is None or ret < 0):
+            continue
+        out.append({'t': e['t'], 'who': lane(dev, e)[0], 'call': call[8:], 'ret': ret,
+                    'vcpu': e['vcpu'], 'frames': [dev.sym(img, f).strip() for f in e['frames']]})
+    return out
+
+
+def log_time(ev, dev, t0, t1):
+    """Per trusted app: the number of log writes (writev) and the time from each call to its
+    return (ms). A line goes out character by character through the console of its kernel."""
+    out = collections.defaultdict(lambda: [0, 0.0])
+    for i, e in enumerate(ev):
+        if not t0 <= e['t'] <= t1 or e['type'] != 'SVC' or e['el'] != 0 or (e['ns'] and e['vmid'] != dev.sec_vmid):
+            continue
+        ctx, img = dev.ctx(e)
+        if img is None or isinstance(img, tuple) or dev.sym(img, e['pc']) != '_trusty_writev':
+            continue
+        for x in ev[i + 1:i + 60000]:
+            if x['type'] == 'ERET' and ((x['spsr'] >> 2) & 3) == 0 and x['to'] == e['pc'] + 4 \
+                    and x['ns'] == e['ns'] and x['vmid'] == e['vmid'] and x['ttbr0'] == e['ttbr0']:
+                o = out[lane(dev, e)[0]]
+                o[0] += 1
+                o[1] += (x['t'] - e['t']) / 1e6
+                break
+    return {k: [v[0], round(v[1], 1)] for k, v in out.items()}
+
+
+def rpc_method(frames):
+    """Interface.method of the AIDL proxy (Rust or C++) in a client's frames, or a known call."""
+    for f in frames:
+        m = re.search(r'::I(\w+)::Bp\w+ as .*>::(\w+)(?: \(\.[\w.]+\))?$', f) or re.search(r'\bBp(\w+)::(\w+)\(', f)
+        if m and m[2] not in ('transact', 'getInterfaceDescriptor'):
+            return f'I{m[1]}.{m[2]}' if not m[1].startswith('I') else f'{m[1]}.{m[2]}'
+    for f in frames:
+        if 'Hwkey>::derive' in f:
+            return 'Hwkey.derive'
+    return ''
+
+
+def classify(c):
+    fr = c['frames']
+    if any('maybeSendDecStrong' in f for f in fr):
+        return 'decstrong'
+    if any('getInterfaceDescriptor' in f for f in fr):
+        return 'descriptor'
+    if any(SETUP.search(f) for f in fr):
+        return 'setup'
+    return ''
+
+
+def ta_messages(calls, t0):
+    """Every message a trusted app sent: the app that read it, the bytes, what it is.
+    The reader is the app that next reads a message of that size (a binder RPC message is read
+    as its 16 byte header, then the rest)."""
+    reads = [c for c in calls if c['call'] == 'read_msg']
+    used = set()
+    msgs = []
+    for c in calls:
+        if c['call'] != 'send_msg':
+            continue
+        n = c['ret']
+        hit = None
+        for k, r in enumerate(reads):
+            if r['t'] <= c['t'] or k in used or r['who'] == c['who']:
+                continue
+            if r['t'] - c['t'] > 400e6:
+                break
+            rpc = any('RpcState' in f or 'RpcSession' in f for f in c['frames'][:5])
+            if r['ret'] == n - 16 and n >= 24 and rpc:
+                # the header read of this message: the 16 byte read of the same app just before
+                h = next((j for j in range(k - 1, max(k - 6, -1), -1) if reads[j]['who'] == r['who']
+                          and reads[j]['ret'] == 16 and j not in used and reads[j]['t'] > c['t']), None)
+                if h is not None:
+                    used.add(h)
+                hit = k
+                break
+            if r['ret'] == n and n < 24:
+                hit = k
+                break
+            if r['ret'] == n and n >= 24 and not rpc:
+                hit = k      # not binder RPC: the token of a raw connection, a hwkey request
+                break
+        if hit is None:
+            continue
+        used.add(hit)
+        r = reads[hit]
+        fn = [brief(f) for f in c['frames'] if not PLUMBING.search(f)][:5]
+        msgs.append({'t': round((c['t'] - t0) / 1e6, 3), 'rt': round((r['t'] - t0) / 1e6, 3),
+                     'from': c['who'], 'to': r['who'], 'bytes': n, 'kind': classify(c),
+                     'method': rpc_method(c['frames']), 'vcpu': c['vcpu'], 'fn': fn,
+                     'rfn': [brief(f) for f in r['frames'] if not PLUMBING.search(f)][:3]})
+    # a request and its reply: the next message back, before the sender's next message there
+    for i, m in enumerate(msgs):
+        if m['method'] and not m['kind']:
+            m['kind'] = 'call'
+        if m['kind'] not in ('call', 'descriptor', 'setup') or m.get('re'):
+            continue
+        for x in msgs[i + 1:]:
+            if x['kind'] == 'decstrong':
+                continue
+            if x['from'] == m['to'] and x['to'] == m['from'] and not x['kind']:
+                x['kind'], x['method'], x['re'] = 'reply' if m['kind'] == 'call' else m['kind'], m['method'], 1
+                break
+            if x['from'] == m['from'] and x['to'] == m['to']:
+                break
+    return msgs
+
+
+def ta_events(calls, t0):
+    """connect, dup, accept, port_create of the trusted apps: where channels come from."""
+    out = []
+    for c in calls:
+        if c['call'] in ('send_msg', 'read_msg', 'close'):
+            continue
+        fn = [brief(f) for f in c['frames'] if not PLUMBING.search(f)][:4]
+        out.append({'t': round((c['t'] - t0) / 1e6, 3), 'who': c['who'], 'call': c['call'],
+                    'ret': c['ret'], 'fn': fn})
+    return out
+
+
+def find(msgs, method, kind='call', frm=None, to=None, after=0.0, nth=0):
+    hits = [m for m in msgs if m['method'].endswith(method) and m['kind'] == kind and m['t'] >= after
+            and (frm is None or frm in m['from']) and (to is None or to in m['to'])]
+    return hits[nth] if len(hits) > nth else None
+
+
+def authmgr_times(boot, first):
+    """The spans the page reports, from the messages of one cycle (ms)."""
+    out = {}
+    a, b = find(boot, 'initAuthentication'), find(boot, 'completeAuthentication', 'reply')
+    if a and b:
+        out['phase1'] = round(b['rt'] - a['t'], 1)
+    for key, msgs, hal in (('boot_conn', boot, 'hwcryptohal'), ('first_conn', first, 'storage')):
+        add = find(msgs, 'addConnection', frm='keymint')
+        fd = find(msgs, 'addConnection', 'reply', to='keymint')
+        az = find(msgs, 'authorizeAndConnectClientToTrustedService', after=add['t'] if add else 0)
+        azr = find(msgs, 'authorizeAndConnectClientToTrustedService', 'reply', after=add['t'] if add else 0)
+        if add and fd and az and azr:
+            out[key] = {'total': round(fd['rt'] - add['t'], 1), 'fe_before': round(az['t'] - add['rt'], 1),
+                        'be': round(azr['t'] - az['rt'], 1), 'fe_after': round(fd['t'] - azr['rt'], 1)}
+    return out
+
+
+def authmgr_scene(path, kind):
+    ev = load_run(path)
+    dev = Device(ev)
+    if kind == 'boot':
+        t0, t1 = mark(ev, 10), mark(ev, 13)
+    else:
+        t0, t1 = mark(ev, 1), mark(ev, 2)
+    calls = ta_calls(ev, dev)
+    msgs = [m for m in ta_messages(calls, t0) if 0 <= m['t'] <= (t1 - t0) / 1e6]
+    events = [x for x in ta_events(calls, t0) if 0 <= x['t'] <= (t1 - t0) / 1e6]
+    placed = sorted(f'{k[0]} {v.name}' for k, v in dev.placed_apps.items())
+    return {'run': os.path.basename(path), 'ms': round((t1 - t0) / 1e6, 1), 'msgs': msgs,
+            'events': events, 'summary': summary(ev, dev, t0, t1), 'apps': placed,
+            'log': log_time(ev, dev, t0, t1)}
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('cmd', choices=['dump', 'path'])
+    ap.add_argument('cmd', choices=['dump', 'path', 'authmgr'])
     ap.add_argument('--out')
+    ap.add_argument('--dev')
+    ap.add_argument('--more', action='append', default=[])
     ap.add_argument('run')
+    ap.add_argument('run2', nargs='?')
     ap.add_argument('--from', dest='t_from', type=float, default=0)
     ap.add_argument('--to', dest='t_to', type=float, default=1e12)
     ap.add_argument('--ctx', default='')
     ap.add_argument('--skip-eret', action='store_true')
     a = ap.parse_args()
+    if a.dev:
+        global DEV
+        DEV = a.dev
+    if a.cmd == 'authmgr':
+        boot, first = authmgr_scene(a.run, 'boot'), authmgr_scene(a.run2, 'first')
+        cycles = [dict(authmgr_times(boot['msgs'], first['msgs']), boot=boot['run'], first=first['run'],
+                       create=first['ms'], ffa=[first['summary'].get('vm_ffa_tx'), first['summary'].get('vm_ffa_rx')])]
+        for pair in a.more:
+            b, f = (authmgr_scene(p, k) for p, k in zip(pair.split(','), ('boot', 'first')))
+            cycles.append(dict(authmgr_times(b['msgs'], f['msgs']), boot=b['run'], first=f['run'],
+                               create=f['ms'], ffa=[f['summary'].get('vm_ffa_tx'), f['summary'].get('vm_ffa_rx')]))
+        out = {'boot': boot, 'first': first, 'cycles': cycles}
+        json.dump(out, open(a.out, 'w') if a.out else sys.stdout, ensure_ascii=False, indent=0)
+        print(f"boot {len(boot['msgs'])} messages, first {len(first['msgs'])} messages", file=sys.stderr)
+        return
     ev = load_run(a.run)
     dev = Device(ev)
     t0 = next((e['t'] for e in ev if e['type'] == 'MARK'), ev[0]['t'])

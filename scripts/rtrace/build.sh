@@ -3,6 +3,7 @@
 #   build/rtrace/rtrace.so    QEMU plugin, for the QEMU of build/qemu (scripts/qemu_build.sh)
 #   build/rtrace/rtrace_app   the Android program that signs once through keystore2 and switches
 #                             the recording on and off, against the device's libbinder_ndk.so
+#   scripts/rtrace/build.sh app   only the program (a running QEMU has the plugin file mapped)
 # Inputs: src/qemu (plugin header), scripts/aidl_build.sh (aidl), scripts/keymint_hal_fetch.sh
 # (NDK sysroot, keystore2 AIDL, device libraries), scripts/trusty_fetch.sh (compilers, KeyMint
 # and secureclock AIDL).
@@ -32,7 +33,7 @@ rm -rf "${GEN:?}"
 mkdir -p $GEN/aidl/src $GEN/aidl/include $GEN/obj
 
 # QEMU plugin
-gcc -O2 -g -Wall -Wextra -Wno-unused-parameter -shared -fPIC $(pkg-config --cflags glib-2.0) \
+[ "${1:-}" = app ] || gcc -O2 -g -Wall -Wextra -Wno-unused-parameter -shared -fPIC $(pkg-config --cflags glib-2.0) \
   -I $ROOT/src/qemu/include/plugins -o $OUT/rtrace.so $ROOT/scripts/rtrace/rtrace.c
 
 # AIDL, NDK backend: keystore2 V5 and what it imports (keymint V5, secureclock V1)
