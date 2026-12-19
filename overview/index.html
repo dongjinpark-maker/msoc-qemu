@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>msoc 설명 페이지</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
+<style>
+/* layout: a header, then the three pages as full-width rows in reading order (glyph, text, figures), then how to open them */
+@font-face{font-family:"Pretendard Variable";font-weight:45 920;font-display:swap;
+  src:url("vendor/PretendardVariable.woff2") format("woff2-variations"),
+      url("https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/woff2/PretendardVariable.woff2") format("woff2-variations")}
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#111418,#eef1f5);--mute:light-dark(#4d5562,#a6aebb);
+  --rule:light-dark(#e2e5e9,#272c35);--soft:light-dark(#f4f6f8,#161a21);
+  --el3:#e6261f;--sec:#ffb400;--ns:light-dark(#0a5cff,#4b8bff);--vm:light-dark(#7a3ff0,#a07bff);
+  --sans:Figtree,"Pretendard Variable",Pretendard,"Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 var(--sans);overflow-x:clip;word-break:keep-all}
+.wrap{max-width:1180px;margin:0 auto;padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.meta{color:var(--mute);font-size:14px;margin:0}
+h1{font-size:clamp(30px,4.6vw,50px);line-height:1.08;font-weight:800;margin:6px 0 14px;letter-spacing:-.01em;text-wrap:balance}
+h2{font-size:clamp(21px,2.4vw,27px);line-height:1.2;font-weight:800;margin:0;text-wrap:balance}
+p{margin:0}
+code{font:.9em var(--mono);overflow-wrap:anywhere}
+.lead{font-size:clamp(16.5px,1.5vw,18.5px);max-width:40em}
+ol.pages{list-style:none;margin:clamp(24px,3vw,40px) 0 0;padding:0;border-top:3px solid var(--ink)}
+ol.pages li{display:grid;grid-template-columns:150px minmax(0,1fr) minmax(0,300px);gap:8px clamp(20px,3vw,44px);align-items:start;padding:26px 0;border-bottom:1px solid var(--rule)}
+.glyph{display:block;width:150px;height:auto;color:var(--ink)}
+.body{display:grid;gap:8px}
+.ord{font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}
+h2 a{color:inherit;text-decoration:none;background:linear-gradient(var(--ns),var(--ns)) 0 100%/100% 2px no-repeat;padding-bottom:2px}
+h2 a::after{content:" →";color:var(--ns)}
+h2 a:hover{color:var(--ns)}
+a:focus-visible{outline:3px solid var(--ns);outline-offset:3px;border-radius:2px}
+.desc{max-width:36em}
+.path{font-size:14px;color:var(--mute)}
+dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);font-size:14.5px;border-top:1px solid var(--rule)}
+dt,dd{margin:0;padding:7px 0;border-bottom:1px solid var(--rule)}
+dt{color:var(--mute);padding-right:16px}
+dd{font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
+.open{margin-top:clamp(28px,4vw,48px);display:grid;gap:10px;max-width:46em}
+.open h2{font-size:20px}
+pre{margin:0;padding:12px 16px;background:var(--soft);border-left:4px solid var(--ns);white-space:pre-wrap;overflow-wrap:anywhere;font:14.5px/1.5 var(--mono)}
+@media(max-width:860px){ol.pages li{grid-template-columns:110px minmax(0,1fr)}.glyph{width:110px}dl{grid-column:1/-1}}
+@media(max-width:480px){ol.pages li{grid-template-columns:minmax(0,1fr)}.glyph{width:130px}}
+</style>
+</head>
+<body>
+<main class="wrap">
+
+<header>
+<p class="meta">msoc · 비공개 저장소 · 2026-12-19 기준</p>
+<h1>msoc 설명 페이지</h1>
+<p class="lead">자체 QEMU SoC 머신 <code>msoc</code>와 그 위의 Android 17을 설명하는 페이지 세 개입니다. 요약에서 전체 구성을 보고, 요청 한 번의 경로, 그 경로가 쓰는 연결이 만들어지는 과정 순서로 읽으면 됩니다.</p>
+</header>
+
+<ol class="pages">
+
+<li>
+<svg class="glyph" viewBox="0 0 150 80" role="img" aria-label="boot chain이 EL3에서 secure world와 normal world로 갈라지는 노선 그림">
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="6">
+    <path d="M10 40H62" stroke="var(--el3)"/>
+    <path d="M62 40L78 18H140" stroke="var(--sec)"/>
+    <path d="M62 40L78 62H140" stroke="var(--ns)"/>
+    <path d="M104 62L116 40H140" stroke="var(--vm)"/>
+  </g>
+  <g fill="var(--bg)" stroke="currentColor" stroke-width="2.5">
+    <circle cx="10" cy="40" r="5"/><circle cx="36" cy="40" r="5"/><circle cx="62" cy="40" r="5"/>
+    <circle cx="140" cy="18" r="5"/><circle cx="140" cy="40" r="5"/><circle cx="140" cy="62" r="5"/>
+  </g>
+</svg>
+<div class="body">
+  <span class="ord">1 · 전체 구성</span>
+  <h2><a href="brief/index.html">프로젝트 요약</a></h2>
+  <p class="desc">iROM부터 Android까지의 boot chain, TEE 구성과 VM 구성, 주요 성과, 해결한 이슈, 현재 한계, 다음 단계를 한 장에 정리한 페이지입니다.</p>
+  <span class="path"><code>overview/brief/index.html</code></span>
+</div>
+<dl>
+  <dt>기준일</dt><dd>2026-12-17</dd>
+  <dt>형태</dt><dd>정적 페이지</dd>
+  <dt>여는 방법</dt><dd>파일을 직접 열어도 됨</dd>
+</dl>
+</li>
+
+<li>
+<svg class="glyph" viewBox="0 0 150 80" role="img" aria-label="요청이 EL0에서 EL3까지 내려갔다가 TEE 쪽 EL0로 올라가는 경로 그림">
+  <g stroke="var(--rule)" stroke-width="1.5">
+    <path d="M6 14H144M6 31H144M6 48H144M6 65H144"/>
+  </g>
+  <path d="M14 14H34V31H52V48H66V65H84V48H98V31H116V14H136" fill="none" stroke="var(--ns)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M66 65H84" fill="none" stroke="var(--el3)" stroke-width="5" stroke-linecap="round"/>
+  <g fill="var(--bg)" stroke="currentColor" stroke-width="2.5">
+    <circle cx="14" cy="14" r="5"/><circle cx="136" cy="14" r="5"/>
+  </g>
+</svg>
+<div class="body">
+  <span class="ord">2 · 요청 한 번의 경로</span>
+  <h2><a href="roundtrip/index.html">KeyMint 서명 왕복</a></h2>
+  <p class="desc"><code>createOperation</code> 한 번이 keystore2와 security VM의 KeyMint TA를 거쳐 TEE의 hwcryptohal TA, HWKEY TA까지 가는 경로입니다. 단계마다 EL 전환, 실행 함수, 메시지 크기를 보여 줍니다. 연결이 이미 열려 있는 상태의 기록입니다.</p>
+  <span class="path"><code>overview/roundtrip/index.html</code> · <code>path.json</code></span>
+</div>
+<dl>
+  <dt>기록일</dt><dd>2026-12-17</dd>
+  <dt>단계</dt><dd>97</dd>
+  <dt>메시지</dt><dd>164</dd>
+  <dt>걸린 시간</dt><dd>234.6 ms</dd>
+  <dt>여는 방법</dt><dd>web server 필요</dd>
+</dl>
+</li>
+
+<li>
+<svg class="glyph" viewBox="0 0 150 80" role="img" aria-label="VM의 TA와 TEE의 Trusted HAL 사이 연결을 AuthMgr-FE와 AuthMgr-BE가 만들어 주는 그림">
+  <path d="M16 20H134" fill="none" stroke="var(--vm)" stroke-width="5" stroke-linecap="round" stroke-dasharray="1 10"/>
+  <g fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M16 20V60H52" stroke="var(--vm)"/>
+    <path d="M52 60H98" stroke="var(--el3)"/>
+    <path d="M98 60H134V20" stroke="var(--sec)"/>
+  </g>
+  <g fill="var(--bg)" stroke="currentColor" stroke-width="2.5">
+    <circle cx="16" cy="20" r="5"/><circle cx="134" cy="20" r="5"/>
+    <rect x="45" y="53" width="14" height="14"/><rect x="91" y="53" width="14" height="14"/>
+  </g>
+</svg>
+<div class="body">
+  <span class="ord">3 · 그 경로가 쓰는 연결이 만들어지는 과정</span>
+  <h2><a href="authmgr/index.html">AuthMgr 연결 승인</a></h2>
+  <p class="desc">AuthMgr-FE(VM)와 AuthMgr-BE(TEE)가 DICE 인증서로 VM을 인증하고(1단계), TA의 Trusted HAL 연결을 승인하는(2단계) 과정입니다. security VM을 다시 시작해 기록했고, 메시지의 보낸 쪽, 받은 쪽, 크기, 시각과 DICE 값의 이동을 보여 줍니다.</p>
+  <span class="path"><code>overview/authmgr/index.html</code> · <code>flow.json</code></span>
+</div>
+<dl>
+  <dt>기록일</dt><dd>2026-12-18</dd>
+  <dt>단계</dt><dd>36 (장면 3개)</dd>
+  <dt>1단계</dt><dd>92~232 ms</dd>
+  <dt>첫 createOperation</dt><dd>1,858~1,959 ms</dd>
+  <dt>여는 방법</dt><dd>web server 필요</dd>
+</dl>
+</li>
+
+</ol>
+
+<section class="open">
+<h2>여는 방법</h2>
+<p>2번과 3번은 같은 폴더의 JSON을 읽으므로 web server로 엽니다. 저장소 최상위에서 아래 명령을 실행하고 <code>http://localhost:8000/</code>을 엽니다.</p>
+<pre>python3 -m http.server -d overview 8000</pre>
+</section>
+
+</main>
+</body>
+</html>
