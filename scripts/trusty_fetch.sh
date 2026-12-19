@@ -99,17 +99,44 @@ ln -sfn trusty/vendor/google/aosp/lk_inc.mk lk_inc.mk
 #   - patches/trusty-<path with "-" for "/">/*.patch are applied to that project of the tree
 #     (a file PROJECT in the directory gives the path instead, for a path with "-" in a name)
 #   - the msoc project file is linked next to Trusty's own generic-arm64 projects
+# How many of a project's patches, in order, its tree has. A later patch may change lines of an
+# earlier one, which then no longer reverses on the tree as it is: each patch is tried on a copy
+# of the files the patches touch, with the later ones taken out first.
+applied_count() {   # <project directory> <patch>...
+  local dir=$1; shift
+  local ps=("$@") n=$# tmp k i f
+  tmp=$(mktemp -d)
+  for f in $(grep -h -E '^(\+\+\+ b|--- a)/' "${ps[@]}" | sed -E 's|^.{6}||; s|\t.*||' | sort -u); do
+    [ -e "$dir/$f" ] && { mkdir -p "$tmp/$(dirname "$f")"; cp "$dir/$f" "$tmp/$f"; }
+  done
+  k=$n
+  for ((i = n - 1; i >= 0; i--)); do
+    if (cd "$tmp" && git apply --reverse "${ps[i]}" 2> /dev/null); then
+      :
+    elif [ $k -eq $((i + 1)) ]; then
+      k=$i
+    else
+      rm -rf "${tmp:?}"
+      echo "$dir: $(basename "${ps[i]}") is not applied, a later patch is" >&2
+      return 1
+    fi
+  done
+  rm -rf "${tmp:?}"
+  echo $k
+}
 for d in $ROOT/patches/trusty-*; do
   [ -d "$d" ] || continue
   proj=$(basename "$d"); proj=${proj#trusty-}; proj=${proj//-//}
   [ -f "$d/PROJECT" ] && proj=$(head -1 "$d/PROJECT")
-  for p in "$d"/*.patch; do
-    [ -e "$p" ] || continue
-    if git -C "$TOP/$proj" apply --reverse --check "$p" 2>/dev/null; then
-      echo "  already applied to $proj: $(basename "$p")"
+  ps=("$d"/*.patch)
+  [ -e "${ps[0]}" ] || continue
+  have=$(applied_count "$TOP/$proj" "${ps[@]}")
+  for i in "${!ps[@]}"; do
+    if [ $i -lt $have ]; then
+      echo "  already applied to $proj: $(basename "${ps[i]}")"
     else
-      git -C "$TOP/$proj" apply "$p"
-      echo "  applied to $proj: $(basename "$p")"
+      git -C "$TOP/$proj" apply "${ps[i]}"
+      echo "  applied to $proj: $(basename "${ps[i]}")"
     fi
   done
 done

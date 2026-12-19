@@ -1,0 +1,43 @@
+virtio-drivers-and-devices: Transport::wait_for_device(), called by add_notify_wait_pop() between
+two looks at the queue. The default spins, as before.
+
+Project patch for android-17.0.0_r2.
+
+add_notify_wait_pop() spins until the device has used the buffer. That fits a device that runs
+somewhere else (a thread of the VMM, the host kernel). The device of the virtio-msg transport
+over FF-A is a thread of a secure partition, which runs when the host's scheduler gives it a
+CPU, usually the one the driver is spinning on. The transport overrides the method
+(trusty-external-trusty-lk 0005). The "trusty_sleep" feature, which no build enables, is
+unchanged.
+
+diff --git a/crates/virtio-drivers-and-devices/src/transport/mod.rs b/crates/virtio-drivers-and-devices/src/transport/mod.rs
+--- a/crates/virtio-drivers-and-devices/src/transport/mod.rs
++++ b/crates/virtio-drivers-and-devices/src/transport/mod.rs
+@@ -52,6 +52,15 @@
+     /// Notifies the given queue on the device.
+     fn notify(&self, queue: u16);
+ 
++    /// Called between two looks at a queue while a driver waits for the device to use a buffer.
++    ///
++    /// The default spins: the device runs elsewhere (a thread of the VMM, another CPU) and
++    /// is done sooner than a sleep would return. A transport whose device only runs once this
++    /// CPU is given up overrides it.
++    fn wait_for_device(&self) {
++        core::hint::spin_loop();
++    }
++
+     /// Gets the device status.
+     fn get_status(&self) -> DeviceStatus;
+ 
+diff --git a/crates/virtio-drivers-and-devices/src/queue.rs b/crates/virtio-drivers-and-devices/src/queue.rs
+--- a/crates/virtio-drivers-and-devices/src/queue.rs
++++ b/crates/virtio-drivers-and-devices/src/queue.rs
+@@ -370,7 +370,7 @@
+             unsafe { sleep(core::time::Duration::from_millis(10)); }
+ 
+             #[cfg(not(feature = "trusty_sleep"))]
+-            spin_loop();
++            transport.wait_for_device();
+ 
+             spins = spins.wrapping_add(1);
+             let now = now_ms();

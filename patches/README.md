@@ -59,18 +59,27 @@
 | `0002` | `ql-tipc`에 Rust KeyMint TA의 `ConfigureBootPatchlevel` |
 | **`trusty-external-trusty-lk/`** | |
 | `0001` | TIPC 서비스가 받지 않는 vsock 연결 요청을 버림 |
+| `0002` | memory tagging ID register를 한 번만 읽음 (hypervisor 아래에서 system call마다 trap) |
+| `0003` | VM의 console 출력을 virtio-console로 (driver. crate `0004` 필요) |
+| `0004` | vsock packet용 page를 host와 공유한 채 재사용 |
+| `0005` | virtio-msg driver가 장치를 기다릴 때 CPU를 내놓음, 막힌 메시지를 rx thread가 재시도 (crate `0005` 필요) |
 | **`trusty-external-rust-android-crates-io/`** | |
 | `0001` | virtio PCI의 queue 알림 경쟁 (VM KeyMint 정지) |
 | `0002` | virtqueue 알림의 memory barrier |
 | `0003` | 장치가 buffer를 쓰지 않으면 다시 알림 |
+| `0004` | arm64에서 register 접근을 단순 load·store 하나로 (pKVM이 emulate하지 못하는 명령으로 compile되어 VM이 멈춤) |
+| `0005` | driver가 장치를 기다리는 방법을 transport가 정함 |
 | **`trusty-trusty-kernel/`** | |
 | `0001` | hypervisor가 같은 client를 알리면 호환 VM을 교체 |
 | `0002` | 16550A console의 송신 FIFO 사용 (VM 부팅 시간) |
+| `0003` | console 출력을 줄 단위로: VM은 virtio-console, TEE는 `FFA_CONSOLE_LOG` 한 번에 24자 (lk `0003` 필요) |
 | **`trusty-trusty-user-app-keymint/`** | |
 | `0001` | 없는 secure deletion 파일은 지운 것으로 처리 |
 | `0002` | VM TA가 HAL의 KeyMint V4, V5를 받음 |
 | `0003` | VM TA의 연결 수 5 → 16 |
 | `0004` | unlocked 기기의 verified boot key를 0으로 |
+| **`trusty-trusty-user-app-authmgr/`** `0001` | 연결 handover의 대기를 2초로 제한, 실패하면 FE가 다시 요청 (AuthMgr BE와 trusted HAL의 상호 대기 해소) |
+| **`trusty-frameworks-native/`** `0001` | Trusty binder의 message 대기 시간을 정하는 함수 (위 patch가 사용) |
 | **`trusty-hardware-interfaces/`** `0001` | release 설정에서 고정된 이전 AIDL version 사용 |
 | **`trusty-system-core/`** `0001` | security VM의 KeyMint HAL이 준비 속성을 세움 |
 | **`trusty-system-security/`** `0001` | 문서 주석의 link 경로 |

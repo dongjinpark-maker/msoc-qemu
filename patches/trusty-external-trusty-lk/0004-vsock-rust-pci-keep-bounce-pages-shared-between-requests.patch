@@ -1,0 +1,90 @@
+vsock-rust, pci/arch.rs: unshare() keeps up to 16 single pages shared with the host, and share()
+uses them again.
+
+Project patch for android-17.0.0_r2.
+
+In a protected VM a packet's buffer is copied to a page of its own, shared with the host for the
+request. Each buffer was a page allocation (with a call for a random number for the address of
+its mapping, which pKVM passes on to EL3), a share hypercall, an unshare hypercall and the
+unmapping: 34 times in one createOperation (logs/361). The host has seen what such a page
+holds, so a page that stays shared between requests gives it nothing new. A page reused for a
+buffer the device writes is zeroed first, as a new page is. Buffers of more than a page, and
+pages beyond the 16, are handled as before.
+
+diff --git a/dev/virtio/vsock-rust/src/pci/arch.rs b/dev/virtio/vsock-rust/src/pci/arch.rs
+--- a/dev/virtio/vsock-rust/src/pci/arch.rs
++++ b/dev/virtio/vsock-rust/src/pci/arch.rs
+@@ -22,11 +22,13 @@
+  */
+ 
+ use alloc::collections::btree_map::BTreeMap;
++use alloc::vec::Vec;
+ 
+ use lazy_static::lazy_static;
+ 
+ use core::ops::DerefMut;
+ use core::ptr::copy_nonoverlapping;
++use core::ptr::write_bytes;
+ use core::ptr::NonNull;
+ 
+ use hypervisor::share_pages;
+@@ -51,8 +53,21 @@
+ lazy_static! {
+     /// Stores the paddr to vaddr mapping in `share` for use in `unshare`
+     static ref VADDRS: Mutex<BTreeMap<paddr_t, vaddr_t>> = Mutex::new(BTreeMap::new());
++
++    /// Pages that `unshare` kept shared with the host, for `share` to use again.
++    ///
++    /// A packet's buffer is copied to (or from) a page of its own, and that page was allocated
++    /// and shared before the request and unshared and freed after it: two hypercalls, an
++    /// address space change and, for the address of the mapping, a call for a random number,
++    /// for every buffer. The host has seen what such a page holds, so keeping a few of them
++    /// shared between requests gives it nothing new.
++    static ref SHARED_PAGES: Mutex<Vec<(paddr_t, vaddr_t)>> =
++        Mutex::new(Vec::with_capacity(SHARED_PAGES_MAX));
+ }
+ 
++/// The number of single pages kept shared. More than that are unshared and freed as before.
++const SHARED_PAGES_MAX: usize = 16;
++
+ /// Perform architecture-specific DMA allocation
+ pub(crate) fn dma_alloc_share(paddr: usize, size: usize) {
+     share_pages(paddr, size).expect("failed to share pages");
+@@ -68,7 +83,21 @@
+     let size = buffer.len();
+     let pages = to_pages(size);
+ 
+-    let (paddr, vaddr) = PciHal::dma_alloc(pages, direction);
++    let kept = if pages == 1 { SHARED_PAGES.lock().deref_mut().pop() } else { None };
++    let (paddr, vaddr) = match kept {
++        Some((paddr, vaddr)) => {
++            let vaddr = NonNull::<u8>::new(vaddr as *mut u8).unwrap();
++            if direction != BufferDirection::DriverToDevice {
++                // A new page is zeroed: the device writes part of the buffer, and the rest must
++                // not be what an earlier request left.
++                // SAFETY: `vaddr` is a page that `dma_alloc` returned and that only this call
++                // uses, since it was taken off `SHARED_PAGES`.
++                unsafe { write_bytes(vaddr.as_ptr(), 0, PAGE_SIZE) };
++            }
++            (paddr, vaddr)
++        }
++        None => PciHal::dma_alloc(pages, direction),
++    };
+     if let Some(old_vaddr) = VADDRS.lock().deref_mut().insert(paddr, vaddr.as_ptr() as usize) {
+         panic!("paddr ({:#x}) was already mapped to vaddr ({:#x})", paddr, old_vaddr);
+     }
+@@ -107,6 +136,14 @@
+         unsafe { copy_nonoverlapping(vaddr, dest, size) };
+     }
+ 
++    if to_pages(size) == 1 {
++        let mut shared_pages = SHARED_PAGES.lock();
++        if shared_pages.len() < SHARED_PAGES_MAX {
++            shared_pages.deref_mut().push((paddr, vaddr as usize));
++            return;
++        }
++    }
++
+     let vaddr = NonNull::<u8>::new(vaddr as *mut u8).unwrap();
+     // Safety: memory was allocated by `share` and not previously `unshare`d.
+     unsafe {

@@ -1,0 +1,209 @@
+authmgr: the hand-over of a connection to a trusted service waits two seconds at most, and the
+front end asks again when it failed.
+
+Project patch for android-17.0.0_r2.
+
+authmgr-be hands an authorized connection over by calling the trusted service
+(ITrustedServicesHandover). The service, while it serves a client, calls authmgr-be to learn about
+that client (IAuthMgrDICEPolicyMatching, a new connection for every call). Both apps have one
+thread. When the service is serving one client at the moment authmgr-be hands over a connection
+for another, each waits for the other:
+  - authmgr-be in binder's wait for the answer to its first message, the service in connect():
+    five minutes, then both clients fail. Seen in one boot of the security VM configuration
+    (logs/361): KeyMint used its hwcrypto connection while Gatekeeper's was being authorized,
+    Gatekeeper's app stopped with "Couldn't create HwCryptoKey", the VM's kernel stopped on the
+    exit of a critical app, and Android waited for the VM's KeyMint without an end.
+  - both in connect(): without an end (connect() has no time limit).
+
+authmgr-be:
+  - connect_within() connects with IPC_CONNECT_ASYNC and waits two seconds for the service to
+    accept.
+  - HandoverWait sets binder's wait to two seconds for the hand-over
+    (patches/trusty-frameworks-native/0001) and puts the old value back.
+  A hand-over that runs into either limit fails with CONNECTION_HANDOVER_FAILED, as before for
+  other failures. authmgr-be then returns to its loop and answers the service. The hand-over is
+  the last step of the authorization, so the client stays in authmgr-be's cache and the same
+  request can be made again.
+
+authmgr-fe: authorize_connection() asks again, up to 30 times, while the answer is
+CONNECTION_HANDOVER_FAILED. Each attempt makes a new connection and token.
+
+Checked with a delay in the service and in authmgr-be that makes the two meet in every boot:
+1 and 3 failed hand-overs in two boots, each followed by a successful one; the boot completed.
+
+diff --git a/authmgr-be/lib/src/authorization_service.rs b/authmgr-be/lib/src/authorization_service.rs
+--- a/authmgr-be/lib/src/authorization_service.rs
++++ b/authmgr-be/lib/src/authorization_service.rs
+@@ -43,6 +43,8 @@
+ use log::{debug, error, info};
+ use rpcbinder::{FileDescriptorTransportMode, RpcSession};
+ use service_manager::{service_name_to_trusty_c_port, wait_for_interface, HANDOVER_SERVICE_PREFIX};
++use std::ffi::CStr;
++use std::mem::MaybeUninit;
+ use std::os::fd::FromRawFd;
+ use std::os::fd::OwnedFd;
+ use std::sync::Arc;
+@@ -280,6 +282,67 @@
+     }
+ }
+ 
++extern "C" {
++    /// frameworks/native/libs/binder/trusty/RpcTransportTipcTrusty.cpp: sets how long a blocking
++    /// wait of binder for a message may take and returns the time set before.
++    fn RpcTransportTipcTrusty_setWaitTimeoutMsec(msec: usize) -> usize;
++}
++
++/// How long the hand-over of a connection waits for the trusted service, each time it waits.
++const HANDOVER_WAIT_MSEC: u32 = 2000;
++
++/// The event of a connected channel (trusty_ipc.h; trusty_sys does not export it).
++const IPC_HANDLE_POLL_READY: u32 = 0x1;
++
++/// Connects to `port` and returns the handle, or `None` when the service has not accepted the
++/// connection within `msec`. (`tipc::Handle::connect` waits without a limit.)
++fn connect_within(port: &CStr, msec: u32) -> Option<i32> {
++    let flags = trusty_sys::IPC_CONNECT_WAIT_FOR_PORT | trusty_sys::IPC_CONNECT_ASYNC;
++    // SAFETY: syscall; `port` is a null-terminated string.
++    let rc = unsafe { trusty_sys::connect(port.as_ptr(), flags) };
++    if rc < 0 {
++        return None;
++    }
++    let handle = i32::try_from(rc).ok()?;
++    let mut event = MaybeUninit::<trusty_sys::uevent>::zeroed();
++    // SAFETY: syscall; `event` outlives the call.
++    let rc = unsafe { trusty_sys::wait(handle, event.as_mut_ptr(), msec) };
++    // SAFETY: the structure was zeroed and, when the call succeeded, filled in.
++    let events = unsafe { event.assume_init() }.event;
++    if rc != 0 || events & IPC_HANDLE_POLL_READY == 0 {
++        // SAFETY: syscall; the handle is ours and is not used again.
++        unsafe { trusty_sys::close(handle) };
++        return None;
++    }
++    Some(handle)
++}
++
++/// The time binder waits for an answer, shortened while a connection is handed over.
++///
++/// A trusted service asks this app about its clients while it serves them
++/// (IAuthMgrDICEPolicyMatching), and this app calls the service to hand a new connection over.
++/// Both have one thread. When the service is serving a client at the moment a connection for
++/// another client is handed over to it, each waits for the other: for five minutes in binder's
++/// wait for an answer, after which both clients fail, or without an end in `connect`. With a
++/// short wait (here and in `connect_within`) the hand-over fails instead: this app goes on to
++/// answer the service, and the front end asks for the authorization again
++/// (CONNECTION_HANDOVER_FAILED).
++struct HandoverWait(usize);
++
++impl HandoverWait {
++    fn new() -> Self {
++        // SAFETY: the function only stores the value; this app has one thread.
++        Self(unsafe { RpcTransportTipcTrusty_setWaitTimeoutMsec(HANDOVER_WAIT_MSEC as usize) })
++    }
++}
++
++impl Drop for HandoverWait {
++    fn drop(&mut self) {
++        // SAFETY: as in `new`.
++        unsafe { RpcTransportTipcTrusty_setWaitTimeoutMsec(self.0) };
++    }
++}
++
+ #[derive(Default)]
+ struct DeviceInformation;
+ 
+@@ -313,10 +376,15 @@
+             service_name_to_trusty_c_port(&handover_service_port_name).map_err(|_| {
+                 am_err!(InternalError, "Failed to retrieve the handover port name.")
+             })?;
++        // The trusted service may be waiting for this app at this moment (see HandoverWait).
++        let _handover_wait = HandoverWait::new();
+         let rpc_session = RpcSession::new();
+         rpc_session.set_file_descriptor_transport_mode(FileDescriptorTransportMode::Trusty);
+-        let rpc_session: Strong<dyn ITrustedServicesHandover> =
+-            rpc_session.setup_trusty_client(&updated_handover_service_port_name).map_err(|_e| {
++        let rpc_session: Strong<dyn ITrustedServicesHandover> = rpc_session
++            .setup_preconnected_client(|| {
++                connect_within(&updated_handover_service_port_name, HANDOVER_WAIT_MSEC)
++            })
++            .map_err(|_e| {
+                 am_err!(
+                     ConnectionHandoverFailed,
+                     "Failed to setup connection to the handover service."
+diff --git a/authmgr-fe/src/accessor.rs b/authmgr-fe/src/accessor.rs
+--- a/authmgr-fe/src/accessor.rs
++++ b/authmgr-fe/src/accessor.rs
+@@ -18,6 +18,7 @@
+ use crate::authorization::AuthMgrFeDevice;
+ use crate::authorization::TrustyConnectionToAuthorize;
+ use alloc::sync::Arc;
++use android_hardware_security_see_authmgr::aidl::android::hardware::security::see::authmgr::Error::Error as AuthMgrError;
+ use authgraph_core::key::DiceChainEntry;
+ use authmgr_common_util::get_constraint_spec_for_static_trusty_ta;
+ use authmgr_common_util::policy_for_dice_node;
+@@ -65,6 +66,10 @@
+     Insecure { target_port: CString },
+ }
+ 
++/// How often an authorization is asked for when the AuthMgr-BE could not hand the connection over
++/// (it waits about two seconds each time).
++const HANDOVER_ATTEMPTS: u32 = 30;
++
+ pub struct AuthMgrAccessor {
+     service_name: &'static str,
+     security_config: SecurityConfig,
+@@ -91,7 +96,7 @@
+             "Failed to derive TA DICE cert"
+         )?;
+ 
+-        let authorized_connection = match self.try_authorize_connection(&authmgr, &dice_cbor) {
++        let authorized_connection = match self.authorize_connection(&authmgr, &dice_cbor) {
+             Ok(conn) => conn,
+             Err(AuthMgrFeCoreError::AuthMgrFeNotAuthenticated) => {
+                 log::info!(
+@@ -107,7 +112,7 @@
+                     "pVM auth failed"
+                 )?;
+                 ok_or_eaccess!(
+-                    self.try_authorize_connection(&authmgr, &dice_cbor),
++                    self.authorize_connection(&authmgr, &dice_cbor),
+                     "Authorization failed"
+                 )?
+             }
+@@ -118,6 +123,37 @@
+         Ok(ParcelFileDescriptor::new(authorized_connection))
+     }
+ 
++    /// `try_authorize_connection`, again while the AuthMgr-BE reports that it could not hand the
++    /// connection over to the trusted service.
++    ///
++    /// The service may have been waiting for the AuthMgr-BE just then, to learn about another
++    /// client it was serving. The AuthMgr-BE gives up the hand-over after a short wait, answers
++    /// the service, and the same request succeeds when it is made again.
++    fn authorize_connection(
++        &self,
++        authmgr: &Arc<Mutex<AuthMgrFe<AuthMgrFeDevice>>>,
++        dice_cbor: &[u8],
++    ) -> Result<TrustyConnectionToAuthorize, AuthMgrFeCoreError> {
++        let mut attempts_left = HANDOVER_ATTEMPTS;
++        loop {
++            match self.try_authorize_connection(authmgr, dice_cbor) {
++                Err(AuthMgrFeCoreError::BinderStatus(s))
++                    if attempts_left > 1
++                        && s.service_specific_error()
++                            == AuthMgrError::CONNECTION_HANDOVER_FAILED.get() =>
++                {
++                    attempts_left -= 1;
++                    log::warn!(
++                        "The connection for {} was not handed over, asking again ({} more)",
++                        self.service_name,
++                        attempts_left
++                    );
++                }
++                result => return result,
++            }
++        }
++    }
++
+     fn try_authorize_connection(
+         &self,
+         authmgr: &Arc<Mutex<AuthMgrFe<AuthMgrFeDevice>>>,

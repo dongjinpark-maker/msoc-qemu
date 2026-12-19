@@ -121,6 +121,7 @@ scripts/attestation_provision.sh        # 새 기기마다 한 번: attestation 
 scripts/trusty_hals_test.sh --reboot    # KeyMint, Gatekeeper, PIN, 재부팅 뒤 PIN으로 열기: RESULT PASS (TEE 구성 20, VM 구성 22항목)
 scripts/cts_fetch.sh && scripts/cts_run.sh  # 선택: CTS의 Keystore module (약 250 MiB, 1시간. 결과는 plan.md 4절)
 scripts/vts_build.sh && scripts/vts_run.sh  # 선택: KeyMint, RKP, SharedSecret, SecureClock, Gatekeeper의 VTS (소스에서 빌드)
+scripts/security_vm_perf.sh calls       # 선택: KeyMint 호출 시간 (createOperation 중앙값. VM 구성 약 120 ms, TEE 구성 약 12 ms)
 scripts/s1_smoke.sh                     # adb, launcher, fastboot, 재부팅: RESULT PASS (3분)
 scripts/ko_test.sh trusty               # Trusty driver와 TIPC: RESULT PASS
 scripts/trusty_vm_test.sh               # pVM의 Trusty에서 TEE까지 (FF-A, AuthMgr, storage, hwcrypto): RESULT PASS (7분)

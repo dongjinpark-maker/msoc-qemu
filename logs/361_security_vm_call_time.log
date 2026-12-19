@@ -1,0 +1,101 @@
+# 2026-12-19 security VM: time of a KeyMint call, and a stall the faster VM ran into
+
+## 1. how
+Device: security VM configuration, 8 vCPUs. scripts/security_vm_perf.sh
+  calls [n]    rtrace_app createOperation / update / finish of an EC P-256 key through keystore2,
+               median of n; then 3 x the time of 5 x (keystore_cli_v2 generate,
+               sign-verify, delete)
+  vmstart [n]  the VM started again on the running device (logs/360), times from the kernel log
+Where the time goes: scripts/rtrace records (logs/359) of one createOperation, plugin loaded.
+A new VM payload was tried on the running device by a bind mount over
+/system_ext/etc/vm/trusty_vm/trusty_security_vm.elf with the VM stopped; every number below
+that is not marked "A/B" is from a device created with the built images.
+
+## 2. before (record of 2026-12-17, 234.6 ms with the plugin; 195 ms without)
+  VM console          8 lines, 66.5 ms: Trusty wrote every character to the VM's 16550 (one exit
+                      to crosvm and one write() of crosvm for each)
+  reply TEE -> VM     7.6 - 17.0 ms each: the VM's virtio-msg driver spins until the TEE has
+                      taken a packet, on the CPU the TEE needs; the receive side polls every 10 ms
+  ID register reads   485 traps to Hafnium, 150 to pKVM: arm64_tagging_supported() at every
+                      exception of a Trusty kernel
+  TEE console         172 SMCs: FFA_CONSOLE_LOG with one character each
+  bounce pages        34 share / 35 unshare hypercalls and 34 TRNG calls to EL3: a page shared
+                      and unshared for every vsock buffer of the VM
+
+## 3. changes (patches/README.md has one line for each)
+  VM console to the virtio-console, a line at a time       trusty-external-trusty-lk/0003,
+                                                           trusty-trusty-kernel/0003
+    crosvm gives the VM both devices on the same output. The PCI config space is read with
+    single loads and stores: pKVM cannot emulate an access with base-register writeback for a
+    protected VM (rust crate 0004).
+  ID register read once                                    trusty-external-trusty-lk/0002
+  TEE console: up to 24 characters in one FFA_CONSOLE_LOG  trusty-trusty-kernel/0003
+  bounce pages kept shared (16)                            trusty-external-trusty-lk/0004
+  virtio-msg driver sleeps 1 ms while the TEE takes a packet; the receive thread tries a blocked
+  send again itself (3 x 1 ms)                             rust crate 0005, lk/0005
+Tried and dropped: a shorter poll after traffic (no gain: 127.9 ms without, 129 - 132 with).
+Left as found: a credit update after every packet (a send without credit panics); the TEE's
+timer traps to Hafnium (156 a call); pKVM not passing FF-A notifications to a guest.
+
+## 4. result
+createOperation, median ms (update and finish 5 - 8 ms before and after):
+  before                               195.6, 194.6   (n=20)
+  A/B, one device, n=30: before 197.2; console only 150.5; all VM changes 129.1, 132.5;
+       without the page reuse 135.2; without the send retry 135.9
+  final build (VM and TEE changes)     121.5, 121.4   (n=30; 109.5 - 121 on earlier builds of the day)
+  TEE configuration                    11.7           (n=30)
+5 x (generate, sign-verify, delete): 6.4 - 8.4 s -> 5.1 - 6.2 s
+VM started again: AuthMgr phase 1 done 6.4 - 7.4 s -> 4.6 - 4.8 s after the launcher starts;
+  first authorized connection 7.4 - 8.4 -> 4.8 - 5.1 s; first createOperation 1,027 - 1,155 ->
+  395 - 481 ms. The console carries the same 90 lines, 9,930 characters.
+One createOperation in the record (run.3 of 12-17 -> run.73, plugin loaded):
+  entries to Hafnium 1,031 -> 419 (system register 639 -> 156, SMC 258 -> 105, HVC 134 -> 158)
+  entries to pKVM    1,849 -> 673 (HVC 1,437 -> 504, system register 152 -> 0)
+  write() of crosvm for the VM  127 -> 31
+Boot, 8 reboots: sys.boot_completed 116.9 - 131.0 s (median 119), launcher 190.3 - 196.5 s,
+  vCPU time 413 - 489 s (12-17: 123 - 127 s, 204 - 208 s, 425 - 447 s).
+  TEE configuration, same firmware, 3 reboots: 102.8 - 117.3 s, 175.6 - 184.0 s.
+
+## 5. a boot that did not finish
+One reboot of the faster build stopped before sys.boot_completed (900 s). Kernel log of that boot:
+   18.67  AuthMgr-FE: hwcrypto connection of the KeyMint TA authorized
+   18.78  AuthMgr-FE asks for the Gatekeeper TA's hwcrypto connection; AuthMgr-BE starts
+  318.78  both sides TIMED_OUT (binder on Trusty waits 300 s); BE "Failed to setup connection to
+          the handover service"; Gatekeeper TA "Couldn't create HwCryptoKey", exits; the VM's
+          kernel stops ("Unclean exit from critical app"); the KeyMint HAL of Android waits for
+          the VM's ICommService without an end
+Cause: AuthMgr-BE hands a connection over by calling the trusted service
+(ITrustedServicesHandover), and the service calls AuthMgr-BE while it serves a client
+(IAuthMgrDICEPolicyMatching, a new connection each time). Both have one thread. Here the KeyMint
+TA's first hwcrypto request met the hand-over of Gatekeeper's connection. On 12-18 (logs/360) the
+two were 0.7 s apart; the faster VM brought them together. With a delay in both apps the two
+meet in every start, and then also in connect(), which has no time limit (the device did not
+boot in 58 minutes).
+Change (trusty-trusty-user-app-authmgr/0001, trusty-frameworks-native/0001): AuthMgr-BE waits
+2 s at most for the service, in connect() and for binder's answers, and fails the hand-over with
+CONNECTION_HANDOVER_FAILED; it then answers the service. AuthMgr-FE asks again (up to 30 times).
+The hand-over is the last step of the authorization, so the repeated request finds the client
+in BE's cache.
+Check with the delays (0.5 s in hwcryptohal, 1.5 s in BE): 1 and 3 failed hand-overs in two
+boots, each followed by a successful one, boot completed, trusty_hals_test PASS.
+Without the delays, final build, 13 boots of the VM configuration: 0 timeouts, 1 repeated request:
+   20.64  KeyMint TA's hwcrypto connection authorized
+   20.71  FE asks for Gatekeeper's; BE fails the hand-over (2 s)
+   22.86  FE "was not handed over, asking again (29 more)";  22.93 authorized
+Not done: a hand-over that does not wait for the service at all (one-way call on a kept
+session); it changes the protocol between BE and the services.
+
+## 6. regression, final build
+VM configuration:
+  trusty_hals_test.sh --reboot   PASS (22 items)
+  pvmfw_test.sh                  PASS
+  trusty_vm_test.sh              PASS (39 + 1 + 31 + 9 + 8; test VM built from the same sources)
+  VTS Gatekeeper 14 / 14; SharedSecret 7 passed, 1 skipped
+  VTS RKP        31 passed, 24 skipped, 8 failed: the same 8 as on 12-17
+  VTS KeyMint    313 passed, 42 skipped, 0 failed, 23 min
+                 (12-16: 311 passed, 2 failed: AuthTest.TimeoutAuthentication and
+                 TimeoutAuthenticationMultiSid; 2 h 2 min)
+  VTS SecureClock  intermittent as before ("leading / lagging host clock"): 3 of 11 runs failed
+                 (before the changes 4 - 5 of 20 - 21)
+TEE configuration, same firmware: trusty_hals_test.sh --reboot PASS; Gatekeeper 14 / 14;
+  SharedSecret 7 + 1 skipped; SecureClock 2 / 2; KeyMint 313 passed, 42 skipped, 0 failed.

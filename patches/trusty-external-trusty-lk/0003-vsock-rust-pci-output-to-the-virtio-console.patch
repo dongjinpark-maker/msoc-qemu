@@ -1,0 +1,255 @@
+vsock-rust, pci: a driver for the first virtio-console of the PCI bus (pci/console.rs), which
+takes the kernel's console output a line at a time (pci_console_write()).
+
+Project patch for android-17.0.0_r2. Needs trusty-external-rust-android-crates-io 0004; used by
+trusty-trusty-kernel 0003.
+
+crosvm gives a VM its console twice, with the same output file: a 16550 UART for early code and
+a virtio-console for the rest (Linux: earlycon, then hvc0). Trusty wrote everything to the UART,
+one exit to crosvm for every byte, each followed by a write() to the launcher's pipe: 66 ms of a
+195 ms createOperation, and more than half of the time from the start of the VM to its first
+authorized connection (logs/361). A request to the virtio-console carries a whole line.
+
+The PCI scan starts the driver on the first virtio-console it finds (the VM's console; the
+others are for a ramdump and for logcat). The write is called with the console lock held, from
+threads and from interrupt handlers: it copies the bytes to a page that was shared with the host
+when the driver started, and waits for the device to use it; it takes no lock, allocates nothing
+and does not sleep. Without the device, or if its driver does not start, the output stays on the
+UART.
+
+diff --git a/dev/virtio/vsock-rust/src/pci.rs b/dev/virtio/vsock-rust/src/pci.rs
+--- a/dev/virtio/vsock-rust/src/pci.rs
++++ b/dev/virtio/vsock-rust/src/pci.rs
+@@ -30,6 +30,7 @@
+ use virtio_drivers_and_devices::transport::pci::bus::Cam;
+ use virtio_drivers_and_devices::transport::pci::bus::Command;
+ use virtio_drivers_and_devices::transport::pci::bus::ConfigurationAccess;
++use virtio_drivers_and_devices::transport::pci::bus::DeviceFunction;
+ use virtio_drivers_and_devices::transport::pci::bus::MmioCam;
+ use virtio_drivers_and_devices::transport::pci::bus::PciRoot;
+ use virtio_drivers_and_devices::transport::pci::virtio_device_type;
+@@ -63,22 +64,53 @@
+ #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+ #[path = "pci/unimplemented.rs"]
+ mod arch;
++pub(crate) mod console;
+ pub(crate) mod hal;
+ 
+ impl PciHal {
++    fn init_console(
++        pci_root: &mut PciRoot<impl ConfigurationAccess>,
++        device_function: DeviceFunction,
++    ) -> Result<(), Error> {
++        // As for a vsock device below: the mappings of the BARs outlive the transport.
++        Self::mmio_alloc(pci_root, device_function)?;
++        pci_root.set_command(
++            device_function,
++            Command::IO_SPACE | Command::MEMORY_SPACE | Command::BUS_MASTER,
++        );
++        let transport = SomeTransport::Pci(PciTransport::new::<console::ConsoleHal, _>(
++            pci_root,
++            device_function,
++        )?);
++        console::init(transport)
++    }
++
+     fn init_all_vsocks(
+         mut pci_root: PciRoot<impl ConfigurationAccess>,
+         pci_size: usize,
+         use_hyp_transport: bool,
+         mut get_int_vector: impl FnMut(u8, u8, u8) -> Option<u32>,
+     ) -> Result<(), Error> {
++        let mut console_seen = false;
+         for bus in u8::MIN..=u8::MAX {
+             // each bus can use up to one megabyte of address space, make sure we stay in range
+             if bus as usize * 0x100000 >= pci_size {
+                 break;
+             }
+             for (device_function, info) in pci_root.enumerate_bus(bus) {
+-                if virtio_device_type(&info) != Some(DeviceType::Socket) {
++                let device_type = virtio_device_type(&info);
++                // The first virtio-console is the VM's console (Linux: hvc0). Output goes to it
++                // from here on; without it, or if its driver does not start, to the UART as
++                // before.
++                if device_type == Some(DeviceType::Console) && !console_seen && !use_hyp_transport
++                {
++                    console_seen = true;
++                    if let Err(e) = Self::init_console(&mut pci_root, device_function) {
++                        log::warn!("virtio-console not used: {e:?}");
++                    }
++                    continue;
++                }
++                if device_type != Some(DeviceType::Socket) {
+                     continue;
+                 };
+ 
+diff --git a/dev/virtio/vsock-rust/src/pci/console.rs b/dev/virtio/vsock-rust/src/pci/console.rs
+new file mode 100644
+--- /dev/null
++++ b/dev/virtio/vsock-rust/src/pci/console.rs
+@@ -0,0 +1,153 @@
++//! Output to the first virtio-console of the PCI bus.
++//!
++//! A VMM gives a VM its console twice: as a UART for the code that runs before a virtio driver
++//! is up, and as a virtio-console for the rest (Linux: `earlycon`, then `hvc0`). A byte to the
++//! UART is an exit to the VMM. A request to the virtio-console carries a whole line.
++//!
++//! The platform's console code calls [`pci_console_write`] with its lock held, from threads and
++//! from interrupt handlers, so the write takes no lock, allocates nothing and does not sleep:
++//! the bytes are copied to one page that was shared with the host when the driver started, and
++//! the write waits for the device to use it.
++
++#![deny(unsafe_op_in_unsafe_fn)]
++
++use core::cell::UnsafeCell;
++use core::ffi::c_char;
++use core::ffi::c_int;
++use core::ptr::copy_nonoverlapping;
++use core::ptr::NonNull;
++use core::sync::atomic::AtomicBool;
++use core::sync::atomic::AtomicUsize;
++use core::sync::atomic::Ordering;
++
++use virtio_drivers_and_devices::device::console::VirtIOConsole;
++use virtio_drivers_and_devices::transport::SomeTransport;
++use virtio_drivers_and_devices::BufferDirection;
++use virtio_drivers_and_devices::Hal;
++use virtio_drivers_and_devices::PhysAddr;
++use virtio_drivers_and_devices::PAGE_SIZE;
++
++use rust_support::Error as LkError;
++
++use crate::err::Error;
++use crate::pci::hal::PciHal;
++
++/// The page the bytes of a request are copied to: its virtual and physical address.
++static TX_VADDR: AtomicUsize = AtomicUsize::new(0);
++static TX_PADDR: AtomicUsize = AtomicUsize::new(0);
++
++/// Set once [`CONSOLE`] holds the driver.
++static READY: AtomicBool = AtomicBool::new(false);
++
++struct ConsoleCell(UnsafeCell<Option<VirtIOConsole<ConsoleHal, SomeTransport>>>);
++
++// SAFETY: written once by `init` before `READY` is set; after that only `pci_console_write`
++// accesses it, and its callers serialize their calls.
++unsafe impl Sync for ConsoleCell {}
++
++static CONSOLE: ConsoleCell = ConsoleCell(UnsafeCell::new(None));
++
++/// [`PciHal`], except that a buffer inside the transmit page is not copied to a newly shared
++/// page: the page is shared with the host already.
++pub(crate) struct ConsoleHal;
++
++fn tx_offset(buffer: NonNull<[u8]>) -> Option<usize> {
++    let tx = TX_VADDR.load(Ordering::Relaxed);
++    let start = buffer.as_ptr().cast::<u8>() as usize;
++    if tx != 0 && start >= tx && start + buffer.len() <= tx + PAGE_SIZE {
++        Some(start - tx)
++    } else {
++        None
++    }
++}
++
++// SAFETY: see the functions. Everything but a buffer of the transmit page goes to `PciHal`.
++unsafe impl Hal for ConsoleHal {
++    fn dma_alloc(pages: usize, direction: BufferDirection) -> (PhysAddr, NonNull<u8>) {
++        PciHal::dma_alloc(pages, direction)
++    }
++
++    // SAFETY: delegated to callee
++    unsafe fn dma_dealloc(paddr: PhysAddr, vaddr: NonNull<u8>, pages: usize) -> i32 {
++        // SAFETY: delegated to callee
++        unsafe { PciHal::dma_dealloc(paddr, vaddr, pages) }
++    }
++
++    // SAFETY: delegated to callee
++    unsafe fn mmio_phys_to_virt(paddr: PhysAddr, size: usize) -> NonNull<u8> {
++        // SAFETY: delegated to callee
++        unsafe { PciHal::mmio_phys_to_virt(paddr, size) }
++    }
++
++    // SAFETY: a buffer of the transmit page is memory `PciHal::dma_alloc` returned, so the host
++    // can read it at the address returned here; any other buffer is delegated to callee
++    unsafe fn share(buffer: NonNull<[u8]>, direction: BufferDirection) -> PhysAddr {
++        match tx_offset(buffer) {
++            Some(offset) => TX_PADDR.load(Ordering::Relaxed) + offset,
++            // SAFETY: delegated to callee
++            None => unsafe { PciHal::share(buffer, direction) },
++        }
++    }
++
++    // SAFETY: the transmit page stays shared; any other buffer is delegated to callee
++    unsafe fn unshare(paddr: PhysAddr, buffer: NonNull<[u8]>, direction: BufferDirection) {
++        if tx_offset(buffer).is_none() {
++            // SAFETY: delegated to callee
++            unsafe { PciHal::unshare(paddr, buffer, direction) }
++        }
++    }
++}
++
++/// Starts the driver on the transport of a virtio-console. Called once, by the PCI scan.
++pub(crate) fn init(transport: SomeTransport) -> Result<(), Error> {
++    if READY.load(Ordering::Acquire) {
++        return Err(LkError::ERR_ALREADY_STARTED.into());
++    }
++    let console = VirtIOConsole::<ConsoleHal, SomeTransport>::new(transport)?;
++    let (paddr, vaddr) = ConsoleHal::dma_alloc(1, BufferDirection::DriverToDevice);
++    TX_PADDR.store(paddr, Ordering::Relaxed);
++    TX_VADDR.store(vaddr.as_ptr() as usize, Ordering::Relaxed);
++    // SAFETY: `READY` is not set, so nothing else accesses the cell.
++    unsafe { *CONSOLE.0.get() = Some(console) };
++    READY.store(true, Ordering::Release);
++    Ok(())
++}
++
++/// Whether a virtio-console was found and its driver started.
++pub fn pci_console_ready() -> bool {
++    READY.load(Ordering::Acquire)
++}
++
++/// Writes `len` bytes to the virtio-console and returns when the device has taken them.
++/// Returns 0, or an LK error when there is no console or the device refused the request.
++///
++/// # Safety
++///
++/// `buf` must be valid for reads of `len` bytes. The caller must not call this function again,
++/// on any CPU, before it returns.
++pub unsafe extern "C" fn pci_console_write(buf: *const c_char, len: usize) -> c_int {
++    if !READY.load(Ordering::Acquire) {
++        return LkError::ERR_NOT_FOUND.into();
++    }
++    // SAFETY: `READY` is set, so `init` no longer writes the cell, and by this function's safety
++    // requirements this is the only call that accesses it.
++    let Some(console) = (unsafe { (*CONSOLE.0.get()).as_mut() }) else {
++        return LkError::ERR_NOT_FOUND.into();
++    };
++    let tx = TX_VADDR.load(Ordering::Relaxed) as *mut u8;
++    let mut done = 0;
++    while done < len {
++        let n = core::cmp::min(len - done, PAGE_SIZE);
++        // SAFETY: `buf` is valid for `len` bytes by this function's safety requirements, `tx` is
++        // a page of `dma_alloc` that only this function writes, and the two do not overlap.
++        let request = unsafe {
++            copy_nonoverlapping(buf.cast::<u8>().add(done), tx, n);
++            core::slice::from_raw_parts(tx, n)
++        };
++        if console.send_bytes(request).is_err() {
++            return LkError::ERR_IO.into();
++        }
++        done += n;
++    }
++    0
++}
+diff --git a/dev/virtio/vsock-rust/src/lib.rs b/dev/virtio/vsock-rust/src/lib.rs
+--- a/dev/virtio/vsock-rust/src/lib.rs
++++ b/dev/virtio/vsock-rust/src/lib.rs
+@@ -30,6 +30,8 @@
+ mod sys;
+ 
+ pub use err::Error;
++pub use pci::console::pci_console_ready;
++pub use pci::console::pci_console_write;
+ pub use pci::pci_init_mmio_with_interrupt_callback;
+ 
+ // FF-A partitions use 16-bit IDs

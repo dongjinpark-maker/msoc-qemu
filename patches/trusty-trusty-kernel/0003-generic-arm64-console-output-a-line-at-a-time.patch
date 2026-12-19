@@ -1,0 +1,264 @@
+platform/generic-arm64, lib/arm_ffa: console bytes are collected up to the end of the line and
+written in one request: to the virtio-console of a VM once its driver has started, and with
+FFA_CONSOLE_LOG, 24 bytes a call, under an SPMC.
+
+Project patch for android-17.0.0_r2. Needs trusty-external-trusty-lk 0003.
+
+platform_dputc() wrote each byte by itself. For the UART of a protected VM that is an exit to
+the VMM for every byte (0002 halved it, this replaces most of the rest): the platform's PCI
+init hook now hands the console to vsock-rust's virtio-console driver when there is one
+(generic_arm64_set_console_writer). For a secure partition it was one FFA_CONSOLE_LOG call for
+every byte, 172 calls to Hafnium in one KeyMint createOperation (logs/361);
+arm_ffa_console_log() now sends up to the 24 bytes the 32-bit call carries.
+
+The line buffer (256 bytes) is flushed at a newline or when full. A CPU that prints while it is
+inside the writer, and a writer that fails, fall back to the byte at a time output, so nothing
+is lost; the bytes and their order are those written before. Early output, before the
+virtio-console driver starts, goes to the UART as before.
+
+diff --git a/platform/generic-arm64/debug.c b/platform/generic-arm64/debug.c
+--- a/platform/generic-arm64/debug.c
++++ b/platform/generic-arm64/debug.c
+@@ -21,6 +21,8 @@
+  * SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+  */
+ 
++#include <err.h>
++#include <kernel/spinlock.h>
+ #include <kernel/thread.h>
+ #include <kernel/vm.h>
+ #include <lib/device_tree/libfdt_helpers.h>
+@@ -139,15 +141,121 @@
+ }
+ #endif
+ 
++#if GENERIC_ARM64_DEBUG_UART || GENERIC_ARM64_DEBUG_FFA
++/*
++ * A console that takes many bytes in one request. Bytes are collected up to
++ * the end of the line and written together, where the byte-at-a-time console
++ * costs a trap for every byte: an exit to the VMM for the UART of a VM, a call
++ * to the SPMC for FFA_CONSOLE_LOG. The bytes and their order are the same.
++ *
++ * UART: the writer is the virtio-console of the VM, set once its driver has
++ * started (generic_arm64_set_console_writer). FF-A: FFA_CONSOLE_LOG with as
++ * many bytes as a call carries.
++ */
++#define CONSOLE_LINE_SIZE 256
++static void console_putc_unbuffered(char c);
++#if GENERIC_ARM64_DEBUG_FFA
++static int ffa_console_write(const char* buf, size_t len);
++static generic_arm64_console_write_t console_write = ffa_console_write;
++#else
++static generic_arm64_console_write_t console_write;
++#endif
++static char console_line[CONSOLE_LINE_SIZE];
++static size_t console_line_len;
++static spin_lock_t console_line_lock;
++/* the CPU that is inside console_write: what it prints there is not buffered */
++static unsigned int console_line_cpu = SMP_MAX_CPUS;
++
++#if GENERIC_ARM64_DEBUG_UART
++void generic_arm64_set_console_writer(generic_arm64_console_write_t write) {
++    spin_lock_saved_state_t state;
++
++    spin_lock_save(&console_line_lock, &state, SPIN_LOCK_FLAG_IRQ_FIQ);
++    console_write = write;
++    spin_unlock_restore(&console_line_lock, state, SPIN_LOCK_FLAG_IRQ_FIQ);
++}
++#else
++void generic_arm64_set_console_writer(generic_arm64_console_write_t write) {}
++#endif
++
++/* console_line_lock must be held */
++static void console_line_flush(void) {
++    size_t i;
++
++    console_line_cpu = arch_curr_cpu_num();
++    if (console_write(console_line, console_line_len) != NO_ERROR) {
++        /* the writer failed: this line and what follows go out byte by byte */
++        console_write = NULL;
++        for (i = 0; i < console_line_len; i++) {
++            console_putc_unbuffered(console_line[i]);
++        }
++    }
++    console_line_cpu = SMP_MAX_CPUS;
++    console_line_len = 0;
++}
++
++static bool console_line_putc(char c) {
++    spin_lock_saved_state_t state;
++    bool taken;
++
++    /* without a writer, and for what the writer itself prints: unbuffered */
++    if (!console_write || console_line_cpu == arch_curr_cpu_num()) {
++        return false;
++    }
++    spin_lock_save(&console_line_lock, &state, SPIN_LOCK_FLAG_IRQ_FIQ);
++    taken = console_write != NULL;
++    if (taken) {
++        console_line[console_line_len++] = c;
++        if (c == '\n' || console_line_len == CONSOLE_LINE_SIZE) {
++            console_line_flush();
++        }
++    }
++    spin_unlock_restore(&console_line_lock, state, SPIN_LOCK_FLAG_IRQ_FIQ);
++    return taken;
++}
++#else
++void generic_arm64_set_console_writer(generic_arm64_console_write_t write) {}
++#endif
++
++#if GENERIC_ARM64_DEBUG_FFA
++static int ffa_console_write(const char* buf, size_t len) {
++    while (len) {
++        ssize_t done = arm_ffa_console_log(buf, len);
++        if (done <= 0) {
++            return done ? (int)done : ERR_IO;
++        }
++        buf += done;
++        len -= done;
++    }
++    return NO_ERROR;
++}
++
++static void console_putc_unbuffered(char c) {
++    arm_ffa_console_log(&c, 1);
++}
++#endif
++
+ void platform_dputc(char c) {
+ #if GENERIC_ARM64_DEBUG_SMC_DEBUG_PUTC
+     generic_arm64_smc(SMC_FC_DEBUG_PUTC, (unsigned long)c, 0, 0);
+ #elif GENERIC_ARM64_DEBUG_FFA
+-    arm_ffa_console_log(&c, 1);
++    if (!console_line_putc(c)) {
++        console_putc_unbuffered(c);
++    }
+ #elif GENERIC_ARM64_DEBUG_UART
+     if (!uart_base) {
+         return;
+     }
++    if (!console_line_putc(c)) {
++        console_putc_unbuffered(c);
++    }
++#else
++#error Unsupported GENERIC_ARM64_DEBUG mode
++#endif
++}
++
++#if GENERIC_ARM64_DEBUG_UART
++static void console_putc_unbuffered(char c) {
+     if (uart_type == UART_8250) {
+         if (!uart_8250_tx_room) {
+             /* THRE: the holding register and the FIFO are empty */
+@@ -162,10 +270,8 @@
+         }
+         *REG16(uart_base + 0x000) = c;
+     }
+-#else
+-#error Unsupported GENERIC_ARM64_DEBUG mode
+-#endif
+ }
++#endif
+ 
+ int platform_dgetc(char* c, bool wait) {
+     int ret = -1;
+diff --git a/platform/generic-arm64/debug.h b/platform/generic-arm64/debug.h
+--- a/platform/generic-arm64/debug.h
++++ b/platform/generic-arm64/debug.h
+@@ -23,6 +23,21 @@
+ 
+ #pragma once
+ 
++#include <stddef.h>
++
++/*
++ * Writes len bytes to a console that takes them in one request and returns
++ * NO_ERROR, or an error after which the console is not used again. Called with
++ * a spin lock held and interrupts disabled, never again before it returns.
++ */
++typedef int (*generic_arm64_console_write_t)(const char* buf, size_t len);
++
++/*
++ * From now on the console output goes to write, a line at a time, instead of
++ * the UART (NULL: the UART). Without a UART console this does nothing.
++ */
++void generic_arm64_set_console_writer(generic_arm64_console_write_t write);
++
+ #if GENERIC_ARM64_DEBUG_UART
+ void generic_arm64_setup_uart(const void* fdt);
+ #else
+diff --git a/platform/generic-arm64/rust/src/lib.rs b/platform/generic-arm64/rust/src/lib.rs
+--- a/platform/generic-arm64/rust/src/lib.rs
++++ b/platform/generic-arm64/rust/src/lib.rs
+@@ -27,6 +27,8 @@
+ // runs late enough for us to allocate
+ use alloc::vec::Vec;
+ 
++use core::ffi::c_char;
++use core::ffi::c_int;
+ use core::ffi::c_uint;
+ use dtb_service::get_dtb;
+ use libfdt::Fdt;
+@@ -35,6 +37,8 @@
+ use rust_support::init::lk_init_level;
+ use rust_support::LK_INIT_HOOK;
+ 
++use vsock::pci_console_ready;
++use vsock::pci_console_write;
+ use vsock::pci_init_mmio_with_interrupt_callback;
+ 
+ // TODO: Replace panics in this function with logging and returning to allow a VM to continue
+@@ -74,7 +78,20 @@
+     //   tree is valid and contains the necessary information.
+     // - `pci_init_mmio_with_interrupt_callback` has not been called previously
+     unsafe { pci_init_mmio_with_interrupt_callback(pci_addr, pci_size, 1 << 11, callback) }
+-        .expect("successfully initialized PCI vsock driver")
++        .expect("successfully initialized PCI vsock driver");
++
++    if pci_console_ready() {
++        // SAFETY: `pci_console_write` is what the platform's console code expects: it calls it
++        // with its lock held, so never again before it returns, with a buffer valid for `len`.
++        unsafe { generic_arm64_set_console_writer(Some(pci_console_write)) };
++    }
++}
++
++extern "C" {
++    /// platform/generic-arm64/debug.h
++    fn generic_arm64_set_console_writer(
++        write: Option<unsafe extern "C" fn(*const c_char, usize) -> c_int>,
++    );
+ }
+ 
+ fn get_interrupt_vector(
+diff --git a/lib/arm_ffa/arm_ffa.c b/lib/arm_ffa/arm_ffa.c
+--- a/lib/arm_ffa/arm_ffa.c
++++ b/lib/arm_ffa/arm_ffa.c
+@@ -975,13 +975,22 @@
+         /* Nothing to print, just return */
+         return 0;
+     }
+-    if (len != 1) {
+-        /* TODO: support more than one character */
+-        len = 1;
++    /*
++     * FFA_CONSOLE_LOG_32 carries up to 24 bytes, four in each of w2 - w7, the
++     * first byte in the low bits. The caller sends the rest in further calls.
++     */
++    uint32_t regs[6] = {0};
++    size_t i;
++
++    if (len > sizeof(regs)) {
++        len = sizeof(regs);
++    }
++    for (i = 0; i < len; i++) {
++        regs[i / 4] |= (uint32_t)(uint8_t)buf[i] << (8 * (i % 4));
+     }
+ 
+-    smc_ret = arm_smccc_invoke8(SMC_FC_FFA_CONSOLE_LOG, len, (ulong)buf[0], 0,
+-                                0, 0, 0, 0);
++    smc_ret = arm_smccc_invoke8(SMC_FC_FFA_CONSOLE_LOG, len, regs[0], regs[1],
++                                regs[2], regs[3], regs[4], regs[5]);
+     switch ((uint32_t)smc_ret.r0) {
+     case SMC_FC_FFA_SUCCESS:
+     case SMC_FC64_FFA_SUCCESS:

@@ -1,0 +1,251 @@
+virtio-drivers-and-devices: on arm64 a register is read and written with one load or store from
+the address in a register (volatile.rs; the PCI and MMIO config space, the PCI CAM).
+
+Project patch for android-17.0.0_r2.
+
+The registers were accessed with read_volatile() and write_volatile(), and the compiler is free
+to fold the pointer arithmetic around such an access into the instruction. In the console
+driver's start (begin_init) it did: "ldr w10, [x9, #4]!" for the device features. A load or
+store that updates its base register traps without the syndrome that describes it (ISV = 0),
+and pKVM, which cannot read a protected VM's memory to decode the instruction, answers with an
+external abort: the security VM's kernel stopped with "data fault reading from ...
+(pci_config_space)" as soon as it used a second virtio PCI device. The vsock driver ran only
+because its accesses happened to compile to plain loads and stores. Linux uses assembly for its
+MMIO accessors for the same reason.
+
+mmio_read() and mmio_write() do an access of 1, 2, 4 or 8 bytes in inline assembly; other sizes
+and other architectures are as before.
+
+diff --git a/crates/virtio-drivers-and-devices/src/volatile.rs b/crates/virtio-drivers-and-devices/src/volatile.rs
+--- a/crates/virtio-drivers-and-devices/src/volatile.rs
++++ b/crates/virtio-drivers-and-devices/src/volatile.rs
+@@ -27,6 +27,103 @@
+     }
+ }
+ 
++/// Reads a register of 1, 2, 4 or 8 bytes with one load from the address in a register.
++///
++/// The compiler may fold a volatile access with the pointer arithmetic around it into a load or
++/// store that also updates its base register (`ldr w10, [x9, #4]!`). When a hypervisor traps the
++/// access, such an instruction comes without the syndrome that describes it, and a hypervisor
++/// that cannot read the guest's memory (pKVM for a protected VM) cannot emulate it: the guest
++/// gets an external abort. Linux uses assembly for its MMIO accessors for the same reason.
++#[cfg(target_arch = "aarch64")]
++#[inline(always)]
++pub(crate) unsafe fn mmio_read<T>(ptr: *const T) -> T {
++    use core::arch::asm;
++    use core::mem::{size_of, transmute_copy};
++    // SAFETY: the caller guarantees that `ptr` is a readable register of type `T`; in each arm
++    // the value read has the size of `T`.
++    unsafe {
++        match size_of::<T>() {
++            1 => {
++                let v: u8;
++                asm!("ldrb {v:w}, [{p}]", p = in(reg) ptr, v = out(reg) v,
++                     options(nostack, readonly, preserves_flags));
++                transmute_copy(&v)
++            }
++            2 => {
++                let v: u16;
++                asm!("ldrh {v:w}, [{p}]", p = in(reg) ptr, v = out(reg) v,
++                     options(nostack, readonly, preserves_flags));
++                transmute_copy(&v)
++            }
++            4 => {
++                let v: u32;
++                asm!("ldr {v:w}, [{p}]", p = in(reg) ptr, v = out(reg) v,
++                     options(nostack, readonly, preserves_flags));
++                transmute_copy(&v)
++            }
++            8 => {
++                let v: u64;
++                asm!("ldr {v}, [{p}]", p = in(reg) ptr, v = out(reg) v,
++                     options(nostack, readonly, preserves_flags));
++                transmute_copy(&v)
++            }
++            _ => ptr.read_volatile(),
++        }
++    }
++}
++
++#[cfg(not(target_arch = "aarch64"))]
++#[inline(always)]
++pub(crate) unsafe fn mmio_read<T>(ptr: *const T) -> T {
++    // SAFETY: the caller guarantees that `ptr` is a readable register of type `T`.
++    unsafe { ptr.read_volatile() }
++}
++
++/// Writes a register of 1, 2, 4 or 8 bytes with one store to the address in a register.
++/// See [`mmio_read`].
++#[cfg(target_arch = "aarch64")]
++#[inline(always)]
++pub(crate) unsafe fn mmio_write<T>(ptr: *mut T, value: T) {
++    use core::arch::asm;
++    use core::mem::{size_of, transmute_copy};
++    // SAFETY: the caller guarantees that `ptr` is a writable register of type `T`; in each arm
++    // the value written has the size of `T`.
++    unsafe {
++        match size_of::<T>() {
++            1 => {
++                let v: u8 = transmute_copy(&value);
++                asm!("strb {v:w}, [{p}]", p = in(reg) ptr, v = in(reg) v,
++                     options(nostack, preserves_flags));
++            }
++            2 => {
++                let v: u16 = transmute_copy(&value);
++                asm!("strh {v:w}, [{p}]", p = in(reg) ptr, v = in(reg) v,
++                     options(nostack, preserves_flags));
++            }
++            4 => {
++                let v: u32 = transmute_copy(&value);
++                asm!("str {v:w}, [{p}]", p = in(reg) ptr, v = in(reg) v,
++                     options(nostack, preserves_flags));
++            }
++            8 => {
++                let v: u64 = transmute_copy(&value);
++                asm!("str {v}, [{p}]", p = in(reg) ptr, v = in(reg) v,
++                     options(nostack, preserves_flags));
++            }
++            _ => return ptr.write_volatile(value),
++        }
++        // its bytes are in the register: as `write_volatile`, do not drop the value
++        core::mem::forget(value);
++    }
++}
++
++#[cfg(not(target_arch = "aarch64"))]
++#[inline(always)]
++pub(crate) unsafe fn mmio_write<T>(ptr: *mut T, value: T) {
++    // SAFETY: the caller guarantees that `ptr` is a writable register of type `T`.
++    unsafe { ptr.write_volatile(value) }
++}
++
+ /// A trait implemented by MMIO registers which may be read from.
+ pub trait VolatileReadable<T> {
+     /// Performs a volatile read from the MMIO register.
+@@ -35,13 +132,13 @@
+ 
+ impl<T: Copy> VolatileReadable<T> for *const ReadOnly<T> {
+     unsafe fn vread(self) -> T {
+-        self.read_volatile().0
++        mmio_read(self as *const T)
+     }
+ }
+ 
+ impl<T: Copy> VolatileReadable<T> for *const Volatile<T> {
+     unsafe fn vread(self) -> T {
+-        self.read_volatile().0
++        mmio_read(self as *const T)
+     }
+ }
+ 
+@@ -53,13 +150,13 @@
+ 
+ impl<T: Copy> VolatileWritable<T> for *mut WriteOnly<T> {
+     unsafe fn vwrite(self, value: T) {
+-        (self as *mut T).write_volatile(value)
++        mmio_write(self as *mut T, value)
+     }
+ }
+ 
+ impl<T: Copy> VolatileWritable<T> for *mut Volatile<T> {
+     unsafe fn vwrite(self, value: T) {
+-        (self as *mut T).write_volatile(value)
++        mmio_write(self as *mut T, value)
+     }
+ }
+ 
+diff --git a/crates/virtio-drivers-and-devices/src/transport/pci.rs b/crates/virtio-drivers-and-devices/src/transport/pci.rs
+--- a/crates/virtio-drivers-and-devices/src/transport/pci.rs
++++ b/crates/virtio-drivers-and-devices/src/transport/pci.rs
+@@ -401,9 +401,9 @@
+             // SAFETY: If we have a config space pointer it must be valid for its length, and we just
+             // checked that the offset and size of the access was within the length.
+             unsafe {
+-                Ok((config_space.as_ptr().cast::<T>())
+-                    .byte_add(offset)
+-                    .read_volatile())
++                Ok(crate::volatile::mmio_read(
++                    (config_space.as_ptr().cast::<T>()).byte_add(offset),
++                ))
+             }
+         }
+     }
+@@ -425,9 +425,10 @@
+             // SAFETY: If we have a config space pointer it must be valid for its length, and we just
+             // checked that the offset and size of the access was within the length.
+             unsafe {
+-                (config_space.as_ptr().cast::<T>())
+-                    .byte_add(offset)
+-                    .write_volatile(value);
++                crate::volatile::mmio_write(
++                    (config_space.as_ptr().cast::<T>()).byte_add(offset),
++                    value,
++                );
+             }
+             Ok(())
+         }
+diff --git a/crates/virtio-drivers-and-devices/src/transport/pci/bus.rs b/crates/virtio-drivers-and-devices/src/transport/pci/bus.rs
+--- a/crates/virtio-drivers-and-devices/src/transport/pci/bus.rs
++++ b/crates/virtio-drivers-and-devices/src/transport/pci/bus.rs
+@@ -347,7 +347,7 @@
+         // and the resulting pointer is within the MMIO range of the CAM.
+         unsafe {
+             // Right shift to convert from byte offset to word offset.
+-            (self.mmio_base.add((address >> 2) as usize)).read_volatile()
++            crate::volatile::mmio_read(self.mmio_base.add((address >> 2) as usize))
+         }
+     }
+ 
+@@ -357,7 +357,7 @@
+         // and the resulting pointer is within the MMIO range of the CAM.
+         unsafe {
+             // Right shift to convert from byte offset to word offset.
+-            (self.mmio_base.add((address >> 2) as usize)).write_volatile(data)
++            crate::volatile::mmio_write(self.mmio_base.add((address >> 2) as usize), data)
+         }
+     }
+ 
+diff --git a/crates/virtio-drivers-and-devices/src/transport/mmio.rs b/crates/virtio-drivers-and-devices/src/transport/mmio.rs
+--- a/crates/virtio-drivers-and-devices/src/transport/mmio.rs
++++ b/crates/virtio-drivers-and-devices/src/transport/mmio.rs
+@@ -515,12 +515,13 @@
+             // SAFETY: The caller of `MmioTransport::new` guaranteed that the header pointer was valid,
+             // which includes the config space.
+             unsafe {
+-                Ok(self
+-                    .header
+-                    .cast::<T>()
+-                    .byte_add(CONFIG_SPACE_OFFSET)
+-                    .byte_add(offset)
+-                    .read_volatile())
++                Ok(crate::volatile::mmio_read(
++                    self.header
++                        .cast::<T>()
++                        .byte_add(CONFIG_SPACE_OFFSET)
++                        .byte_add(offset)
++                        .as_ptr(),
++                ))
+             }
+         }
+     }
+@@ -541,11 +542,14 @@
+             // SAFETY: The caller of `MmioTransport::new` guaranteed that the header pointer was valid,
+             // which includes the config space.
+             unsafe {
+-                self.header
+-                    .cast::<T>()
+-                    .byte_add(CONFIG_SPACE_OFFSET)
+-                    .byte_add(offset)
+-                    .write_volatile(value);
++                crate::volatile::mmio_write(
++                    self.header
++                        .cast::<T>()
++                        .byte_add(CONFIG_SPACE_OFFSET)
++                        .byte_add(offset)
++                        .as_ptr(),
++                    value,
++                );
+             }
+             Ok(())
+         }

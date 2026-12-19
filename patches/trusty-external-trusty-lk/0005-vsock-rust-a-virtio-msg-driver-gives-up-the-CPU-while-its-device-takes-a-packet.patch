@@ -1,0 +1,121 @@
+vsock-rust: the virtio-msg driver sleeps 1 ms between two looks at its queue while the device has
+not used a buffer (FFAMsgTransport::wait_for_device), and its rx thread tries again, up to three
+times 1 ms apart, to pass on a message that a TIPC channel did not take.
+
+Project patch for android-17.0.0_r2. Needs trusty-external-rust-android-crates-io 0005.
+
+The device of this transport is a thread of the TEE's Trusty, and the TEE runs when the host's
+scheduler gives it a CPU. The driver's tx thread spun, at high priority, until the device had
+taken each packet: the VM kept the CPU from the device it was waiting for until the host
+preempted it, 2 to 3 ms for every packet including the credit update after each packet received,
+and the VM's trusted apps did not run meanwhile (logs/361). Now the thread sleeps, so the CPU
+goes to the VM's other threads or, when there are none, to the host.
+
+A reply usually arrives as two packets. The second finds the TIPC channel full, because the
+receiving app has a lower priority than the rx thread and has not read the first. The tx thread
+passes such a message on when the channel reports that it is unblocked, but it may be waiting
+for the device at that moment. So the rx thread of this driver gives the app the CPU and tries
+again itself first; the tx thread's handler no longer asserts that the message is still
+pending. With both, a reply reached the app 4 to 5 ms after the TEE sent it (before: 8 to 12).
+The PCI driver and the device side are unchanged.
+
+diff --git a/dev/virtio/vsock-rust/src/msg/driver/transport.rs b/dev/virtio/vsock-rust/src/msg/driver/transport.rs
+--- a/dev/virtio/vsock-rust/src/msg/driver/transport.rs
++++ b/dev/virtio/vsock-rust/src/msg/driver/transport.rs
+@@ -89,6 +89,15 @@
+         send_virtio_msg_request(req).expect("event_avail virtio-msg request failed");
+     }
+ 
++    // The device is a thread of the partition, and the partition runs when the host's scheduler
++    // gives it this CPU. A driver that spins until its buffer is used keeps the CPU from the
++    // device it waits for, until the host preempts the VM, and keeps it from the VM's other
++    // threads. So the waiting thread sleeps: the VM's CPU goes to its other threads, or idle
++    // and with that to the host.
++    fn wait_for_device(&self) {
++        rust_support::thread::sleep(core::time::Duration::from_millis(1));
++    }
++
+     fn get_status(&self) -> DeviceStatus {
+         let req = VirtioMsgReq::new_get_device_status(self.dev_id);
+         let resp = send_virtio_msg_request(req).expect("get_device_status request failed");
+diff --git a/dev/virtio/vsock-rust/src/vsock.rs b/dev/virtio/vsock-rust/src/vsock.rs
+--- a/dev/virtio/vsock-rust/src/vsock.rs
++++ b/dev/virtio/vsock-rust/src/vsock.rs
+@@ -136,6 +136,11 @@
+ /// How often the tx thread wakes to drop such requests while some are waiting.
+ const DEFERRED_ACCEPT_CHECK: Duration = Duration::from_secs(1);
+ 
++/// How often and at what interval the rx thread of a virtio-msg driver tries again to pass a
++/// message to a TIPC channel that did not take it, before it leaves the message to the tx thread.
++const BLOCKED_SEND_RETRIES: u32 = 3;
++const BLOCKED_SEND_RETRY_INTERVAL: Duration = Duration::from_millis(1);
++
+ extern "C" {
+     fn current_time_ns() -> u64;
+ }
+@@ -560,6 +565,10 @@
+     connection_manager: M,
+     vsock_drop: Arc<Event>,
+     rx_event: Arc<VsockRxEvent>,
++    /// How often the rx thread tries again to pass a message to a TIPC channel that did not
++    /// take it. Not zero only where the tx thread sleeps while its device takes a packet
++    /// (`FFAMsgTransport::wait_for_device`) and so may leave the message waiting.
++    blocked_send_retries: u32,
+     tx_action_queue: VsockTxActionQueue,
+ }
+ 
+@@ -583,6 +592,10 @@
+             connection_manager: manager,
+             vsock_drop: Arc::new(Event::new(false, EVENT_FLAG_AUTOUNSIGNAL)),
+             rx_event: Arc::new(rx_event),
++            blocked_send_retries: match transport_kind {
++                TransportKind::DriverFFAMsg(_) => BLOCKED_SEND_RETRIES,
++                _ => 0,
++            },
+             tx_action_queue,
+         }
+     }
+@@ -917,6 +930,23 @@
+         state.rx_since_tx += 1;
+ 
+         state.tipc_try_send()?;
++        // The channel takes no message while its receiver has not read the one before: the usual
++        // case for the second of two packets that arrived together, since the receiving app runs
++        // at a lower priority than this thread. The tx thread sends the message when the channel
++        // tells it that it is unblocked, but it may itself be waiting for the device to take a
++        // packet (a driver whose device is a partition, see `blocked_send_retries`). So give the
++        // app the CPU and try again here a few times first.
++        for _ in 0..self.blocked_send_retries {
++            if state.status != VsockConnectionStatus::TipcSendBlocked {
++                break;
++            }
++            drop(state);
++            sleep(BLOCKED_SEND_RETRY_INTERVAL);
++            state = connection.state.lock();
++            if state.status == VsockConnectionStatus::TipcSendBlocked && state.rx_pending != 0 {
++                state.tipc_try_send()?;
++            }
++        }
+         drop(state);
+ 
+         self.tx_action_queue.enqueue_action(VsockTxAction {
+@@ -1654,13 +1684,15 @@
+             }
+             if href.emask() & IPC_HANDLE_POLL_SEND_UNBLOCKED != 0 {
+                 let mut state = c.state.lock();
+-                assert_eq!(state.status, VsockConnectionStatus::TipcSendBlocked);
+-                assert_ne!(state.rx_pending, 0);
+ 
+                 debug!("tipc connection unblocked {}", tipc_port_name);
+ 
+-                if let Err(e) = state.tipc_try_send() {
+-                    error!("failed to send pending message to {}: {e:?}", tipc_port_name);
++                // The rx thread may have sent the pending message already (vsock_rx_channel).
++                if state.status == VsockConnectionStatus::TipcSendBlocked && state.rx_pending != 0
++                {
++                    if let Err(e) = state.tipc_try_send() {
++                        error!("failed to send pending message to {}: {e:?}", tipc_port_name);
++                    }
+                 }
+             }
+             if href.emask() & IPC_HANDLE_POLL_HUP != 0 {

@@ -1,0 +1,52 @@
+binder, Trusty: RpcTransportTipcTrusty_setWaitTimeoutMsec() sets how long a blocking wait for a
+message may take.
+
+Project patch for android-17.0.0_r2.
+
+The wait was a compile-time constant, five minutes (TRUSTY_BINDER_TIMEOUT_MSEC). A trusted app
+has one thread, so two apps that call each other can wait for each other for that long. An app
+that knows such a call (authmgr-be handing a connection over to a trusted service, see
+patches/trusty-trusty-user-app-authmgr/0001) sets a shorter time around it and puts the old value
+back. The default is unchanged.
+
+diff --git a/libs/binder/trusty/RpcTransportTipcTrusty.cpp b/libs/binder/trusty/RpcTransportTipcTrusty.cpp
+--- a/libs/binder/trusty/RpcTransportTipcTrusty.cpp
++++ b/libs/binder/trusty/RpcTransportTipcTrusty.cpp
+@@ -32,7 +32,18 @@
+ #define TRUSTY_BINDER_TIMEOUT_MSEC 300'000
+ #endif
+ 
+-constexpr size_t kWaitTimeoutMsec = TRUSTY_BINDER_TIMEOUT_MSEC;
++// How long a blocking wait for a message may take. A trusted app has one thread; it may set a
++// shorter time around a call to a service that might itself be waiting for this app, so that the
++// two do not wait for each other until the default has passed (authmgr-be handing a connection
++// over to a trusted HAL that asks authmgr-be about its clients).
++static size_t gWaitTimeoutMsec = TRUSTY_BINDER_TIMEOUT_MSEC;
++
++extern "C" __attribute__((visibility("default"))) size_t RpcTransportTipcTrusty_setWaitTimeoutMsec(
++        size_t msec) {
++    size_t old = gWaitTimeoutMsec;
++    gWaitTimeoutMsec = msec;
++    return old;
++}
+ 
+ namespace android {
+ 
+@@ -90,7 +101,7 @@
+                 // when the handler gets called by the library
+                 uevent uevt;
+                 do {
+-                    rc = ::wait(mSocket.fd.get(), &uevt, kWaitTimeoutMsec);
++                    rc = ::wait(mSocket.fd.get(), &uevt, gWaitTimeoutMsec);
+                     if (rc < 0) {
+                         return statusFromTrusty(rc);
+                     }
+@@ -311,7 +322,7 @@
+ 
+         /* TODO: interruptible wait? */
+         uevent uevt;
+-        rc = ::wait(mSocket.fd.get(), &uevt, wait ? kWaitTimeoutMsec : 0);
++        rc = ::wait(mSocket.fd.get(), &uevt, wait ? gWaitTimeoutMsec : 0);
+         if (rc < 0) {
+             if (rc == ERR_TIMED_OUT && !wait) {
+                 // If we timed out with wait==false, then there's no message

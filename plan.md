@@ -437,6 +437,17 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
 - **부팅 시간은 두 무리로 갈린다**: 구성과 관계없이 zygote → 완료가 74 ~ 79초 또는 86 ~ 90초다. Android가 첫 activity를 overlay 설정 변경 때문에 다시 띄우는데, 시점이 겹치면 11초가 걸린다(사전 빌드 framework의 경쟁). 비교는 zygote까지로 하고, 완료 시각은 같은 무리끼리 본다.
 - **provisioning 정정**: VM 구성도 넣은 뒤 재부팅해야 한다. TA가 인증서 chain을 처음 읽은 것으로 계속 쓰기 때문이다. keybox의 EC key는 software fallback의 것과 다르다(`logs/356` 6절을 바로잡음).
 
+### 2026-12-19 — security VM의 KeyMint 호출 시간
+
+사용자 지시: VM 구성의 호출 지연을 줄이고, 성능에서 더 줄일 수 있는 것을 찾아서 진행. 기존 동작이 깨지면 안 된다. 기록 `logs/361_security_vm_call_time.log`, 측정 `scripts/security_vm_perf.sh`.
+
+- **원인** (12-17 기록의 `createOperation` 한 번): VM console이 글자마다 crosvm까지 나감(66 ms), VM의 virtio-msg driver가 TEE가 packet을 받을 때까지 TEE가 쓸 CPU에서 돌며 기다림(응답마다 8 ~ 17 ms), Trusty kernel이 exception마다 ID register를 읽어 hypervisor로 trap(TEE 485회, VM 150회), TEE console이 글자마다 SMC(172회), VM이 vsock buffer마다 page를 공유했다 해제(hypercall 69회, TRNG 34회).
+- **한 것**: VM console을 virtio-console로 한 줄씩, ID register는 한 번만 읽음, TEE console은 SMC 하나에 24자, 공유 page 재사용, driver는 기다리는 동안 1 ms씩 잠. Trusty patch 7개(`patches/README.md`). log 내용과 양은 그대로다.
+- **결과**: `createOperation` 195 → 121 ms(TEE 구성 11.7 ms), VM 시작 뒤 첫 연결 승인 7.4 ~ 8.4 → 4.8 ~ 5.1초, VTS KeyMint 2시간 2분 → 23분(실패 2 → 0: 시간 제한 두 건). 부팅은 `sys.boot_completed` 117 ~ 131초(전 123 ~ 127초)로 큰 차이 없다.
+- **생긴 문제와 수정**: 재부팅 한 번이 끝나지 않았다. AuthMgr-BE는 연결을 넘기려고 HAL을 부르고 HAL은 client를 처리하는 중에 BE를 부르는데, 둘 다 thread가 하나다. VM이 빨라지면서 KeyMint TA의 첫 hwcrypto 요청과 Gatekeeper 연결의 handover가 겹쳤다(12-18에는 0.7초 떨어져 있었다). BE가 HAL을 2초까지만 기다리고 실패를 돌려주면 FE가 다시 요청한다(`patches/trusty-trusty-user-app-authmgr/0001`, `trusty-frameworks-native/0001`). 겹침을 일부러 만든 build에서 4회 모두 다시 요청해 부팅했다. 최종 build의 부팅 13회 중 1회 겹쳤고, 2.2초 뒤 다시 요청해 승인됐다.
+- **남긴 것**: BE가 HAL을 아예 기다리지 않는 handover(유지하는 세션 + oneway)는 BE와 HAL 사이 protocol이 바뀌어 하지 않았다. TEE의 timer trap(호출당 156회), VM↔TEE의 10 ms poll은 그대로.
+- **회귀**: 두 구성 모두 `trusty_hals_test.sh --reboot`, VTS(KeyMint 313 통과·실패 0, Gatekeeper, SharedSecret), VM 구성의 `pvmfw_test.sh`, `trusty_vm_test.sh` 통과. RKP는 전과 같은 8건, SecureClock은 전처럼 간헐 실패(11회 중 3회).
+
 ### 2026-12-18 — AuthMgr의 연결 승인 기록
 
 사용자 지시: AuthMgr가 개입해 Trusted HAL의 첫 요청이 들어가는 과정을 같은 방식으로 기록하고 page로. 기록 `logs/360_authmgr_connection_trace.log`.
@@ -480,7 +491,7 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
   | (없음) | EL3_Monitor만 | S3f까지의 구성 |
 
   값을 바꾸면 기기를 내린 뒤 다시 빌드하고 다시 띄운다. `MACHINE_SELECT=virt`로 바꾸면 S3d 구성이다.
-- **기기 상태** (2026-12-17 16:28): 기기가 떠 있다(15:52 새로 만듦, QEMU v11.1.4, security VM 구성, attestation key 넣고 재부팅함, vCPU 8개). 이미지 셋은 둘 다 최신이라 다시 빌드하지 않고 바꿀 수 있다.
+- **기기 상태** (2026-12-19 16:10): 기기가 떠 있다(15:55 새로 만듦, QEMU v11.1.4, security VM 구성, attestation key 넣고 재부팅함, vCPU 8개). firmware와 VM payload는 12-19의 Trusty patch(호출 시간, handover 대기)가 든 build다. 이미지 셋은 둘 다 최신이라 다시 빌드하지 않고 바꿀 수 있다.
   - VM 구성(`build/android-secvm`): `MSOC_TRUSTY_HALS_OUT=$PWD/build/android-secvm scripts/s1_launch.sh`
   - TEE 구성(`build/android-trusty`, 기본): `scripts/s1_launch.sh`
   - 새 기기마다 `scripts/attestation_provision.sh` 뒤 `adb reboot`. 내릴 때 상태를 남기려면 `cvd stop`, 올릴 때는 만들 때와 같은 flag를 준 `cvd start`(4절 "부팅 시간 확인과 `cvd start`").

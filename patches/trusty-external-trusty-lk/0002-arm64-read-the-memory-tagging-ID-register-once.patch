@@ -1,0 +1,52 @@
+arch/arm64, exceptions_c.c: enable_tag_checks() and disable_tag_checks() keep the answer of
+arm64_tagging_supported() instead of asking again at every exception.
+
+Project patch for android-17.0.0_r2.
+
+arm64_tagging_supported() reads ID_AA64PFR1_EL1, and arm64_sync_exception() asks at every
+exception, so at every system call. A hypervisor traps reads of the ID registers: in one
+KeyMint createOperation the TEE's kernel trapped to Hafnium 485 times for this read (of 1,031
+entries to S-EL2) and the security VM's kernel 150 times to pKVM (logs/361). The value cannot
+change, and every CPU gives the same one, so it is read once.
+
+diff --git a/arch/arm64/exceptions_c.c b/arch/arm64/exceptions_c.c
+--- a/arch/arm64/exceptions_c.c
++++ b/arch/arm64/exceptions_c.c
+@@ -406,9 +406,27 @@
+     printf("\n");
+ }
+ 
++/*
++ * Whether the CPU has memory tagging, read once. arm64_tagging_supported()
++ * reads an ID register, and under a hypervisor (Hafnium, pKVM) that read is a
++ * trap to it: one for every exception taken, which is every system call.
++ * All CPUs give the same answer, so two of them reading it at once is harmless.
++ */
++static bool tagging_supported(void)
++{
++    static uint8_t cached; /* 0: not read, 1: no, 2: yes */
++    uint8_t v = cached;
++
++    if (!v) {
++        v = arm64_tagging_supported() ? 2 : 1;
++        cached = v;
++    }
++    return v == 2;
++}
++
+ static void enable_tag_checks(void)
+ {
+-    if (arm64_tagging_supported()) {
++    if (tagging_supported()) {
+         /* Clearing Tag Check Override enables tag checking */
+         __asm__ volatile(".arch_extension memtag\n"
+                          "msr tco, #0");
+@@ -417,7 +435,7 @@
+ 
+ static void disable_tag_checks(void)
+ {
+-    if (arm64_tagging_supported()) {
++    if (tagging_supported()) {
+         /* Setting Tag Check Override disables tag checking */
+         __asm__ volatile(".arch_extension memtag\n"
+                          "msr tco, #1");

@@ -203,7 +203,7 @@ AVF APEX의 `etc/u-boot.bin`을 bootloader로, 메모리 64 MiB로 띄웠다.
   | SharedSecret | 7/7 (+1 skip) | 7/7 (+1 skip) |
   | Gatekeeper | 14/14 | 14/14 |
   | SecureClock | 2/2. 21회 중 1회 실패(부팅 직후) | 2/2. 21회 중 5회 실패(왕복 50 ~ 170 ms, 허용 100 ms) |
-  | KeyMint (355) | 7분. 실패 3: attestation ID 미설치(`CANNOT_ATTEST_IDS`) | 2시간 2분. 실패 2: AuthTest(Gatekeeper verify 약 5초, 허용 3초) |
+  | KeyMint (355) | 7분. 실패 3: attestation ID 미설치(`CANNOT_ATTEST_IDS`) | 2시간 2분. 실패 2: AuthTest(Gatekeeper verify 약 5초, 허용 3초). 12-19 호출 시간을 줄인 뒤 23분, 실패 0 |
   | RKP default | CSR 시험 5건 실패(manufacturer 비어 있음) | 같은 5건 실패(release open-dice의 profile "android.18") |
   | RKP avf | RKP VM이 뜨지 않아 멈춤: TEE 셋에는 pvmfw 경로가 없다(P1a는 VM 셋의 `system_ext`에만) | 실패 3(VM DICE chain의 같은 profile) |
   | CTS Keystore | 63분. 1,350 / 15 | 9시간 25분. 1,344 / 21 |
@@ -278,6 +278,13 @@ AVF APEX의 `etc/u-boot.bin`을 bootloader로, 메모리 64 MiB로 띄웠다.
      - (다) exit 한 번 약 0.5 ms: QEMU에서 EL2 world switch와 crosvm까지의 경로 비용. QEMU 쪽 일이고 VM 구성 전체에 듣는다.
      - **한 것 (2026-12-17, `logs/357`)**: log는 그대로 두고 출력 비용을 줄였다. VM console이 16550A의 FIFO를 써서 글자당 exit가 2회에서 약 1회가 됐다(0.69 → 0.43 ms, `patches/trusty-trusty-kernel/0002`). launcher는 `early-fs`에 시작한다. zygote까지 52.8 → 49.0초, KeyMint 5회 6.8 ~ 8.0초(12-15: 9.3 ~ 11.0초).
      - **(다)의 내역**: VM이 시작하는 9초의 QEMU profile에서 가장 큰 것은 world switch 뒤의 page table walk(17 ~ 21 %)이고 나머지는 흩어져 있다. 크게 줄이려면 VMID별 TLB 보관이 필요하다.
+     - **한 것 (2026-12-19, `logs/361`, plan.md 4절 "security VM의 KeyMint 호출 시간")**: `createOperation` 한 번을 EL별 기록으로 다시 나눠 보고 다섯 가지를 고쳤다. `createOperation` 195 → 121 ms, VTS KeyMint 2시간 2분 → 23분(실패 0).
+       - VM console을 virtio-console로 한 줄씩 보냄(crosvm이 16550과 같은 출력에 붙여 준다). log 내용은 그대로다.
+       - Trusty kernel이 exception마다 ID register를 읽던 것을 한 번으로(TEE에서 Hafnium trap 485회, VM에서 pKVM trap 150회).
+       - TEE console: `FFA_CONSOLE_LOG` 하나에 24자까지.
+       - VM의 vsock bounce page를 공유한 채 재사용.
+       - VM의 virtio-msg driver가 TEE를 기다리는 동안 CPU를 내줌(TEE가 그 CPU에서 돌아야 한다). (나)의 10 ms poll은 그대로다.
+     - **그 뒤 생긴 멈춤과 수정**: VM이 빨라지자 AuthMgr-BE의 handover(BE → HAL)와 HAL의 client 조회(HAL → BE)가 겹쳐 부팅 한 번이 끝나지 않았다. 둘 다 thread가 하나라 서로를 기다린다. BE가 HAL을 2초까지만 기다리고 `CONNECTION_HANDOVER_FAILED`를 돌려주면 FE가 다시 요청한다. 최종 build의 부팅 13회 중 1회 겹쳤고 2.2초 뒤 승인됐다. BE가 HAL을 기다리지 않는 구조(유지하는 세션 + oneway handover)는 BE ↔ HAL protocol이 바뀌어 하지 않았다.
   4. **P1b (2026-12-17에 끝냄, 5절 P1b)**: LK가 pvmfw를 pKVM에 넘기고, DICE와 Secretkeeper key를 TEE에서 받는다. 하는 김에 VM의 RoT도 bootloader 경로가 됐다(아래 P5의 앞부분).
   5. **P5**: VM 구성의 RoT는 P1b에서 bootloader → pvmfw reference DT → VM KeyMint로 바뀌었다(`keymint_rot_nonsecure` 끔).
      - **P5a·b·c (2026-12-17에 끝냄, 5절 P5)**: TEE KeyMint의 RoT를 bootloader가(`ql-tipc` keymaster), attestation ID와 key provisioning(AOSP 도구, test keybox), RKP-only 해제.
