@@ -79,3 +79,4 @@
 | 12-17 | KeyMint 서명 왕복을 EL별로 기록하는 QEMU plugin과 시험 앱(`scripts/rtrace`), 실제 기록을 단계별로 보여 주는 WebGL page(`overview/roundtrip/`, `logs/359`) |
 | 12-18 | AuthMgr 기록: security VM을 다시 시작해 1단계(VM 인증)와 2단계(연결 승인)의 메시지를 기록(`scripts/rtrace/run_authmgr.sh`, `analyze.py authmgr`), page `overview/authmgr/`(`logs/360`) |
 | 12-19 | security VM의 KeyMint 호출 시간: `createOperation` 195 → 121 ms, VTS KeyMint 2시간 2분 → 23분(VM console을 virtio-console로, ID register trap 제거, TEE console 묶음, 공유 page 재사용, VM↔TEE 대기 중 CPU 양보). 빨라진 뒤 드러난 AuthMgr-BE ↔ HAL 상호 대기를 대기 상한과 재요청으로 수정(`logs/361`, `scripts/security_vm_perf.sh`) |
+| 12-19 | 회귀 시험 묶음 `scripts/regress.sh`: `sanity`(2분), `full`(두 구성의 시험과 VTS), `boots`(반복 재부팅과 멈춘 부팅 감시) |

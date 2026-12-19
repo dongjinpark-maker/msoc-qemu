@@ -448,6 +448,15 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
 - **남긴 것**: BE가 HAL을 아예 기다리지 않는 handover(유지하는 세션 + oneway)는 BE와 HAL 사이 protocol이 바뀌어 하지 않았다. TEE의 timer trap(호출당 156회), VM↔TEE의 10 ms poll은 그대로.
 - **회귀**: 두 구성 모두 `trusty_hals_test.sh --reboot`, VTS(KeyMint 313 통과·실패 0, Gatekeeper, SharedSecret), VM 구성의 `pvmfw_test.sh`, `trusty_vm_test.sh` 통과. RKP는 전과 같은 8건, SecureClock은 전처럼 간헐 실패(11회 중 3회).
 
+### 2026-12-19 — 회귀 시험 묶음 `scripts/regress.sh`
+
+사용자 지시: 회귀 시험과 반복 부팅 감시를 한 번에 돌리는 script, full 말고 빠르게 확인하는 크기도.
+
+- **크기**: `sanity`(2분, 재부팅 없음: 이번 부팅의 console log, KeyMint 호출 10회와 중앙값 상한, `trusty_hals_test.sh`, launcher), `full`(VM 구성 35분, TEE 구성 20분: 재부팅 뒤 PIN 해제, `pvmfw_test`, `trusty_vm_test`, VTS 5종 추가), `boots [n]`(재부팅마다 시간, 완료와 launcher, log, KeyMint key 하나. 끝나지 않는 부팅은 log를 남기고 멈춤). `--launch vm|tee`는 그 구성으로 device를 새로 만든다.
+- **세지 않는 실패**: RKP는 구성별로 알려진 목록(VM 8, TEE 2)과 비교해 새 실패만, SecureClock은 3회 중 1회 통과면 통과.
+- **확인**: 두 구성에서 `full` 통과(VM 34분 42초, TEE 23분 32초), 상한을 낮춘 실패 경로, 제한 60초로 만든 멈춘 부팅 경로.
+- **본 것**: 막 부팅한 device는 약 5분 동안 바빠서 호출 시간이 두 배까지 나온다(VM 구성 214 ms, TEE 31 ms). 호출 시간을 재기 전에 guest의 load average가 1.5 아래로 내려오기를 기다린다.
+
 ### 2026-12-18 — AuthMgr의 연결 승인 기록
 
 사용자 지시: AuthMgr가 개입해 Trusted HAL의 첫 요청이 들어가는 과정을 같은 방식으로 기록하고 page로. 기록 `logs/360_authmgr_connection_trace.log`.
@@ -624,6 +633,7 @@ cvd fleet                       # 기기 상태
 - 화면과 mouse: Cuttlefish의 web client는 QEMU에서는 그림이 나오지 않는다(연결은 되지만 화면은 QEMU의 VNC `127.0.0.1:6444`로만 나간다). VNC viewer로 보면 화면은 보이지만 pointer가 relative mouse라 viewer의 pointer와 맞지 않는다. `scripts/screen_view.py`는 VNC에서 화면을 읽어 page로 보여 주고 mouse와 keyboard를 adb의 `input` 명령으로 바꾼다(기기는 바꾸지 않는다. 2026-12-13에 WSL 안의 headless browser로 확인. Windows browser에서는 확인하지 않았다).
 - 기기 로그: `/var/tmp/cvd/1000/<숫자>/home/cuttlefish/instances/cvd-1/logs/` (`launcher.log`, `kernel.log`, `logcat`).
 - QEMU 실제 명령줄: `logs/qemu_cmdline.log`. wrapper 동작 기록: `logs/qemu_wrap.log`, `logs/vhost_device_vsock.log`.
+- 변경 뒤 확인: `scripts/regress.sh sanity`(2분), commit 전에는 두 구성에서 `scripts/regress.sh full`(`--launch vm|tee`)과 `scripts/regress.sh boots 5`. 결과는 `build/regress/`.
 - 시간 측정: `scripts/boot_timeline.py --wait-quiet 1500 --out logs/<이름>.log`(떠 있는 기기를 재부팅하고 단계별 시각을 낸다), `scripts/fw_time.py --runs 5`(firmware만). QEMU profile을 뜨려면 `gcc -O2 -g -shared -fPIC -o build/qprof/qprof.so scripts/qprof/qprof.c` 후 `config.sh`에 `QEMU_PROFILE=1`을 주고 기기를 새로 띄운다. QEMU가 끝날 때(guest 재부팅 포함) `build/qprof/dev.<pid>.<n>`이 생기고 `scripts/qprof/qprof_report.py <파일> --inclusive 40`으로 본다.
 
 ### 디렉터리 구조

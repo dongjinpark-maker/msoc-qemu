@@ -118,6 +118,9 @@ scripts/attestation_tools_build.sh                                              
 scripts/s1_launch.sh                    # 기기 생성 + 부팅. 4~6분, 끝나면 돌아온다
 scripts/s1_adb_connect.sh               # adb를 127.0.0.1:6620에 연결
 scripts/attestation_provision.sh        # 새 기기마다 한 번: attestation ID와 시험용 key. 끝나면 adb reboot
+scripts/regress.sh sanity               # 변경 뒤 빠른 확인 (2분, 재부팅 없음): console log, KeyMint 호출 시간, HAL 시험, launcher
+scripts/regress.sh full                 # 전체 회귀 (VM 구성 35분, TEE 구성 20분): 아래 시험과 VTS를 한 번에. --launch vm|tee로 구성을 바꿔 실행
+scripts/regress.sh boots 5              # 재부팅 5회: 시간, 완료 여부, 멈춘 부팅의 log 보관
 scripts/trusty_hals_test.sh --reboot    # KeyMint, Gatekeeper, PIN, 재부팅 뒤 PIN으로 열기: RESULT PASS (TEE 구성 20, VM 구성 22항목)
 scripts/cts_fetch.sh && scripts/cts_run.sh  # 선택: CTS의 Keystore module (약 250 MiB, 1시간. 결과는 plan.md 4절)
 scripts/vts_build.sh && scripts/vts_run.sh  # 선택: KeyMint, RKP, SharedSecret, SecureClock, Gatekeeper의 VTS (소스에서 빌드)
