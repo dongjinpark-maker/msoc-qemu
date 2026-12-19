@@ -52,9 +52,18 @@ One createOperation in the record (run.3 of 12-17 -> run.73, plugin loaded):
   entries to Hafnium 1,031 -> 419 (system register 639 -> 156, SMC 258 -> 105, HVC 134 -> 158)
   entries to pKVM    1,849 -> 673 (HVC 1,437 -> 504, system register 152 -> 0)
   write() of crosvm for the VM  127 -> 31
-Boot, 8 reboots: sys.boot_completed 116.9 - 131.0 s (median 119), launcher 190.3 - 196.5 s,
-  vCPU time 413 - 489 s (12-17: 123 - 127 s, 204 - 208 s, 425 - 447 s).
-  TEE configuration, same firmware, 3 reboots: 102.8 - 117.3 s, 175.6 - 184.0 s.
+Boot (scripts/boot_timeline.py; zygote start / sys.boot_completed / launcher in focus, s):
+  VM configuration, 8 reboots   zygote 43.1 - 45.7 (mean 44.1)
+                                completed 116.9 - 119.3 (6 boots, mean 118.3), 129.1 and 131.0 (2)
+                                launcher 190.3 - 196.5
+      12-17 (logs/357)          zygote 47.4 - 51.8 (49.0), completed 123.1 - 127.0 or 141.1,
+                                launcher 203.6 - 210.8
+  TEE configuration, 3 reboots  zygote 34.7 - 35.0, completed 102.8, 106.1 and 117.3,
+                                launcher 175.6 - 184.0
+      12-17                     zygote 34.5 - 35.8, completed 120.8 - 125.2, launcher 184.5 - 190.6
+  The two kinds of boot of logs/357 (zygote -> completed 74 - 79 s or 86 - 90 s) are in both
+  sets, so compare the zygote time: VM 49.0 -> 44.1 s, TEE unchanged. The 12-17 boots of the
+  TEE configuration were all of the slow kind.
 
 ## 5. a boot that did not finish
 One reboot of the faster build stopped before sys.boot_completed (900 s). Kernel log of that boot:

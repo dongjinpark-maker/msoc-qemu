@@ -278,7 +278,7 @@ AVF APEX의 `etc/u-boot.bin`을 bootloader로, 메모리 64 MiB로 띄웠다.
      - (다) exit 한 번 약 0.5 ms: QEMU에서 EL2 world switch와 crosvm까지의 경로 비용. QEMU 쪽 일이고 VM 구성 전체에 듣는다.
      - **한 것 (2026-12-17, `logs/357`)**: log는 그대로 두고 출력 비용을 줄였다. VM console이 16550A의 FIFO를 써서 글자당 exit가 2회에서 약 1회가 됐다(0.69 → 0.43 ms, `patches/trusty-trusty-kernel/0002`). launcher는 `early-fs`에 시작한다. zygote까지 52.8 → 49.0초, KeyMint 5회 6.8 ~ 8.0초(12-15: 9.3 ~ 11.0초).
      - **(다)의 내역**: VM이 시작하는 9초의 QEMU profile에서 가장 큰 것은 world switch 뒤의 page table walk(17 ~ 21 %)이고 나머지는 흩어져 있다. 크게 줄이려면 VMID별 TLB 보관이 필요하다.
-     - **한 것 (2026-12-19, `logs/361`, plan.md 4절 "security VM의 KeyMint 호출 시간")**: `createOperation` 한 번을 EL별 기록으로 다시 나눠 보고 다섯 가지를 고쳤다. `createOperation` 195 → 121 ms, VTS KeyMint 2시간 2분 → 23분(실패 0).
+     - **한 것 (2026-12-19, `logs/361`, plan.md 4절 "security VM의 KeyMint 호출 시간")**: `createOperation` 한 번을 EL별 기록으로 다시 나눠 보고 다섯 가지를 고쳤다. `createOperation` 195 → 121 ms, VTS KeyMint 2시간 2분 → 23분(실패 0). 부팅은 zygote까지 49.0 → 44.1초(TEE 구성 34.9초), `sys.boot_completed` 124.7 → 118.3초.
        - VM console을 virtio-console로 한 줄씩 보냄(crosvm이 16550과 같은 출력에 붙여 준다). log 내용은 그대로다.
        - Trusty kernel이 exception마다 ID register를 읽던 것을 한 번으로(TEE에서 Hafnium trap 485회, VM에서 pKVM trap 150회).
        - TEE console: `FFA_CONSOLE_LOG` 하나에 24자까지.
