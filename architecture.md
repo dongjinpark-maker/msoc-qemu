@@ -254,7 +254,7 @@ reset (EL3)
 | LK 플랫폼 | `bootloader/platform/msoc/` | upstream `platform/qemu-virt-arm`에서 주소만 바꾼 것. project는 `msoc-arm64-android`, 보드 코드(`target/qemu-virt-android`)는 두 머신이 공유한다 |
 | 빌드 | `scripts/tfa_build.sh msoc` | S3e 시점에는 `build/tfa/flash-msoc.bin`(TF-A BL1 + FIP). S3f부터 `build/msoc/rom.bin` + `build/msoc/boot0.img` |
 
-**메모리 맵.** 기준은 공개 Exynos850 값이다(Linux `exynos850.dtsi`, 공개 LK의 `exynos3830.h`와 대조).
+**메모리 맵.** 기준은 공개 Exynos850 값이다(Linux `exynos850.dtsi`, 공개 LK의 `exynos3830.h`와 대조). 2026-12-20에 기준을 Exynos 2600으로 옮겼다. 아래 표는 그 전의 값이고, 지금의 값은 "memory map을 Exynos 2600 기준으로, always-on sub-system" 절에 있다.
 
 | 주소 | 크기 | 내용 | Exynos850 대응 |
 |---|---|---|---|
@@ -438,7 +438,7 @@ EL3_Monitor (EL3) ──eret──▶ LK 진입 (EL2)
 |---|---|
 | LK의 EL2 stub | `patches/lk/0006`. upstream LK는 EL2에서 EL1로 내려오면서 EL2에 아무것도 남기지 않는다. stub vector 하나(HVC로 받은 주소로 EL2에서 분기)와 timer, GICv3 system register 접근 허용을 추가했다 |
 | handoff | `bootloader/target/qemu-virt-android/kernel_jump*.S/c`. LK가 EL2로 진입했을 때만 HVC 경로를 쓴다(`board_kernel_at_el2()`). EL2가 없는 구성(`virt` 기본)은 이전처럼 EL1에서 넘긴다 |
-| GIC | pKVM은 GICv2 host를 지원하지 않는다(`kvm: GICv2 not supported in protected mode`). `msoc`의 기본을 GICv3로 바꿨다. 주소는 공개 gs101 DT 기준: distributor `0x1040_0000`, redistributor `0x1044_0000`(8 CPU분). gs101에 없는 것은 PCIe MSI용으로 붙인 GICv2m frame `0x1060_0000`과 ITS `0x1062_0000`(`msi=its`일 때만 생성)이다. `-machine msoc,gic-version=2`를 주면 Exynos850의 GIC-400 배치(S3e)다 |
+| GIC | pKVM은 GICv2 host를 지원하지 않는다(`kvm: GICv2 not supported in protected mode`). `msoc`의 기본을 GICv3로 바꿨다. 주소는 공개 gs101 DT 기준: distributor `0x1040_0000`, redistributor `0x1044_0000`(8 CPU분). gs101에 없는 것은 PCIe MSI용으로 붙인 GICv2m frame `0x1060_0000`과 ITS `0x1062_0000`(`msi=its`일 때만 생성)이다. `-machine msoc,gic-version=2`를 주면 Exynos850의 GIC-400 배치(S3e)다. 2026-12-20부터 주소는 Exynos 2600 기준이고 GICv2 구성은 없다 |
 | firmware의 GIC 버전 | TF-A는 빌드 시점에 정한다(`MSOC_GIC_VERSION`, 기본 3). 머신의 `gic-version`과 맞아야 하므로 firmware 빌드가 `build/msoc/machine.conf`에 적고, wrapper와 standalone 스크립트가 읽는다. Cuttlefish가 넘기는 `gic-version=2`는 wrapper가 이 값으로 바꾼다 |
 | MSI와 LPI | GICv3 redistributor의 LPI는 한 번 켜면 끌 수 없다. 부트로더가 ITS로 MSI를 받으려고 켜 두면 커널이 `Booted with LPIs enabled, memory probably corrupted`를 낸다. `msoc`는 MSI controller를 GICv2m frame으로 둔다(`msoc_instance_init`, DT에 ITS 없음). MSI가 SPI로 들어오므로 LPI가 쓰이지 않는다. LK는 MSI로 할당한 SPI를 edge로 설정해야 받는다(`patches/lk/0007`). legacy INTx는 대안이 못 된다: Cuttlefish 구성은 PCI 장치가 30개 안팎이라 INTx 4개를 공유하는데 LK는 vector당 handler가 하나다 |
 | pKVM module | vendor ramdisk의 `pkvm_iommu_temp.ko`는 pKVM이 host 권한을 내리기 전에 올라가야 한다. 그러지 않으면 init이 나중에 로드할 때 hypervisor memory 접근으로 panic한다. LK가 EL2 handoff일 때 `kvm-arm.protected_modules=pkvm_iommu_temp`를 command line에 넣는다(`board_extra_cmdline`). 커널이 ramdisk의 `/system/bin/modprobe`로 먼저 올린다 |
@@ -537,7 +537,7 @@ apps/<name>/      소스 (C)              ── scripts/app_build.sh ──▶ 
 | test program | 호스트의 cross compiler와 C library로 static link. target의 userspace에 의존하지 않아 Android shell과 일반 arm64 Linux에서 같은 파일이 돈다. bionic이나 Android framework를 쓰는 app(APK)은 범위 밖이다 |
 | 기기에서 | `/data/local/tmp/msoc`에 넣고 `su 0 insmod`. userdebug 이미지의 `su`가 필요하다. `/data`는 기기를 다시 만들면 비므로 `ko_test.sh`가 매번 push한다. 부팅 때부터 떠 있어야 하는 module은 아래 "부팅 때 자동 로드"로 넣는다 |
 
-**sample: `msoc_test`.** `msoc` machine의 chip ID(`0x1000_0000`, `PRO_ID`)와 PMU(`0x1186_0404`, `RST_STAT`) register를 `ioremap`으로 읽어 misc device `/dev/msoc_test`의 ioctl로 내준다. program은 `PRO_ID`가 `0xE3830000`인지와 왕복 ioctl(41 → 42)을 확인한다. machine model(`machine/hw/arm/msoc.c`) → kernel driver → userspace까지 한 줄로 이어지는 가장 작은 예다. 새 HW 블록 모델을 추가하면 같은 구조로 driver와 시험을 붙인다. 주소가 `msoc` 전용이라 다른 machine에서는 로드하면 안 된다.
+**sample: `msoc_test`.** `msoc` machine의 chip ID(`0x1000_0000`, `PRO_ID`)와 PMU(`0x1486_0404`, `RST_STAT`) register를 `ioremap`으로 읽어 misc device `/dev/msoc_test`의 ioctl로 내준다. program은 `PRO_ID`가 `0xE9965000`인지와 왕복 ioctl(41 → 42)을 확인한다. machine model(`machine/hw/arm/msoc.c`) → kernel driver → userspace까지 한 줄로 이어지는 가장 작은 예다. 새 HW 블록 모델을 추가하면 같은 구조로 driver와 시험을 붙인다. 주소가 `msoc` 전용이라 다른 machine에서는 로드하면 안 된다.
 
 **부팅 때 자동 로드 (vendor ramdisk) — 2026-12-11.** `module.conf`에 `AUTOLOAD=1`을 둔 module은 `scripts/vendor_boot_build.sh`가 `vendor_boot` 이미지에 넣고, first-stage init이 부팅 때 올린다. 지금 대상은 `trusty`와 그것이 의존하는 `arm_ffa`다(`.ko` 6개).
 
@@ -747,6 +747,66 @@ CTS의 Keystore module에서 ML-DSA 시험 49개가 실패했다(`logs/336`). ML
 **확인.** firmware 단독 실행에서 Trusty가 FF-A로 뜨고, 기기가 4분 16초에 부팅했다. Trusty driver가 release의 Trusty와 API 5로 붙는다. `scripts/trusty_hals_test.sh --reboot` 19항목 통과, CTS의 `MlDsaTest` 7개 통과(전체 module 결과는 `plan.md` 4절).
 
 **Gatekeeper HAL과 `storageproxyd`** (같은 날). 같은 tag의 C/C++ 소스를 `scripts/gatekeeper_storage_build.sh`로 빌드한다. 소스는 대부분 Trusty tree에 같은 commit으로 있다(`system/core`, `system/libbase`, `system/gatekeeper`, `hardware/libhardware`, `external/fmtlib`). 없는 넷만 `scripts/keymint_hal_fetch.sh`가 받는다: `system/fs/fs_mgr`의 `libfstab`(Android 17에서 `system/core` 밖으로 옮겨졌다), `system/gsid`의 header, `hardware/libhardware_legacy`의 wakelock, `system/hardware/interfaces`의 vold·suspend AIDL. AIDL은 NDK backend로 만든다. Gatekeeper V1은 동결되지 않은 KeyMint V6를 import하므로 빌드 규칙대로 V6(current) 정의를 쓴다(쓰는 것은 `HardwareAuthToken` 같은 데이터형뿐이다). 컴파일에는 Soong의 전역 flag(C `gnu23`, C++ `gnu++23`, 경고 예외 목록)를 준다. 그렇지 않으면 `libbase`가 컴파일되지 않는다. 결과는 0.4 MB와 0.5 MB다.
+
+### memory map을 Exynos 2600 기준으로, always-on sub-system — 2026-12-20
+
+**구성.** `msoc`의 기준 SoC를 Exynos850에서 Exynos 2600(S5E9965)으로 옮기고, SoC의 always-on sub-system(APM0, ASM)을 Cortex-M55 core로 넣었다. 근거는 Galaxy S26 open source kernel(`src/galaxy-s942n`, git 밖)이다. 조사와 계획은 `reports/subsystem_apm_findings.md`, `reports/subsystem_apm_plan.md`. S3e 절의 memory map 표는 이 절의 표로 바뀌었다.
+
+| 구성 요소 | 위치 | 내용 |
+|---|---|---|
+| 머신 | `machine/hw/arm/msoc.c` | memory map, interrupt 번호, CPU affinity. 시험용 머신 `msoc-subsys-test`도 여기 |
+| PMU_ALIVE | `machine/hw/arm/msoc_pmu.c` | reset 원인, 유지 register, software reset, bit set / clear 별칭, sub-system core의 run 제어 |
+| sub-system | `machine/hw/arm/msoc_subsys.c` | Cortex-M core, 자체 memory map, window, APM0 / ASM 묶음, tick counter |
+| mailbox | `machine/hw/arm/msoc_mbox.c` | AP와 sub-system 사이의 공용 mailbox block |
+| 선언 | `machine/include/hw/arm/msoc.h` | 위 장치의 type과 주소 |
+| QEMU patch | `patches/qemu/0011-*.patch` | 새 source를 build에 추가, Armv8-M core를 4K page 머신에 허용, `-smp` 밖의 core 수를 TCG에 알림 |
+| 시험 | `scripts/subsys_test.sh`, `tests/subsys/` | probe firmware와 qtest로 AP 역할을 하는 script |
+
+**memory map.**
+
+| 주소 | 크기 | 내용 | Exynos 2600 대응 |
+|---|---|---|---|
+| `0x0000_0000` | 16 MiB | flash0: boot ROM | iROM |
+| `0x0100_0000` | 16 MiB | flash1: boot storage | 저장 장치의 boot 영역 |
+| `0x0202_0000` | 224 MiB | secure RAM(변경 없음): 앞 2 MiB는 firmware, `0x0220_0000`부터 secure OS | iRAM. secure OS는 실제로는 DRAM |
+| `0x0203_B000` | 0x57000 | APM0의 SRAM. AP의 두 world에서 모두 보임 | `esca_phy0_layer` SRAM |
+| `0x0209_2000` | 0x8000 | ASM의 SRAM | `esca_app_layer` SRAM |
+| `0x1000_0000` | 4 KiB | chip ID. `PRO_ID` = `0xE9965000` | `chipid@10000000` |
+| `0x1020_0000` | 64 KiB | GICv3 distributor. ITS 자리는 `0x1024_0000`(쓰지 않음), redistributor는 `0x1026_0000`(0x140000) | `interrupt-controller@10200000` |
+| `0x1084_0000` | 4 KiB | console UART. IP는 PL011 | `uart@10840000`(IP는 Samsung UART) |
+| `0x1104_0000` | 4 KiB | secure UART(TF-A crash console) | `uart@11040000` |
+| `0x1486_0000` | 64 KiB | PMU_ALIVE | PMU_ALIVE |
+| `0x1490_0000` | 4 KiB | RTC_0 중 tick counter(+0x90, 32.768 kHz)만 | `timer_apm` |
+| `0x14CB_0000`, `0x14D5_0000` | 4 KiB | mailbox AP ↔ ASM, AP ↔ APM0 | 모델이 정한 주소(아래) |
+| `0x1000_0000` ~ `0x3FFF_FFFF`, `0x6000_0000` ~ `0x6FFF_FFFF`의 나머지 | | `unimplemented-device` | CMU 등 |
+| `0x4000_0000` ~ `0x5FFF_FFFF` | | SoC에 없는 `virt` 장치: platform bus, RTC, fw_cfg, GPIO, secure GPIO(`0x420b_0000`), virtio-mmio(`0x4210_0000`), GICv2m(`0x4230_0000`), PCIe MMIO(`0x4400_0000`), I/O, ECAM | 2600이 비워 둔 범위 |
+| `0x8000_0000` | | DRAM | DRAM |
+
+**PMU_ALIVE register.**
+
+| offset | 이름 | 근거 |
+|---|---|---|
+| `0x0190` | `SYSIP_DAT0`(reboot mode) | 2600 device tree(`reboot-cmd-offset`) |
+| `0x0404` | `RST_STAT` | Exynos 공통 |
+| `0x0800` ~ `0x080C` | `INFORM0` ~ `INFORM3` | 공통, `INFORM3`은 2600 source |
+| `0x3C00` | `SYSTEM_CONFIGURATION`. bit 1이 software reset | 2600 device tree(`reboot-offset`) |
+| `offset \| 0xC000`, `offset \| 0x8000` | bit 번호를 쓰면 그 bit를 set / clear | 2600 source(`pmucal_rae.c`) |
+| `0x3500`, `0x3540`, `0x3580` | `APM0_CPU0`, `APM0_CPU1`, `ASM_CPU0`의 `CONFIGURATION`(bit 0: 1이면 실행). `STATUS`는 +4 | 모델이 정함. 같은 SoC의 `CHUB_CPU_CONFIGURATION` 방식 |
+
+**interrupt와 CPU.**
+
+- `virt` 장치는 번호를 유지하되 GICv2m 뒤의 SPI는 176 ~ 239, SMMU는 240으로 옮겼다. SoC 번호는 mailbox APM0 → AP 61, ASM → AP 62를 쓴다.
+- AP의 CPU는 8개 그대로이고 affinity만 2600 방식이다(CPU n이 `0x<n>00`). EL3_Monitor의 core 번호 계산과 power domain 표(`tfa/plat/msoc/msoc_topology.c`), Hafnium manifest의 CPU 목록이 이를 따른다.
+- 2600은 SPI를 800번대까지 쓰지만 이 머신은 256개다. 그 범위를 쓰는 block을 넣으려면 QEMU patch가 더 필요하다.
+
+**sub-system.**
+
+- **경계**: SRAM(memory region), window, interrupt 선, core별 run 선과 전원 선, clock. `backend` 속성은 `model`만 있다(외부 simulator 연결을 고를 자리).
+- **내부 memory map**: SRAM이 0번지. SoC register는 AP 주소 + `0x9000_0000`(`0x1000_0000` ~ `0x3FFF_FFFF`), AP 주소 − `0x2000_0000`(`0x6000_0000`대). 2600 kernel의 `fvmap.c`가 firmware 쪽 주소를 AP 주소로 바꾸는 식에서 가져왔다.
+- **core 기동**: AP가 SRAM에 image를 쓰고 PMU의 `CONFIGURATION` bit 0을 올리면 core가 SRAM의 vector table에서 시작한다. `STATUS`는 core의 실제 상태를 보여 주며 설정보다 조금 늦게 따라온다.
+- **system reset**: PMU의 유지 register는 그대로이고 core의 run 제어만 풀린다(core는 reset 상태로 돌아간다).
+- **모델이 정한 값**: core 종류(Cortex-M55), mailbox 주소(Exynos 2500 device tree의 값에 두 SoC의 always-on block 주소 차이 `0x0100_0000`을 더함), NVIC의 mailbox interrupt 번호(0), core clock(1 GHz), run 제어 register.
+- **아직 없는 것**: firmware(EPBL이 싣는 것은 M4), kernel driver(M5), CMU와 속도 단계, power gating.
 
 ## 4. 호스트 환경에서 확인된 사실과 우회 (WSL2)
 

@@ -1,0 +1,97 @@
+msoc sub-systems: Armv8-M cores next to the A-profile CPUs of a virt-derived machine
+
+Project patch for v11.1.4, not from upstream. Three things that the Cortex-M sub-systems of
+the msoc machine need (hw/arm/msoc_subsys.c, msoc_mbox.c, msoc_pmu.c and
+include/hw/arm/msoc.h, linked from machine/ by scripts/src_fetch.sh).
+
+1. hw/arm/meson.build builds those sources.
+
+2. target/arm/cpu.c: an Armv8-M CPU may join a machine with 4K pages. A machine fixes its
+   target page size before it creates its CPUs. virt, and so msoc, promises 4K pages
+   (minimum_page_bits = 12), which the softmmu TLB of the A-profile CPUs gains from. An
+   M-profile CPU asks for 1K pages because its MPU regions can be small, and its realize
+   fails in such a machine. For Armv8-M that demand is not needed for correctness: the MPU
+   and SAU lookups (target/arm/ptw.c) report a region that does not cover a whole target page
+   as a sub-page mapping with lg_page_size 0, which is never cached, whatever the page size
+   is. Regions smaller than 4K are slower there, not wrong.
+
+3. MachineClass.num_aux_cpus: CPUs that a board creates besides the ones "-smp" counts. TCG
+   allocates one context per CPU and sizes that by maxcpus; with this field a board with
+   cores of another kind inside its SoC does not need "-smp N,maxcpus=N+k" on every command
+   line.
+
+diff --git a/hw/arm/meson.build b/hw/arm/meson.build
+--- a/hw/arm/meson.build
++++ b/hw/arm/meson.build
+@@ -1,5 +1,5 @@
+ arm_common_ss = ss.source_set()
+-arm_common_ss.add(when: 'CONFIG_ARM_VIRT', if_true: files('virt.c', 'msoc.c'))
++arm_common_ss.add(when: 'CONFIG_ARM_VIRT', if_true: files('virt.c', 'msoc.c', 'msoc_subsys.c', 'msoc_mbox.c', 'msoc_pmu.c'))
+ arm_common_ss.add(when: 'CONFIG_ACPI', if_true: files('virt-acpi-build.c'))
+ arm_common_ss.add(when: 'CONFIG_DIGIC', if_true: files('digic_boards.c'))
+ arm_common_ss.add(when: 'CONFIG_EMCRAFT_SF2', if_true: files('msf2-som.c'))
+diff --git a/accel/tcg/tcg-all.c b/accel/tcg/tcg-all.c
+index 7186c10..38f5386 100644
+--- a/accel/tcg/tcg-all.c
++++ b/accel/tcg/tcg-all.c
+@@ -126,7 +126,8 @@ static int tcg_init_machine(AccelState *as, MachineState *ms)
+          */
+         if (mttcg_supported && !icount_enabled()) {
+             s->mttcg_enabled = ON_OFF_AUTO_ON;
+-            max_threads = ms->smp.max_cpus;
++            max_threads = ms->smp.max_cpus +
++                          MACHINE_GET_CLASS(ms)->num_aux_cpus;
+         } else {
+             s->mttcg_enabled = ON_OFF_AUTO_OFF;
+         }
+@@ -136,7 +137,7 @@ static int tcg_init_machine(AccelState *as, MachineState *ms)
+             warn_report("Guest not yet converted to MTTCG - "
+                         "you may get unexpected results");
+         }
+-        max_threads = ms->smp.max_cpus;
++        max_threads = ms->smp.max_cpus + MACHINE_GET_CLASS(ms)->num_aux_cpus;
+         break;
+     case ON_OFF_AUTO_OFF:
+         break;
+diff --git a/include/hw/core/boards.h b/include/hw/core/boards.h
+index 29c6893..184e4cf 100644
+--- a/include/hw/core/boards.h
++++ b/include/hw/core/boards.h
+@@ -287,6 +287,11 @@ struct MachineClass {
+     int max_cpus;
+     int min_cpus;
+     int default_cpus;
++    /*
++     * CPUs that the board creates besides the ones -smp counts (cores of another kind
++     * inside the SoC). TCG needs a context for each of them.
++     */
++    int num_aux_cpus;
+     unsigned int no_serial:1,
+         no_parallel:1,
+         no_floppy:1,
+diff --git a/target/arm/cpu.c b/target/arm/cpu.c
+index 787e4dc..6d927cc 100644
+--- a/target/arm/cpu.c
++++ b/target/arm/cpu.c
+@@ -2137,11 +2137,20 @@ static void arm_cpu_realizefn(DeviceState *dev, Error **errp)
+              */
+             pagebits = 10;
+         }
+-        if (!set_preferred_target_page_bits(pagebits)) {
++        if (!set_preferred_target_page_bits(pagebits) &&
++            !(arm_feature(env, ARM_FEATURE_M) &&
++              arm_feature(env, ARM_FEATURE_V8))) {
+             /*
+              * This can only ever happen for hotplugging a CPU, or if
+              * the board code incorrectly creates a CPU which it has
+              * promised via minimum_page_size that it will not.
++             *
++             * An Armv8-M CPU is let through: its MPU and SAU lookups
++             * report a region that does not cover a whole target page
++             * as a sub-page mapping (lg_page_size 0), which is never
++             * cached, whatever the page size is. So it also works in a
++             * machine that has committed to 4K pages for its A-profile
++             * CPUs; small regions are slower there, not wrong.
+              */
+             error_setg(errp, "This CPU requires a smaller page size "
+                        "than the system is using");

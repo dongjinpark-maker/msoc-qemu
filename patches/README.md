@@ -20,6 +20,7 @@
 | `0008` | counter register를 BQL 없이 읽기 | |
 | `0009` | 쉬는 CPU에는 TLB flush를 보내지 않음 (`0003` 필요) | |
 | `0010` | 모든 CPU의 TLB flush를 CPU를 세우지 않고 (`0003`, `0009` 필요) | |
+| `0011` | `msoc`의 sub-system: source를 build에 추가, Armv8-M core를 4K page 머신에 허용, `-smp` 밖의 core 수(`num_aux_cpus`)를 TCG에 알림 | |
 | **`lk/`** | **upstream LK `40e76e4`** | |
 | `0001` | 블록 계층의 64비트 offset (4 GB 뒤를 잘못 읽음) | |
 | `0002` | PSCI를 SMC로 부를지 platform이 고름 | |

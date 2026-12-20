@@ -78,7 +78,11 @@ for n in "${want[@]}"; do
   case "$n" in
     # QEMU v11.1.4 (S3a; v11.1.0 until 2026-12-17). Build: scripts/qemu_build.sh
     qemu)      fetch qemu https://gitlab.com/qemu-project/qemu.git d82d183997549b1c62836a19621dad1cb48fbaf5
-               link qemu/hw/arm/msoc.c machine/hw/arm/msoc.c ;;
+               link qemu/hw/arm/msoc.c machine/hw/arm/msoc.c
+               link qemu/hw/arm/msoc_subsys.c machine/hw/arm/msoc_subsys.c
+               link qemu/hw/arm/msoc_mbox.c machine/hw/arm/msoc_mbox.c
+               link qemu/hw/arm/msoc_pmu.c machine/hw/arm/msoc_pmu.c
+               link qemu/include/hw/arm/msoc.h machine/include/hw/arm/msoc.h ;;
     # upstream LK, base of the bootloader (S3b/S3c). Build: scripts/lk_build.sh
     lk)        fetch lk https://github.com/littlekernel/lk.git 40e76e412bbb9cb02a8d5ffa3f7847d6d24a5b68 ;;
     # Exynos850 LK (branch linaro-e850-96-android-t): reference for the boot flow port

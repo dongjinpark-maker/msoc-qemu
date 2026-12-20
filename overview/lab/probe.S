@@ -15,28 +15,28 @@
 .endm
 .global _start
 _start:
-    ldr x11, =0x13820000          // QEMU PL011 UARTDR, even before UART setup
+    ldr x11, =0x10840000          // QEMU PL011 UARTDR, even before UART setup
     read_word 0x10000000          // PRO_ID
-    read_word 0x11860404          // RST_STAT
-    read_word 0x11860800          // INFORM0
-    read_word 0x11860c00          // no named register here in msoc.c
-    read_word 0x11863a00          // SYSTEM_CONFIGURATION
+    read_word 0x14860404          // RST_STAT
+    read_word 0x14860800          // INFORM0
+    read_word 0x14860c00          // no named register here in msoc.c
+    read_word 0x14863c00          // SYSTEM_CONFIGURATION
     read_word 0x81000000          // DRAM
-    ldr x9, =0x11860404
+    ldr x9, =0x14860404
     ldr w10, [x9]
     tbnz w10, #29, done          // stop after the in-process reset
 
-    write_word 0x11860404, 0     // read-only
-    read_word  0x11860404
-    write_word 0x11860800, 0x12345678
-    write_word 0x11860c00, 0x12345678
+    write_word 0x14860404, 0     // read-only
+    read_word  0x14860404
+    write_word 0x14860800, 0x12345678
+    write_word 0x14860c00, 0x12345678
     write_word 0x10001000, 0x12345678    // msoc.sfr (unimplemented)
     write_word 0x81000000, 0x12345678
-    read_word  0x11860800
-    read_word  0x11860c00
+    read_word  0x14860800
+    read_word  0x14860c00
     read_word  0x10001000
     read_word  0x81000000
-    write_word 0x11863a00, 2     // request system reset
+    write_word 0x14863c00, 2     // request system reset
 done:
     mov w0, #'!'
     str w0, [x11]

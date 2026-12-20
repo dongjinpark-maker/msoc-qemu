@@ -92,6 +92,7 @@ TRUSTY_OUT=$PWD/build/trusty-hafnium scripts/trusty_build.sh msoc-trusty-hafnium
 MSOC_SECURE_OS=hafnium MSOC_SP=trusty scripts/tfa_build.sh msoc                    # firmware, LK      수 초 ~ 1분
 scripts/qemu_build.sh                                                              # QEMU + msoc 머신  3분
 scripts/msoc_tamper_test.sh                                                        # 서명 검증 시험: RESULT PASS (22건)
+scripts/subsys_test.sh                                                             # sub-system 모델(APM0, ASM) 시험: 40항목. --full은 전체 머신에서 42항목
 scripts/ko_build.sh                                                                # kernel module 9개
 scripts/app_build.sh                                                               # test program
 scripts/vendor_boot_build.sh                                                       # module을 부팅 때 올리는 vendor_boot, vbmeta

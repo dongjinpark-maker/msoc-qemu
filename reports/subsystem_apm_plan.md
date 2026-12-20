@@ -113,3 +113,19 @@ sub-system 없이 주소만 옮긴다.
 - 단계마다 동작 상태에서 local commit. push는 요청이 있을 때만.
 - 기기를 내리기 전에 `cvd fleet` 확인. 실행 중인 기기가 읽는 파일은 기기를 내린 뒤에만 다시 빌드.
 - 2600 기준으로 정한 값과 자체 정의한 값을 구분해 `architecture.md`에 기록.
+
+## 7. 진행
+
+**2026-12-20: M0 ~ M2 완료.** 기록 `logs/362_msoc_exynos2600_map_subsys.log`, 구성과 주소는 `architecture.md` "memory map을 Exynos 2600 기준으로, always-on sub-system".
+
+- **결과**: 두 구성에서 `scripts/regress.sh sanity` 통과. VM 구성의 launcher까지 M0 200 ~ 210 s, M1a 196 ~ 204 s, M1b + M2 195 ~ 200 s. TEE 구성은 zygote 36.6 / 38.1 s(12-19 기록 34.7 ~ 35.0 s), 안정된 뒤 `createOperation` 12.3 ms(12-19 기록 11.7 ms).
+- **계획과 달라진 것**
+  - `-smp 8,maxcpus=11` 대신 QEMU patch(`0011`): 머신이 `-smp` 밖의 core 수를 TCG에 알림. wrapper와 시험 script의 인자는 그대로.
+  - M core를 4K page 머신에 넣으려고 같은 patch에서 Armv8-M core의 page 크기 요구를 풀었음.
+  - GICv2(GIC-400) 구성 삭제. 2600은 GICv3뿐.
+  - secure RAM에서 SRAM 구간을 빼지 않고 그 위에 SRAM을 겹쳐 올림(두 world 모두). firmware는 이 구간을 쓰지 않음.
+- **다음 단계로 넘긴 것**
+  - SPI 번호: 이 머신은 256개. 2600의 800번대 번호(PSP 800)는 QEMU patch가 더 필요. RoT 단계에서 처리.
+  - GICv2m의 SPI 176 ~ 239는 2600의 VTS(185) 등과 겹침. 그 block을 넣을 때 다시 옮김.
+  - `secure/testsp`의 manifest는 CPU 목록만 맞췄고 이 구성으로 build해 보지 않았음.
+

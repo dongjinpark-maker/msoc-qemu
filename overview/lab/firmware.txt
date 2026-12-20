@@ -1,22 +1,22 @@
-2026-12-12 · Standalone, project firmware, no Android disk, 25 s timeout
-build/qemu/qemu-system-aarch64 -machine msoc,gic-version=3 -cpu max,sme=off -m 4096 -smp 4 -accel tcg -nodefaults -display none -net none -serial file:serial.txt -monitor none -bios build/msoc/rom.bin -drive if=pflash,unit=1,format=raw,readonly=on,file=build/msoc/boot0.img -d unimp,guest_errors -D mmio.log -trace 'enable=memory_region_ops_*' -no-reboot
+2026-12-20 · Standalone, project firmware, no Android disk, 25 s timeout (memory map of the Exynos 2600, 8 CPUs)
+build/qemu/qemu-system-aarch64 -machine msoc,gic-version=3 -cpu max,sme=off -m 4096 -smp 8 -accel tcg -nodefaults -display none -net none -serial file:serial.txt -monitor none -bios build/msoc/rom.bin -drive if=pflash,unit=1,format=raw,readonly=on,file=build/msoc/boot0.img -d unimp,guest_errors -D mmio.log -trace 'enable=memory_region_ops_*' -no-reboot
 
 MMIO excerpts (first nine accesses, first four GICv3 accesses, Chip ID and PMU, host pointers omitted)
-memory_region_ops_read cpu 0 addr 0x13820030 value 0x300 size 4 name 'pl011'
-memory_region_ops_write cpu 0 addr 0x13820030 value 0x300 size 4 name 'pl011'
-memory_region_ops_write cpu 0 addr 0x13820024 value 0x0 size 4 name 'pl011'
-memory_region_ops_write cpu 0 addr 0x13820028 value 0x0 size 4 name 'pl011'
-memory_region_ops_write cpu 0 addr 0x1382002c value 0x70 size 4 name 'pl011'
-memory_region_ops_write cpu 0 addr 0x13820004 value 0x0 size 4 name 'pl011'
-memory_region_ops_write cpu 0 addr 0x13820030 value 0x301 size 4 name 'pl011'
-memory_region_ops_read cpu 0 addr 0x13820018 value 0x90 size 4 name 'pl011'
-memory_region_ops_write cpu 0 addr 0x13820000 value 0x4e size 4 name 'pl011'
-memory_region_ops_read cpu 0 addr 0x1040ffe8 value 0x3b size 4 name 'gicv3_dist'
-memory_region_ops_read cpu 0 addr 0x10400000 value 0x30 size 4 name 'gicv3_dist'
-memory_region_ops_read cpu 0 addr 0x10440008 value 0x1000001 size 8 name 'gicv3_redist_region[0]'
-memory_region_ops_read cpu 0 addr 0x10460008 value 0x101000101 size 8 name 'gicv3_redist_region[0]'
-memory_region_ops_read cpu 0 addr 0x10000000 value 0xe3830000 size 4 name 'msoc.chipid'
-memory_region_ops_read cpu 0 addr 0x11860404 value 0x10000 size 4 name 'msoc.pmu'
+memory_region_ops_read cpu 0 addr 0x10840030 value 0x300 size 4 name 'pl011'
+memory_region_ops_write cpu 0 addr 0x10840030 value 0x300 size 4 name 'pl011'
+memory_region_ops_write cpu 0 addr 0x10840024 value 0x0 size 4 name 'pl011'
+memory_region_ops_write cpu 0 addr 0x10840028 value 0x0 size 4 name 'pl011'
+memory_region_ops_write cpu 0 addr 0x1084002c value 0x70 size 4 name 'pl011'
+memory_region_ops_write cpu 0 addr 0x10840004 value 0x0 size 4 name 'pl011'
+memory_region_ops_write cpu 0 addr 0x10840030 value 0x301 size 4 name 'pl011'
+memory_region_ops_read cpu 0 addr 0x10840018 value 0x90 size 4 name 'pl011'
+memory_region_ops_write cpu 0 addr 0x10840000 value 0x4e size 4 name 'pl011'
+memory_region_ops_read cpu 0 addr 0x1020ffe8 value 0x3b size 4 name 'gicv3_dist'
+memory_region_ops_read cpu 0 addr 0x10200000 value 0x30 size 4 name 'gicv3_dist'
+memory_region_ops_read cpu 0 addr 0x10260008 value 0x1000001 size 8 name 'gicv3_redist_region[0]'
+memory_region_ops_read cpu 0 addr 0x10280008 value 0x10001000101 size 8 name 'gicv3_redist_region[0]'
+memory_region_ops_read cpu 0 addr 0x10000000 value 0xe9965000 size 4 name 'msoc.chipid'
+memory_region_ops_read cpu 0 addr 0x14860404 value 0x10000 size 4 name 'msoc-pmu'
 
 UART excerpts in order
 NOTICE:  Booting Trusted Firmware
@@ -35,10 +35,10 @@ NOTICE:  SB: tzsw: signature OK (ECDSA P-384, key 0/0, rollback count 0)
 NOTICE:  SB: bootloader: signature OK (ECDSA P-384, key 0/0, rollback count 0)
 NOTICE:  EPBL: Booting EL3_Monitor
 INFO: Initializing Hafnium (SPMC)
-[8001 0] initializing trusty (Project: msoc-trusty-hafnium, Build: local, Built: 14:09:55 Dec 11 2026)
+[8001 0] initializing trusty (Project: msoc-trusty-hafnium, Build: local, Built: 23:47:16 Dec 14 2026)
 welcome to lk
 ARM64: boot EL2
-chip id: 0xe3830000
+chip id: 0xe9965000
 rst_stat:0x10000 / PINRESET
 part: 0 partitions found
 No memory layout or no disk: staying in the bootloader
@@ -52,6 +52,4 @@ EPBL is TF-A BL2 built to run at EL3, EL3_Monitor is TF-A BL31 (architecture.md,
 section 1). BL1 is a 4 KiB block that only jumps to EPBL and prints nothing. BL2 is a
 4 KiB block EPBL runs at non-secure EL1, the system initialisation stage: it has
 nothing to initialise on this machine, prints its line and returns by SMC.
-The first record of this file was taken the same morning
-from the firmware before patches/lk/0008 and ended in an LK assertion about 10 s after
-the shell prompt (logs/185_lk_trylock_assert_repro.log).
+The record of 2026-12-12 (Exynos850 addresses) is in the git history of this file.

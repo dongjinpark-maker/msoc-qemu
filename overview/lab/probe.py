@@ -27,7 +27,7 @@ def reset_view():
         raise RuntimeError('expected separate secure and normal CPU views')
     for line in (header + ''.join(sorted(cpu_views, key=lambda v: 'cpu-secure' not in v))).splitlines():
         if re.search(r'^ PC=|^PSTATE=| AS "cpu-(secure-)?memory-0"|'
-                     r': (virt\.flash|virt\.secure-ram|mach-virt.ram|msoc\.(chipid|pmu)|'
+                     r': (virt\.flash|virt\.secure-ram|mach-virt.ram|msoc[.-](chipid|pmu|mailbox)|msoc\.\w+\.sram|msoc\.rtc0|'
                      r'pl011|gicv3_dist|gicv3_redist)|10001000-.*msoc.sfr', line):
             print(line.strip())
     if 'PC=0000000000000000' not in report or 'EL3h' not in report:
@@ -68,7 +68,7 @@ def run_rom(tmp, no_reboot):
     if not no_reboot:
         print('MMIO trace (UART traffic omitted)')
         for line in trace.read_text().splitlines():
-            if 'msoc.' in line or 'disabled UART' in line:
+            if re.search(r'msoc[.-]', line) or 'disabled UART' in line:
                 print(re.sub(r' mr 0x[0-9a-f]+', '', line))
     return words
 
@@ -85,22 +85,22 @@ if __name__ == '__main__':
         warm = run_rom(temp, False)
         print('3. Fresh process, same probe ROM, -no-reboot')
         cold = run_rom(temp, True)
-        expected = '''10000000 e3830000
-11860404 00010000
-11860800 00000000
-11860c00 00000000
-11863a00 00000000
+        expected = '''10000000 e9965000
+14860404 00010000
+14860800 00000000
+14860c00 00000000
+14863c00 00000000
 81000000 00000000
-11860404 00010000
-11860800 12345678
-11860c00 12345678
+14860404 00010000
+14860800 12345678
+14860c00 12345678
 10001000 00000000
 81000000 12345678'''.splitlines()
-        retained = '''10000000 e3830000
-11860404 20000000
-11860800 12345678
-11860c00 12345678
-11863a00 00000000
+        retained = '''10000000 e9965000
+14860404 20000000
+14860800 12345678
+14860c00 12345678
+14863c00 00000000
 81000000 12345678'''.splitlines()
         if cold != expected or warm != expected + retained:
             raise RuntimeError('model behavior changed, inspect UART observations')

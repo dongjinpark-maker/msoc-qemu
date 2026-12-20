@@ -1,0 +1,137 @@
+# 2026-12-20 msoc: memory map of the Exynos 2600, SoC-style CPU affinity, always-on sub-systems
+
+Stages M0 to M2 of reports/subsystem_apm_plan.md. Host: the usual one (speed drifts by about
+30 % between runs). Device: 8 vCPUs. All device checks are scripts/regress.sh sanity with timed
+reboots.
+
+## 1. device checks (the lines scripts/regress.sh printed)
+
+### M0, baseline: Exynos850 addresses, security VM configuration
+PASS  console log                    0 s  no timeout, panic or refused connection; AuthMgr hand-over repeated 0 times
+PASS  KeyMint calls                 24 s  createOperation median 125.2 ms (limit 170), 5 keys 5873 ms
+PASS  trusty_hals_test              56 s  20 items passed, 0 failed
+PASS  launcher                       9 s  6 items passed, 0 failed
+PASS  boot 1 of 3                  216 s  zygote 53.22 s, completed 136.1 s, launcher 210.4 s; hand-over repeated 1 times
+PASS  boot 2 of 3                  208 s  zygote 47.91 s, completed 126.2 s, launcher 201.3 s; hand-over repeated 0 times
+PASS  boot 3 of 3                  205 s  zygote 46.60 s, completed 133.0 s, launcher 199.9 s; hand-over repeated 0 times
+boots: 3, min / median / max s: zygote 46.6 / 47.9 / 53.2, completed 126.2 / 133.0 / 136.1, launcher 199.9 / 201.3 / 210.4; hand-over repeated in 1
+RESULT PASS  (11 min 59 s)
+
+### M1a: memory map of the Exynos 2600, security VM configuration (commit a0467c7)
+PASS  launch                       455 s
+PASS  console log                    0 s  no timeout, panic or refused connection; AuthMgr hand-over repeated 0 times
+PASS  KeyMint calls                253 s  createOperation median 124.2 ms (limit 170), 5 keys 6247 ms, after 229 s for the device to settle
+PASS  trusty_hals_test              61 s  20 items passed, 0 failed
+PASS  launcher                       9 s  6 items passed, 0 failed
+PASS  boot 1 of 3                  202 s  zygote 44.95 s, completed 118.0 s, launcher 198.3 s; hand-over repeated 0 times
+PASS  boot 2 of 3                  204 s  zygote 46.66 s, completed 130.7 s, launcher 196.3 s; hand-over repeated 0 times
+PASS  boot 3 of 3                  210 s  zygote 49.06 s, completed 127.7 s, launcher 204.0 s; hand-over repeated 0 times
+boots: 3, min / median / max s: zygote 45.0 / 46.7 / 49.1, completed 118.0 / 127.7 / 130.7, launcher 196.3 / 198.3 / 204.0; hand-over repeated in 0
+RESULT PASS  (23 min 17 s)
+
+### M1b + M2: affinity values 0x<n>00, sub-systems present, security VM configuration
+PASS  launch                       418 s
+PASS  console log                    0 s  no timeout, panic or refused connection; AuthMgr hand-over repeated 0 times
+PASS  KeyMint calls                229 s  createOperation median 106.8 ms (limit 170), 5 keys 5964 ms, after 206 s for the device to settle
+PASS  trusty_hals_test              58 s  20 items passed, 0 failed
+PASS  launcher                       9 s  6 items passed, 0 failed
+PASS  boot 1 of 3                  199 s  zygote 44.17 s, completed 121.6 s, launcher 195.0 s; hand-over repeated 0 times
+PASS  boot 2 of 3                  205 s  zygote 45.75 s, completed 123.9 s, launcher 200.0 s; hand-over repeated 0 times
+PASS  boot 3 of 3                  203 s  zygote 45.46 s, completed 120.4 s, launcher 199.7 s; hand-over repeated 0 times
+boots: 3, min / median / max s: zygote 44.2 / 45.5 / 45.8, completed 120.4 / 121.6 / 123.9, launcher 195.0 / 199.7 / 200.0; hand-over repeated in 0
+RESULT PASS  (22 min 3 s)
+
+### M1b + M2, TEE configuration
+PASS  launch                       401 s
+PASS  console log                    0 s  no timeout, panic or refused connection; AuthMgr hand-over repeated 0 times
+PASS  KeyMint calls                205 s  createOperation median 18.7 ms (limit 25), 5 keys 4953 ms, after 186 s for the device to settle
+PASS  trusty_hals_test              42 s  18 items passed, 0 failed
+PASS  launcher                       9 s  6 items passed, 0 failed
+PASS  boot 1 of 2                  183 s  zygote 36.65 s, completed 107.3 s, launcher 179.1 s; hand-over repeated 0 times
+PASS  boot 2 of 2                  186 s  zygote 38.13 s, completed 109.9 s, launcher 180.6 s; hand-over repeated 0 times
+boots: 2, min / median / max s: zygote 36.6 / 36.6 / 38.1, completed 107.3 / 107.3 / 109.9, launcher 179.1 / 179.1 / 180.6; hand-over repeated in 0
+RESULT PASS  (17 min 8 s)
+
+The TEE configuration's createOperation median of 18.7 ms was taken 186 s after boot. On the
+settled device (scripts/security_vm_perf.sh calls, 20 calls): 12.3 ms, min 10.5, max 16.0.
+Record of 2026-12-19 (logs/361): 11.7 ms; boots then: zygote 34.7 - 35.0 s, completed 102.8,
+106.1 and 117.3 s.
+
+On the device with M1b + M2: 8 processors, online 0-7. scripts/ko_test.sh msoc_test:
+RESULT PASS, kernel log "msoc_test: loaded, pro_id 0xe9965000, rst_stat 0x00010000".
+Kernel boot lines of the standalone run: "CPU1: Booted secondary processor 0x0000000100" up to
+0x0000000700; the secure partition manager prints "Finished bootstrapping all SPs" for
+CPU0 to CPU7.
+
+## 2. without Android
+
+scripts/msoc_tamper_test.sh: RESULT PASS, 22 cases.
+Standalone boot with "-d unimp,guest_errors" up to Android's init: no access to an
+unimplemented region. (The first run showed 1,220 reads of offset 0x03820018 and the console
+writes at 0x03820000 of msoc.sfr0: the secure partition manager still had the old UART
+address. Its make rules do not see a changed -D value; its objects were deleted and built
+again.)
+
+### scripts/subsys_test.sh (test machine msoc-subsys-test, the script plays the AP by qtest)
+PASS  chip ID                                                    0xe9965000
+PASS  tick counter runs at 32.768 kHz                            3287 ticks in 0.1 s
+PASS  apm0: AP writes the firmware into the SRAM                 
+PASS  apm0: last word of the SRAM                                
+PASS  apm0: core is held in reset                                
+PASS  apm0: PMU status follows the release                       
+PASS  apm0: core starts from the vector table in its SRAM        
+PASS  apm0: core reads the chip ID through its window            0xe9965000
+PASS  apm0: marker in ISSR1                                      
+PASS  apm0: core reads the tick counter                          3366
+PASS  apm0: interrupt 16 pending for the AP                      
+PASS  apm0: mask hides it from INTMSR0                           
+PASS  apm0: AP clears it                                         
+PASS  apm0: core answers a mailbox interrupt                     0xedcba987
+PASS  apm0: core answers a mailbox interrupt                     0x35010ff2
+PASS  apm0: clear alias of the PMU puts the core into reset      
+PASS  apm0: a core in reset does not answer                      
+PASS  apm0: set alias releases the core, firmware starts again   starts: 2
+PASS  apm0: second core starts on its own run line               starts: 3
+PASS  apm0: all cores back in reset                              
+PASS  apm0: SRAM content is kept while the cores are in reset    
+PASS  asm: AP writes the firmware into the SRAM                  
+PASS  asm: last word of the SRAM                                 
+PASS  asm: core is held in reset                                 
+PASS  asm: PMU status follows the release                        
+PASS  asm: core starts from the vector table in its SRAM         
+PASS  asm: core reads the chip ID through its window             0xe9965000
+PASS  asm: marker in ISSR1                                       
+PASS  asm: core reads the tick counter                           11887
+PASS  asm: interrupt 16 pending for the AP                       
+PASS  asm: mask hides it from INTMSR0                            
+PASS  asm: AP clears it                                          
+PASS  asm: core answers a mailbox interrupt                      0xedcba987
+PASS  asm: core answers a mailbox interrupt                      0x35010ff2
+PASS  asm: clear alias of the PMU puts the core into reset       
+PASS  asm: a core in reset does not answer                       
+PASS  asm: set alias releases the core, firmware starts again    starts: 2
+PASS  asm: all cores back in reset                               
+PASS  asm: SRAM content is kept while the cores are in reset     
+PASS  mailboxes are separate                                     
+40 passed, 0 failed
+
+### scripts/subsys_test.sh --full (whole machine, boot chain and kernel starting meanwhile): the lines the test machine does not have
+PASS  apm0: SPI 61 pending in the AP's GIC                       
+PASS  apm0: masked in the mailbox, not pending in the GIC        
+PASS  asm: SPI 62 pending in the AP's GIC                        
+PASS  asm: masked in the mailbox, not pending in the GIC         
+42 passed, 0 failed
+PASS  the AP booted to Linux meanwhile
+
+## 3. found on the way
+
+- An M-profile CPU could not be created in the machine: "This CPU requires a smaller page size
+  than the system is using". virt promises 4K pages; patches/qemu/0011 lets an Armv8-M CPU
+  through. The test machine did not show it at first because it had no page size promise; it
+  has the same one now.
+- One run of the whole-machine test failed in one of 42 checks and passed when repeated. The
+  PMU's status register returned the requested state while the core's thread had not acted on
+  it yet. The register now shows the core's state, and the test waits for it. After that: 8
+  runs on the test machine and 4 on the whole machine without a failure.
+- Two sub-systems with a RAM region of the same name: "RAMBlock "sram" already registered".
+- The sample test program still expected the chip ID 0xE3830000 (modules/msoc_test/msoc_test.h).

@@ -12,9 +12,16 @@
  *  - the devices that only the virtual platform has (PCIe host, fw_cfg, RTC, the MSI frame)
  *    sit at 0x4000_0000..0x5fff_ffff, a range the SoC leaves empty;
  *  - it adds the SoC blocks that boot software touches before an OS runs: chip ID and the
- *    power management unit (reset cause, the registers that survive a reset, software
- *    reset). Everything else in the SoC's register ranges is "unimplemented": accesses are
- *    logged with "-d unimp" and read as zero instead of faulting.
+ *    power management unit (msoc_pmu.c: reset cause, the registers that survive a reset,
+ *    software reset). Everything else in the SoC's register ranges is "unimplemented":
+ *    accesses are logged with "-d unimp" and read as zero instead of faulting;
+ *  - it has the SoC's always-on sub-systems (msoc_subsys.c): the power management cores
+ *    (Cortex-M) with their own memory, mailboxes to the AP and run control in the PMU.
+ *    "-smp" counts the CPUs of the AP only. The machine option subsys=off leaves the
+ *    sub-systems out.
+ *
+ * A second machine type, "msoc-subsys-test", has the always-on sub-systems without the AP,
+ * for tests that play the AP through the qtest protocol (scripts/subsys_test.sh).
  *
  * The devices an operating system sees (virtio over PCIe, PL011, generic timer) are still
  * the virt ones; only their addresses differ.
@@ -28,6 +35,7 @@
 #include "qemu/error-report.h"
 #include "qapi/error.h"
 #include "hw/arm/virt.h"
+#include "hw/arm/msoc.h"
 #include "hw/arm/machines-qom.h"
 #include "hw/acpi/generic_event_device.h"
 #include "hw/acpi/memory_hotplug.h"
@@ -35,7 +43,7 @@
 #include "hw/mem/nvdimm.h"
 #include "hw/misc/unimp.h"
 #include "system/address-spaces.h"
-#include "system/runstate.h"
+#include "target/arm/cpu.h"
 
 #define TYPE_MSOC_MACHINE   MACHINE_TYPE_NAME("msoc")
 OBJECT_DECLARE_SIMPLE_TYPE(MsocMachineState, MSOC_MACHINE)
@@ -48,44 +56,18 @@ OBJECT_DECLARE_SIMPLE_TYPE(MsocMachineState, MSOC_MACHINE)
 #define MSOC_CHIPID_BASE            0x10000000
 #define MSOC_CHIPID_SIZE            0x00001000
 #define MSOC_PMU_BASE               0x14860000  /* PMU_ALIVE */
-#define MSOC_PMU_SIZE               0x00010000
 
 /* chip ID registers */
 #define CHIPID_PRO_ID               0x0000
 #define CHIPID_PRO_ID_VALUE         0xE9965000  /* Exynos 2600 (S5E9965) */
 
-/*
- * PMU_ALIVE registers. Offsets of the Exynos 2600 where its kernel source gives them
- * (SYSIP_DAT0, the software reset in SYSTEM_CONFIGURATION, INFORM3); RST_STAT and INFORM0
- * at the offsets all Exynos PMUs of the last years share.
- *
- * A register below 0x4000 has two write-only aliases that change one bit without a
- * read-modify-write by the software: writing a bit number to (offset | 0xC000) sets that
- * bit, to (offset | 0x8000) clears it.
- */
-#define PMU_SYSIP_DAT0              0x0190      /* reboot mode */
-#define PMU_RST_STAT                0x0404
-#define PMU_INFORM0                 0x0800
-#define PMU_INFORM3                 0x080C
-#define PMU_SYSTEM_CONFIGURATION    0x3C00
-#define PMU_SWRESET_SYSTEM          (1U << 1)
-#define PMU_ALIAS_REG_MASK          0x3FFF
-#define PMU_ALIAS_SET               0xC000
-#define PMU_ALIAS_CLR               0x8000
-
-#define RST_STAT_SWRESET            (1U << 29)
-#define RST_STAT_PIN_RESET          (1U << 16)
-
 struct MsocMachineState {
     VirtMachineState parent;
 
     MemoryRegion chipid;
-    MemoryRegion pmu;
-    /*
-     * The PMU is in the always-on domain: its registers keep their value over a system
-     * reset. They are therefore not touched by the machine's reset.
-     */
-    uint32_t pmu_regs[MSOC_PMU_SIZE / 4];
+    MsocPmuState pmu;
+    MsocAlive alive;
+    bool subsys;
 };
 
 /*
@@ -187,58 +169,23 @@ static const MemoryRegionOps msoc_chipid_ops = {
     .valid.max_access_size = 4,
 };
 
-static uint64_t msoc_pmu_read(void *opaque, hwaddr offset, unsigned size)
+/* Chip ID and PMU_ALIVE: what both machine types have of the SoC's own blocks. */
+static void msoc_soc_blocks(Object *owner, MemoryRegion *sysmem, MemoryRegion *chipid,
+                            MsocPmuState *pmu)
 {
-    MsocMachineState *s = opaque;
+    /* Unmodelled blocks of the SoC's register ranges: logged, read as zero. */
+    create_unimplemented_device("msoc.sfr0", MSOC_SFR0_BASE, MSOC_SFR0_SIZE);
+    create_unimplemented_device("msoc.sfr1", MSOC_SFR1_BASE, MSOC_SFR1_SIZE);
 
-    if (offset >= PMU_ALIAS_CLR) {
-        /* the set and clear aliases are write only */
-        qemu_log_mask(LOG_GUEST_ERROR, "msoc.pmu: read of alias 0x%" HWADDR_PRIx "\n", offset);
-        return 0;
-    }
-    return s->pmu_regs[offset / 4];
+    memory_region_init_io(chipid, owner, &msoc_chipid_ops, NULL, "msoc.chipid",
+                          MSOC_CHIPID_SIZE);
+    memory_region_add_subregion(sysmem, MSOC_CHIPID_BASE, chipid);
+
+    object_initialize_child(owner, "pmu", pmu, TYPE_MSOC_PMU);
+    sysbus_realize(SYS_BUS_DEVICE(pmu), &error_fatal);
+    memory_region_add_subregion(sysmem, MSOC_PMU_BASE,
+                                sysbus_mmio_get_region(SYS_BUS_DEVICE(pmu), 0));
 }
-
-static void msoc_pmu_reg_write(MsocMachineState *s, hwaddr offset, uint32_t value)
-{
-    switch (offset) {
-    case PMU_RST_STAT:
-        /* read only */
-        break;
-    case PMU_SYSTEM_CONFIGURATION:
-        s->pmu_regs[offset / 4] = value & ~PMU_SWRESET_SYSTEM;
-        if (value & PMU_SWRESET_SYSTEM) {
-            s->pmu_regs[PMU_RST_STAT / 4] = RST_STAT_SWRESET;
-            qemu_system_reset_request(SHUTDOWN_CAUSE_GUEST_RESET);
-        }
-        break;
-    default:
-        s->pmu_regs[offset / 4] = value;
-        break;
-    }
-}
-
-static void msoc_pmu_write(void *opaque, hwaddr offset, uint64_t value, unsigned size)
-{
-    MsocMachineState *s = opaque;
-    hwaddr reg = offset & PMU_ALIAS_REG_MASK & ~3ULL;
-
-    if (offset >= PMU_ALIAS_SET) {
-        msoc_pmu_reg_write(s, reg, s->pmu_regs[reg / 4] | (1U << (value & 31)));
-    } else if (offset >= PMU_ALIAS_CLR) {
-        msoc_pmu_reg_write(s, reg, s->pmu_regs[reg / 4] & ~(1U << (value & 31)));
-    } else {
-        msoc_pmu_reg_write(s, offset, value);
-    }
-}
-
-static const MemoryRegionOps msoc_pmu_ops = {
-    .read = msoc_pmu_read,
-    .write = msoc_pmu_write,
-    .endianness = DEVICE_LITTLE_ENDIAN,
-    .valid.min_access_size = 4,
-    .valid.max_access_size = 4,
-};
 
 static void (*virt_machine_init)(MachineState *machine);
 static const CPUArchIdList *(*virt_possible_cpu_arch_ids)(MachineState *machine);
@@ -274,17 +221,26 @@ static void msoc_init(MachineState *machine)
 
     virt_machine_init(machine);
 
-    /* Unmodelled blocks of the SoC's register ranges: logged, read as zero. */
-    create_unimplemented_device("msoc.sfr0", MSOC_SFR0_BASE, MSOC_SFR0_SIZE);
-    create_unimplemented_device("msoc.sfr1", MSOC_SFR1_BASE, MSOC_SFR1_SIZE);
+    msoc_soc_blocks(OBJECT(machine), sysmem, &s->chipid, &s->pmu);
 
-    memory_region_init_io(&s->chipid, OBJECT(machine), &msoc_chipid_ops, s,
-                          "msoc.chipid", MSOC_CHIPID_SIZE);
-    memory_region_add_subregion(sysmem, MSOC_CHIPID_BASE, &s->chipid);
+    if (s->subsys) {
+        /* NULL if the machine was started with secure=off: one view for both worlds */
+        MemoryRegion *secure_mem = vms->secure_sysmem;
 
-    memory_region_init_io(&s->pmu, OBJECT(machine), &msoc_pmu_ops, s,
-                          "msoc.pmu", MSOC_PMU_SIZE);
-    memory_region_add_subregion(sysmem, MSOC_PMU_BASE, &s->pmu);
+        msoc_alive_create(&s->alive, OBJECT(machine), sysmem, secure_mem, &s->pmu,
+                          qdev_get_gpio_in(vms->gic, MSOC_SPI_MAILBOX_APM12AP),
+                          qdev_get_gpio_in(vms->gic, MSOC_SPI_MAILBOX_ASM2AP));
+    }
+}
+
+static bool msoc_get_subsys(Object *obj, Error **errp)
+{
+    return MSOC_MACHINE(obj)->subsys;
+}
+
+static void msoc_set_subsys(Object *obj, bool value, Error **errp)
+{
+    MSOC_MACHINE(obj)->subsys = value;
 }
 
 static void msoc_instance_init(Object *obj)
@@ -305,8 +261,7 @@ static void msoc_instance_init(Object *obj)
      */
     vms->msi_controller = VIRT_MSI_CTRL_GICV2M;
 
-    /* power-on: the reset pin was the cause */
-    s->pmu_regs[PMU_RST_STAT / 4] = RST_STAT_PIN_RESET;
+    s->subsys = true;
 }
 
 static void msoc_class_init(ObjectClass *oc, const void *data)
@@ -318,6 +273,57 @@ static void msoc_class_init(ObjectClass *oc, const void *data)
     mc->init = msoc_init;
     virt_possible_cpu_arch_ids = mc->possible_cpu_arch_ids;
     mc->possible_cpu_arch_ids = msoc_possible_cpu_arch_ids;
+    /* the cores of the sub-systems, which -smp does not count (patches/qemu/0011) */
+    mc->num_aux_cpus = MSOC_ALIVE_NUM_CPUS;
+
+    object_class_property_add_bool(oc, "subsys", msoc_get_subsys, msoc_set_subsys);
+    object_class_property_set_description(oc, "subsys",
+        "Set on/off to have the always-on sub-systems (power management cores) or not "
+        "(default: on)");
+}
+
+/*
+ * "msoc-subsys-test": the always-on sub-systems, their mailboxes, the PMU and the chip ID,
+ * without the AP. CPU 0 is a stand-in for the AP that never runs: the qtest protocol reads
+ * and writes through the address space of the first CPU, which is the AP's view this way.
+ */
+#define TYPE_MSOC_SUBSYS_TEST_MACHINE   MACHINE_TYPE_NAME("msoc-subsys-test")
+OBJECT_DECLARE_SIMPLE_TYPE(MsocSubsysTestState, MSOC_SUBSYS_TEST_MACHINE)
+
+struct MsocSubsysTestState {
+    MachineState parent;
+
+    MemoryRegion chipid;
+    MsocPmuState pmu;
+    MsocAlive alive;
+};
+
+static void msoc_subsys_test_init(MachineState *machine)
+{
+    MsocSubsysTestState *s = MSOC_SUBSYS_TEST_MACHINE(machine);
+    MemoryRegion *sysmem = get_system_memory();
+    Object *ap = object_new(machine->cpu_type);
+
+    object_property_add_child(OBJECT(machine), "ap", ap);
+    object_property_set_bool(ap, "start-powered-off", true, &error_abort);
+    qdev_realize_and_unref(DEVICE(ap), NULL, &error_fatal);
+
+    msoc_soc_blocks(OBJECT(machine), sysmem, &s->chipid, &s->pmu);
+    msoc_alive_create(&s->alive, OBJECT(machine), sysmem, NULL, &s->pmu, NULL, NULL);
+}
+
+static void msoc_subsys_test_class_init(ObjectClass *oc, const void *data)
+{
+    MachineClass *mc = MACHINE_CLASS(oc);
+
+    mc->desc = "Always-on sub-systems of msoc without the AP (for qtest)";
+    mc->init = msoc_subsys_test_init;
+    mc->default_cpu_type = ARM_CPU_TYPE_NAME("cortex-a55");
+    mc->default_cpus = mc->min_cpus = mc->max_cpus = 1;
+    mc->num_aux_cpus = MSOC_ALIVE_NUM_CPUS;
+    /* 4K pages as in msoc, so that the cores run under the same conditions here */
+    mc->minimum_page_bits = 12;
+    mc->no_floppy = mc->no_cdrom = mc->no_parallel = 1;
 }
 
 static const TypeInfo msoc_machine_info = {
@@ -329,9 +335,18 @@ static const TypeInfo msoc_machine_info = {
     .interfaces    = aarch64_machine_interfaces,
 };
 
+static const TypeInfo msoc_subsys_test_machine_info = {
+    .name          = TYPE_MSOC_SUBSYS_TEST_MACHINE,
+    .parent        = TYPE_MACHINE,
+    .instance_size = sizeof(MsocSubsysTestState),
+    .class_init    = msoc_subsys_test_class_init,
+    .interfaces    = aarch64_machine_interfaces,
+};
+
 static void msoc_machine_register(void)
 {
     type_register_static(&msoc_machine_info);
+    type_register_static(&msoc_subsys_test_machine_info);
 }
 
 type_init(msoc_machine_register);

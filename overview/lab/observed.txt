@@ -4,23 +4,34 @@ PSTATE=00000000400003cd -Z-- EL3h  BTYPE=0     FPCR=00000000 FPSR=00000000 FPMR=
 AS "cpu-secure-memory-0", root: secure-memory
 0000000000000000-0000000000ffffff (prio 0, romd): virt.flash0
 0000000001000000-0000000001ffffff (prio 0, romd): virt.flash1
-0000000002020000-000000000fffffff (prio 0, ram): virt.secure-ram
+0000000002020000-000000000203afff (prio 0, ram): virt.secure-ram
+000000000203b000-0000000002091fff (prio 1, ram): msoc.apm0.sram
+0000000002092000-0000000002099fff (prio 1, ram): msoc.asm.sram
+000000000209a000-000000000fffffff (prio 0, ram): virt.secure-ram @000000000007a000
 0000000010000000-0000000010000fff (prio 0, i/o): msoc.chipid
-0000000010001000-00000000103fffff (prio -1000, i/o): msoc.sfr @0000000000001000
-0000000010400000-000000001040ffff (prio 0, i/o): gicv3_dist
-0000000010440000-00000000104bffff (prio 0, i/o): gicv3_redist_region[0]
-0000000011860000-000000001186ffff (prio 0, i/o): msoc.pmu
-0000000013820000-0000000013820fff (prio 0, i/o): pl011
-0000000013830000-0000000013830fff (prio 0, i/o): pl011
+0000000010001000-00000000101fffff (prio -1000, i/o): msoc.sfr0 @0000000000001000
+0000000010200000-000000001020ffff (prio 0, i/o): gicv3_dist
+0000000010260000-00000000102dffff (prio 0, i/o): gicv3_redist_region[0]
+0000000010840000-0000000010840fff (prio 0, i/o): pl011
+0000000011040000-0000000011040fff (prio 0, i/o): pl011
+0000000014860000-000000001486ffff (prio 0, i/o): msoc-pmu
+0000000014900000-0000000014900fff (prio 0, i/o): msoc.rtc0
+0000000014cb0000-0000000014cb0fff (prio 0, i/o): msoc-mailbox
+0000000014d50000-0000000014d50fff (prio 0, i/o): msoc-mailbox
 0000000080000000-000000017fffffff (prio 0, ram): mach-virt.ram
 AS "cpu-memory-0", root: system
 0000000001000000-0000000001ffffff (prio 0, romd): virt.flash1
+000000000203b000-0000000002091fff (prio 1, ram): msoc.apm0.sram
+0000000002092000-0000000002099fff (prio 1, ram): msoc.asm.sram
 0000000010000000-0000000010000fff (prio 0, i/o): msoc.chipid
-0000000010001000-00000000103fffff (prio -1000, i/o): msoc.sfr @0000000000001000
-0000000010400000-000000001040ffff (prio 0, i/o): gicv3_dist
-0000000010440000-00000000104bffff (prio 0, i/o): gicv3_redist_region[0]
-0000000011860000-000000001186ffff (prio 0, i/o): msoc.pmu
-0000000013820000-0000000013820fff (prio 0, i/o): pl011
+0000000010001000-00000000101fffff (prio -1000, i/o): msoc.sfr0 @0000000000001000
+0000000010200000-000000001020ffff (prio 0, i/o): gicv3_dist
+0000000010260000-00000000102dffff (prio 0, i/o): gicv3_redist_region[0]
+0000000010840000-0000000010840fff (prio 0, i/o): pl011
+0000000014860000-000000001486ffff (prio 0, i/o): msoc-pmu
+0000000014900000-0000000014900fff (prio 0, i/o): msoc.rtc0
+0000000014cb0000-0000000014cb0fff (prio 0, i/o): msoc-mailbox
+0000000014d50000-0000000014d50fff (prio 0, i/o): msoc-mailbox
 0000000080000000-000000017fffffff (prio 0, ram): mach-virt.ram
 
 build/msoc/rom.bin:     file format binary
@@ -34,59 +45,59 @@ Disassembly of section .data:
        8:	d51e1000 	msr	sctlr_el3, x0
        c:	d5033fdf 	isb
 2. Probe ROM, 1 CPU, in-process reset
-10000000 e3830000
-11860404 00010000
-11860800 00000000
-11860c00 00000000
-11863a00 00000000
+10000000 e9965000
+14860404 00010000
+14860800 00000000
+14860c00 00000000
+14863c00 00000000
 81000000 00000000
-11860404 00010000
-11860800 12345678
-11860c00 12345678
+14860404 00010000
+14860800 12345678
+14860c00 12345678
 10001000 00000000
 81000000 12345678
-10000000 e3830000
-11860404 20000000
-11860800 12345678
-11860c00 12345678
-11863a00 00000000
+10000000 e9965000
+14860404 20000000
+14860800 12345678
+14860c00 12345678
+14863c00 00000000
 81000000 12345678
 MMIO trace (UART traffic omitted)
-memory_region_ops_read cpu 0 addr 0x10000000 value 0xe3830000 size 4 name 'msoc.chipid'
+memory_region_ops_read cpu 0 addr 0x10000000 value 0xe9965000 size 4 name 'msoc.chipid'
 PL011 data written to disabled UART
-memory_region_ops_read cpu 0 addr 0x11860404 value 0x10000 size 4 name 'msoc.pmu'
-memory_region_ops_read cpu 0 addr 0x11860800 value 0x0 size 4 name 'msoc.pmu'
-memory_region_ops_read cpu 0 addr 0x11860c00 value 0x0 size 4 name 'msoc.pmu'
-memory_region_ops_read cpu 0 addr 0x11863a00 value 0x0 size 4 name 'msoc.pmu'
-memory_region_ops_read cpu 0 addr 0x11860404 value 0x10000 size 4 name 'msoc.pmu'
-memory_region_ops_write cpu 0 addr 0x11860404 value 0x0 size 4 name 'msoc.pmu'
-memory_region_ops_read cpu 0 addr 0x11860404 value 0x10000 size 4 name 'msoc.pmu'
-memory_region_ops_write cpu 0 addr 0x11860800 value 0x12345678 size 4 name 'msoc.pmu'
-memory_region_ops_write cpu 0 addr 0x11860c00 value 0x12345678 size 4 name 'msoc.pmu'
-memory_region_ops_write cpu 0 addr 0x10001000 value 0x12345678 size 4 name 'msoc.sfr'
-msoc.sfr: unimplemented device write (size 4, offset 0x0001000, value 0x12345678)
-memory_region_ops_read cpu 0 addr 0x11860800 value 0x12345678 size 4 name 'msoc.pmu'
-memory_region_ops_read cpu 0 addr 0x11860c00 value 0x12345678 size 4 name 'msoc.pmu'
-msoc.sfr: unimplemented device read  (size 4, offset 0x0001000)
-memory_region_ops_read cpu 0 addr 0x10001000 value 0x0 size 4 name 'msoc.sfr'
-memory_region_ops_write cpu 0 addr 0x11863a00 value 0x2 size 4 name 'msoc.pmu'
-memory_region_ops_read cpu 0 addr 0x10000000 value 0xe3830000 size 4 name 'msoc.chipid'
+memory_region_ops_read cpu 0 addr 0x14860404 value 0x10000 size 4 name 'msoc-pmu'
+memory_region_ops_read cpu 0 addr 0x14860800 value 0x0 size 4 name 'msoc-pmu'
+memory_region_ops_read cpu 0 addr 0x14860c00 value 0x0 size 4 name 'msoc-pmu'
+memory_region_ops_read cpu 0 addr 0x14863c00 value 0x0 size 4 name 'msoc-pmu'
+memory_region_ops_read cpu 0 addr 0x14860404 value 0x10000 size 4 name 'msoc-pmu'
+memory_region_ops_write cpu 0 addr 0x14860404 value 0x0 size 4 name 'msoc-pmu'
+memory_region_ops_read cpu 0 addr 0x14860404 value 0x10000 size 4 name 'msoc-pmu'
+memory_region_ops_write cpu 0 addr 0x14860800 value 0x12345678 size 4 name 'msoc-pmu'
+memory_region_ops_write cpu 0 addr 0x14860c00 value 0x12345678 size 4 name 'msoc-pmu'
+memory_region_ops_write cpu 0 addr 0x10001000 value 0x12345678 size 4 name 'msoc.sfr0'
+msoc.sfr0: unimplemented device write (size 4, offset 0x00001000, value 0x12345678)
+memory_region_ops_read cpu 0 addr 0x14860800 value 0x12345678 size 4 name 'msoc-pmu'
+memory_region_ops_read cpu 0 addr 0x14860c00 value 0x12345678 size 4 name 'msoc-pmu'
+msoc.sfr0: unimplemented device read  (size 4, offset 0x00001000)
+memory_region_ops_read cpu 0 addr 0x10001000 value 0x0 size 4 name 'msoc.sfr0'
+memory_region_ops_write cpu 0 addr 0x14863c00 value 0x2 size 4 name 'msoc-pmu'
+memory_region_ops_read cpu 0 addr 0x10000000 value 0xe9965000 size 4 name 'msoc.chipid'
 PL011 data written to disabled UART
-memory_region_ops_read cpu 0 addr 0x11860404 value 0x20000000 size 4 name 'msoc.pmu'
-memory_region_ops_read cpu 0 addr 0x11860800 value 0x12345678 size 4 name 'msoc.pmu'
-memory_region_ops_read cpu 0 addr 0x11860c00 value 0x12345678 size 4 name 'msoc.pmu'
-memory_region_ops_read cpu 0 addr 0x11863a00 value 0x0 size 4 name 'msoc.pmu'
-memory_region_ops_read cpu 0 addr 0x11860404 value 0x20000000 size 4 name 'msoc.pmu'
+memory_region_ops_read cpu 0 addr 0x14860404 value 0x20000000 size 4 name 'msoc-pmu'
+memory_region_ops_read cpu 0 addr 0x14860800 value 0x12345678 size 4 name 'msoc-pmu'
+memory_region_ops_read cpu 0 addr 0x14860c00 value 0x12345678 size 4 name 'msoc-pmu'
+memory_region_ops_read cpu 0 addr 0x14863c00 value 0x0 size 4 name 'msoc-pmu'
+memory_region_ops_read cpu 0 addr 0x14860404 value 0x20000000 size 4 name 'msoc-pmu'
 3. Fresh process, same probe ROM, -no-reboot
-10000000 e3830000
-11860404 00010000
-11860800 00000000
-11860c00 00000000
-11863a00 00000000
+10000000 e9965000
+14860404 00010000
+14860800 00000000
+14860c00 00000000
+14863c00 00000000
 81000000 00000000
-11860404 00010000
-11860800 12345678
-11860c00 12345678
+14860404 00010000
+14860800 12345678
+14860c00 12345678
 10001000 00000000
 81000000 12345678
 PASS: observations match this msoc model (not a silicon specification)

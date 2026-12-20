@@ -20,6 +20,6 @@ struct msoc_test_info {
 /* round trip: the value comes back incremented by one */
 #define MSOC_TEST_IOC_PING	_IOWR(MSOC_TEST_IOC_MAGIC, 2, __u32)
 
-#define MSOC_PRO_ID_EXPECTED	0xE3830000U	/* what the msoc machine's chip ID block returns */
+#define MSOC_PRO_ID_EXPECTED	0xE9965000U	/* what the msoc machine's chip ID block returns */
 
 #endif /* MSOC_TEST_H */
