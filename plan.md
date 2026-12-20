@@ -489,6 +489,7 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
 
 ## 5. 현재 상태와 다음 할 일
 
+- **다음 작업 (2026-12-20 계획)**: `msoc`의 memory map을 Exynos 2600 기준으로 옮기고 APM sub-system(Cortex-M55, ESCA v3 firmware)을 올려 Android Home까지. 조사는 `reports/subsystem_apm_findings.md`, 계획과 결정은 `reports/subsystem_apm_plan.md`. 구현은 사용자 확인 뒤에 시작.
 - **현재**: S1, S2, S3a~S3f, S4, S5 완료. normal world의 FF-A 호출(direct request, memory sharing, notification), Trusty를 Hafnium의 partition으로, kernel의 Trusty driver와 TIPC, Trusty driver의 부팅 때 자동 로드(2026-12-12 Codex 리뷰 반영), Android의 KeyMint와 Gatekeeper가 Trusty의 app을 사용하는 것까지 동작한다. 2026-12-15부터 Trusty tree와 HAL 셋(KeyMint V5, Gatekeeper, `storageproxyd`)이 모두 Android 17 release이고, CTS Keystore module은 TEE 구성에서 통과 1,362, 실패 3이다(2026-12-17). security VM 구성(pKVM pVM의 KeyMint·Gatekeeper)은 P0 ~ P4, P1b, P5a ~ P5c까지 끝났다. CPU는 8개, GIC는 v3, 서명은 ECDSA P-384가 기본이다. 저장 장치 안의 RPMB 모델은 보류다(Trusty의 storage는 host의 RPMB mock을 쓴다). 예전 기록에 나오는 tag(`s1-done` 등)는 저장소에 없다.
 - **기기 구성**: `scripts/qemu-wrap/config.sh`: `QEMU_SELECT=built`, `BOOTLOADER_SELECT=tfa`, `MACHINE_SELECT=msoc`, `SENSORS_GATE=1`, `QEMU_RAM=memfd`, `QEMU_PROFILE=0`, `QEMU_SMP=`(비움), `RPMB_MOCK=1`. CPU는 8개(`build/msoc/machine.conf`의 `MSOC_CPUS=8`). `msoc`는 boot ROM(`build/msoc/rom.bin`) + ECDSA P-384로 서명된 boot storage(`build/msoc/boot0.img`)로 부팅하고(iROM → BL1 → EPBL → BL2 → EL3_Monitor → LK), kernel은 EL2에서 시작해 pKVM을 초기화한다. secure world는 firmware를 빌드할 때 고른다.
 
