@@ -24,6 +24,8 @@ MARKERS = [
     ("EPBL: bl2 checked",         r"SB: bl2: signature OK"),
     ("BL2 runs",                  r"BL2: system initialisation"),
     ("EPBL: BL2 returned",        r"EPBL: BL2 returned"),
+    ("EPBL: esca_phy0 runs",      r"EPBL: esca_phy0: firmware"),
+    ("EPBL: esca_app runs",       r"EPBL: esca_app: firmware"),
     ("EPBL: el3_mon checked",     r"SB: el3_mon: signature OK"),
     ("EPBL: spmc checked",        r"SB: spmc: signature OK"),
     ("EPBL: tos_fw_config checked", r"SB: tos_fw_config: signature OK"),
