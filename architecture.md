@@ -806,8 +806,8 @@ CTS의 Keystore module에서 ML-DSA 시험 49개가 실패했다(`logs/336`). ML
 - **내부 memory map**: SRAM이 0번지. SoC register는 AP 주소 + `0x9000_0000`(`0x1000_0000` ~ `0x3FFF_FFFF`), AP 주소 − `0x2000_0000`(`0x6000_0000`대). 2600 kernel의 `fvmap.c`가 firmware 쪽 주소를 AP 주소로 바꾸는 식에서 가져왔다.
 - **core 기동**: AP가 SRAM에 image를 쓰고 PMU의 `CONFIGURATION` bit 0을 올리면 core가 SRAM의 vector table에서 시작한다. `STATUS`는 core의 실제 상태를 보여 주며 설정보다 조금 늦게 따라온다.
 - **system reset**: PMU의 유지 register는 그대로이고 core의 run 제어만 풀린다(core는 reset 상태로 돌아간다).
-- **모델이 정한 값**: core 종류(Cortex-M55), mailbox 주소(Exynos 2500 device tree의 값에 두 SoC의 always-on block 주소 차이 `0x0100_0000`을 더함), NVIC의 mailbox interrupt 번호(0), core clock(1 GHz), run 제어 register.
-- **아직 없는 것**: CMU와 속도 단계, power gating, sleep. firmware와 kernel driver는 다음 절.
+- **모델이 정한 값**: core 종류(Cortex-M55), mailbox 주소(Exynos 2500 device tree의 값에 두 SoC의 always-on block 주소 차이 `0x0100_0000`을 더함), NVIC의 mailbox interrupt 번호(0), core의 속도 단계와 clock(512 MHz), run 제어 register.
+- **아직 없는 것**: CMU와 DVFS, power gating, sleep. firmware와 kernel driver는 다음 절, core의 속도 단계는 그다음 절.
 
 ### ESCA v3: firmware, EPBL의 적재, kernel driver — 2026-12-20
 
@@ -821,7 +821,7 @@ CTS의 Keystore module에서 ML-DSA 시험 49개가 실패했다(`logs/336`). ML
 | EPBL | `tfa/plat/msoc/msoc_epbl.c` | BL2가 돌아온 뒤 slot을 DRAM에 읽어 검증 → core를 reset에 두고 SRAM을 지운 뒤 image 복사 → PMU로 reset 해제 → firmware의 첫 log가 보일 때까지 대기(2초 넘으면 부팅 중단) |
 | device tree | `machine/hw/arm/msoc.c` | `esca_phy0_layer`, `esca_app_layer` node(`s5e9965-esca.dtsi` 기준): SRAM, `initdata-base`, mailbox interrupt, PHY는 RTC tick과 `timer`, `log` |
 | kernel driver | `modules/esca/` → `exynos-esca.ko` | vendor의 `esca_drv.c`, `esca_ipc_v3.c`, `esca_dbg.c`, `esca_plg.c`. vendor 전용 의존은 `msoc_compat.c`와 대체 header. 부팅 때 자동 적재(`AUTOLOAD=1`) |
-| 시험 | `scripts/subsys_test.sh esca`, `scripts/ko_test.sh msoc_esca_test` | 앞의 것은 시험 머신에서 qtest가 driver와 같은 순서로 요청(49항목). 뒤의 것은 기기에서 driver의 공개 함수로 요청 |
+| 시험 | `scripts/subsys_test.sh esca`, `scripts/ko_test.sh msoc_esca_test` | 앞의 것은 시험 머신에서 qtest가 driver와 같은 순서로 요청(53항목, 속도 단계 시험 4항목 포함). 뒤의 것은 기기에서 driver의 공개 함수로 요청 |
 
 **console.** `EPBL: BL2 returned …` 뒤에 `SB: esca_phy0: signature OK …` → `EPBL: esca_phy0: firmware 'msoc-esca-v3 1.0 phy0' is running` → `esca_app`의 같은 두 줄이 나오고, 이어서 나머지 slot의 `SB:` 줄이 나온다.
 
@@ -867,6 +867,41 @@ channel 번호가 실제 channel 수 이상이면(FRAMEWORK 등 16번부터) 번
 **모델에서 고친 것.** core의 reset을 풀 때 그 core의 NVIC도 reset한다(QEMU는 NVIC를 머신 reset 때만 reset한다. 멈춘 firmware를 다시 올리면 PendSV가 active로 남아 요청을 처리하지 못했다). system reset 때 M core를 멈춘다(QEMU는 board가 요청하지 않으면 M-profile CPU를 머신과 함께 reset하지 않는다).
 
 **알아 둘 한계.** M core가 lockup에 빠지면(예: vector가 모두 0인 image) QEMU가 `cpu_abort`로 끝난다. 실제 SoC에서는 그 core만 멈춘다.
+
+### 속도 단계: sub-system core는 512 MHz — 2026-12-20
+
+**구성.** core마다 속도 단계를 줄 수 있다. 단계 n의 core는 최고 속도의 1 / 2^n로 돈다. 최고 속도(host가 내는 속도)를 4 GHz라고 부르고, 단계의 이름은 아래와 같다. always-on sub-system의 core는 단계 3(512 MHz)에 고정했다. AP의 core는 단계 0 그대로다. 단계를 바꾸는 CMU와 DVFS는 아직 없다.
+
+| 단계 n | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|---|
+| 이름 | 4 GHz | 2 GHz | 1 GHz | 512 MHz | 256 MHz | 128 MHz | 64 MHz | 32 MHz |
+
+| 구성 요소 | 위치 | 내용 |
+|---|---|---|
+| QEMU patch | `patches/qemu/0012-*.patch` | CPU마다 `speed_shift`. `cpu_set_speed_shift()`로 정한다. multi-thread TCG에서만 동작 |
+| sub-system | `machine/hw/arm/msoc_subsys.c` | 속성 `speed-shift`. core의 clock(SysTick의 기준)도 단계의 이름대로 512 MHz |
+| 머신 option | `-machine msoc,subsys-speed-shift=n` | sub-system core의 단계(기본 3). 시험 머신에도 같은 option |
+| 시험 | `scripts/subsys_test.sh esca` | firmware가 같은 loop를 단계 0, 1, 3과 기본값에서 돌려 걸린 시간을 비교 |
+
+**방식.** core의 thread가 실행 구간마다 쓴 host CPU 시간을 재고, 그 (2^n − 1)배를 "돌지 않아야 하는 시간"으로 쌓는다. core가 쉬는 시간은 그대로 갚은 것으로 치고, 남은 것이 100 µs를 넘으면 다음 구간 전에 thread를 재운다. 돌고 있는 core는 main loop의 timer가 500 µs마다 thread로 불러들여 한 구간이 길어지지 않게 한다. 쉬는 core에는 비용이 없고, 단계 0인 core는 전과 같은 경로로 돈다.
+
+**측정**(시험 머신, firmware의 busy loop를 firmware가 읽은 RTC tick으로).
+
+| 단계 | 걸린 시간의 배율 |
+|---|---|
+| 1 (2 GHz) | 2.1 |
+| 3 (512 MHz) | 6.4 ~ 7.6 |
+
+기기(VM 구성)에서는 sanity가 통과하고, `scripts/ko_test.sh msoc_esca_test`의 loopback 1,000회 평균이 0.15 ms에서 0.5 ~ 0.8 ms가 됐다(최대 5.5 ms, timeout 0). 요청을 이어서 보내 core가 바쁜 상태가 되기 때문이다. 부팅 동안 sub-system core의 thread는 CPU 시간을 쓰지 않아(0초) 부팅 시간에는 개입하지 않는다.
+
+**한계.**
+
+- 명령어를 세지 않는다. 배율은 2^n 근처이고 정확하지 않다. guest 시간은 host 시간이므로 "같은 시간에 하는 일의 양"이 줄어드는 것이다.
+- 100 µs보다 짧은 일(IPC 요청 하나의 처리)은 쉬던 core에서 바로 끝난다. 요청이 이어져 core가 바쁠 때 늦어진다.
+- 한 구간(최대 500 µs)은 최고 속도로 돌고 그 뒤에 쉰다. 그보다 짧은 시간 단위에서는 속도가 고르지 않다.
+- single-thread TCG(icount 포함)에서는 동작하지 않는다.
+
+**같이 고친 것.** firmware가 STOP 요청에 답한 뒤에 interrupt를 꺼서, 답 직후에 온 요청을 받는 경우가 있었다. 최고 속도에서는 그 틈이 짧아 시험에 걸리지 않았고 단계 3에서 드러났다. 답하기 전에 끈다(`subsys/esca/ipc.c`).
 
 ## 4. 호스트 환경에서 확인된 사실과 우회 (WSL2)
 

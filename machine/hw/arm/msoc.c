@@ -17,6 +17,8 @@
  *    accesses are logged with "-d unimp" and read as zero instead of faulting;
  *  - it has the SoC's always-on sub-systems (msoc_subsys.c): the power management cores
  *    (Cortex-M) with their own memory, mailboxes to the AP and run control in the PMU.
+ *    Their cores run at the speed step called 512 MHz, an eighth of full speed (machine
+ *    option subsys-speed-shift).
  *    "-smp" counts the CPUs of the AP only. The machine option subsys=off leaves the
  *    sub-systems out.
  *
@@ -316,6 +318,17 @@ static void msoc_set_subsys(Object *obj, bool value, Error **errp)
     MSOC_MACHINE(obj)->subsys = value;
 }
 
+/* machine option of both machine types: the speed step of the sub-system cores */
+static void msoc_add_speed_property(Object *obj, MsocAlive *alive)
+{
+    alive->speed_shift = MSOC_ALIVE_SPEED_SHIFT;
+    object_property_add_uint8_ptr(obj, "subsys-speed-shift", &alive->speed_shift,
+                                  OBJ_PROP_FLAG_READWRITE);
+    object_property_set_description(obj, "subsys-speed-shift",
+        "Speed step of the sub-system cores: they run at 1/2^n of full speed, n = 0..7 "
+        "(default: 3, the step called 512 MHz)");
+}
+
 static void msoc_instance_init(Object *obj)
 {
     MsocMachineState *s = MSOC_MACHINE(obj);
@@ -335,6 +348,7 @@ static void msoc_instance_init(Object *obj)
     vms->msi_controller = VIRT_MSI_CTRL_GICV2M;
 
     s->subsys = true;
+    msoc_add_speed_property(obj, &s->alive);
 }
 
 static void msoc_class_init(ObjectClass *oc, const void *data)
@@ -385,6 +399,11 @@ static void msoc_subsys_test_init(MachineState *machine)
     msoc_alive_create(&s->alive, OBJECT(machine), sysmem, NULL, &s->pmu, NULL, NULL);
 }
 
+static void msoc_subsys_test_instance_init(Object *obj)
+{
+    msoc_add_speed_property(obj, &MSOC_SUBSYS_TEST_MACHINE(obj)->alive);
+}
+
 static void msoc_subsys_test_class_init(ObjectClass *oc, const void *data)
 {
     MachineClass *mc = MACHINE_CLASS(oc);
@@ -412,6 +431,7 @@ static const TypeInfo msoc_subsys_test_machine_info = {
     .name          = TYPE_MSOC_SUBSYS_TEST_MACHINE,
     .parent        = TYPE_MACHINE,
     .instance_size = sizeof(MsocSubsysTestState),
+    .instance_init = msoc_subsys_test_instance_init,
     .class_init    = msoc_subsys_test_class_init,
     .interfaces    = aarch64_machine_interfaces,
 };

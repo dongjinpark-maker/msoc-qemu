@@ -143,7 +143,8 @@ sub-system 없이 주소만 옮긴다.
   - 응답 시간 제한은 firmware가 주는 값으로 500 ms(vendor 기본 75 ms).
   - `scripts/subsys_test.sh --full`은 없앴다. 같은 확인을 kernel driver 시험이 한다.
 - **다음 단계로 넘긴 것**
-  - plugin(DVFS, PMIC, thermal 등)은 표에 자리만 있다. 4절의 순서대로 CMU와 속도 단계부터.
+  - plugin(DVFS, PMIC, thermal 등)은 표에 자리만 있다. 4절의 순서대로 CMU와 DVFS부터.
+  - 속도 단계는 같은 날 먼저 넣었다(QEMU patch `0012`): sub-system core는 512 MHz 단계 고정. 실행 중에 바꾸는 것은 CMU와 DVFS에서.
   - PHY의 둘째 core는 reset 상태 그대로다.
   - M core가 lockup에 빠지면 QEMU 전체가 끝난다(모델의 한계).
 

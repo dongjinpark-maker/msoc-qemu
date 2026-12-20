@@ -100,7 +100,7 @@ footer{color:var(--mute);font-size:14px}
     <text x="590" y="126">S-EL2 · SPMC</text><text x="756" y="128" text-anchor="start">S-EL1 partition</text>
     <text x="590" y="292">EL2 → EL1</text><text x="740" y="292">EL2 · pKVM</text><text x="900" y="292">KeyMint · Gatekeeper HAL</text>
     <text x="288" y="276" text-anchor="start">NS EL1 · ERET 진입, SMC 복귀</text>
-    <text x="290" y="59" text-anchor="start">Cortex-M55 · ESCA v3 firmware</text>
+    <text x="290" y="59" text-anchor="start">Cortex-M55 · 512 MHz · ESCA v3</text>
     <text x="290" y="77" text-anchor="start">kernel과 mailbox IPC</text>
     <text x="806" y="58" text-anchor="start">storage · hwcrypto · AuthMgr-BE</text>
     <text x="806" y="77" text-anchor="start">KeyMint · Gatekeeper (TEE 구성)</text>
@@ -125,7 +125,7 @@ footer{color:var(--mute);font-size:14px}
   <div><b>107 s</b><span>reboot → <code>sys.boot_completed</code>, TEE 구성 (처음 268.6 s). VM 구성 120 s. 부팅에 따라 13초쯤 더 걸림. launcher까지는 179 s, VM 구성 196 s (12-20)</span></div>
   <div><b>1,362 / 3</b><span>CTS Keystore 통과 / 실패, TEE 구성 (처음 1,302 / 63). VM 구성은 1,344 / 21(provisioning 전): 15건은 그때 TEE 구성과 같고 6건은 시간 제한</span></div>
   <div><b>7.8 ms</b><span>Android ↔ Trusty TIPC 왕복</span></div>
-  <div><b>0.15 ms</b><span>kernel ↔ sub-system firmware IPC 왕복 (ESCA v3 loopback 평균, 1,000회 timeout 0)</span></div>
+  <div><b>0.6 ms</b><span>kernel ↔ sub-system firmware IPC 왕복 (ESCA v3 loopback 1,000회 평균 0.5 ~ 0.8 ms, timeout 0. core가 512 MHz 단계, 최고 속도에서는 0.15 ms)</span></div>
 </div>
 </div>
 </header>
@@ -136,9 +136,9 @@ footer{color:var(--mute);font-size:14px}
 <h2>구성</h2>
 <dl>
   <dt>QEMU 머신<i>machine/hw/arm/msoc.c</i></dt>
-  <dd><code>virt</code> 상속, Exynos 2600(S5E9965) memory map과 CPU affinity, chip ID, PMU_ALIVE, boot ROM(flash0), boot storage(flash1), secure RAM. QEMU patch 11개(파생 머신 memory map, <code>WFE</code> backport, TLB flush 경로, M core를 A core 옆에)</dd>
+  <dd><code>virt</code> 상속, Exynos 2600(S5E9965) memory map과 CPU affinity, chip ID, PMU_ALIVE, boot ROM(flash0), boot storage(flash1), secure RAM. QEMU patch 12개(파생 머신 memory map, <code>WFE</code> backport, TLB flush 경로, M core를 A core 옆에, core별 속도 단계)</dd>
   <dt>Sub-system<i>machine/hw/arm/msoc_subsys.c<br>subsys/esca</i></dt>
-  <dd>always-on sub-system APM0(PHY layer)과 ASM(APP layer): Cortex-M55 core 3개, 자체 memory map과 SoC로의 window, mailbox, PMU의 reset 제어. ESCA v3 firmware는 자체 작성이고 구조체는 Galaxy S26 kernel source의 header 그대로. 범위는 IPC까지(plugin은 자리만)</dd>
+  <dd>always-on sub-system APM0(PHY layer)과 ASM(APP layer): Cortex-M55 core 3개, 자체 memory map과 SoC로의 window, mailbox, PMU의 reset 제어. core는 512 MHz 단계로 동작(최고 속도를 4 GHz라 할 때 1/8. 같은 loop가 6.4 ~ 7.6배 걸림). ESCA v3 firmware는 자체 작성이고 구조체는 Galaxy S26 kernel source의 header 그대로. 범위는 IPC까지(plugin은 자리만)</dd>
   <dt>Firmware<i>tfa/plat/msoc</i></dt>
   <dd>TF-A v2.14 기반 자체 platform. iROM → BL1 → EPBL → BL2 → EL3_Monitor. 자체 SHA-384, P-384 검증 code. BL2는 non-secure EL1 단계. EPBL이 sub-system firmware를 검증해 SRAM에 싣고 reset을 품</dd>
   <dt>Secure world</dt>
@@ -199,7 +199,7 @@ footer{color:var(--mute);font-size:14px}
 <h2>현재 한계</h2>
 <ul class="pts">
   <li><b>RoT 하드웨어 미모델</b>Trusty hwkey·hwrng는 fake 구현, TRNG는 CPU <code>RNDR</code>. storage key가 고정값에서 유도됨</li>
-  <li><b>Sub-system은 IPC까지</b>firmware의 plugin(DVFS, PMIC, thermal)은 표에 자리만. CMU, 속도 단계, power gating, sleep 없음. 2600 source에 없는 값(mailbox 주소, core의 reset register, channel 종류)은 모델이 정함. interrupt는 256개까지(2600은 800번대까지 사용)</li>
+  <li><b>Sub-system은 IPC까지</b>firmware의 plugin(DVFS, PMIC, thermal)은 표에 자리만. 속도 단계는 고정(sub-system core 512 MHz, AP core는 최고 속도)이고 CMU, DVFS, power gating, sleep 없음. 2600 source에 없는 값(mailbox 주소, core의 reset register, channel 종류)은 모델이 정함. interrupt는 256개까지(2600은 800번대까지 사용)</li>
   <li><b>RPMB는 host file</b>저장 장치 안의 RPMB 모델 아님. lock state, rollback index 저장 없음</li>
   <li><b>BL1·BL2는 단계 자리만</b>jump와 출력 한 줄. clock·PMIC·DRAM 초기화 없음</li>
   <li><b>CTS 실패 3건 (TEE 구성)</b>locked 기기 조건의 attestation 2(개발 기기는 unlocked), 잠금 해제 시험 1(TCG에서 SystemUI frame 2~4초, 시험 대기 5초)</li>
@@ -211,7 +211,7 @@ footer{color:var(--mute);font-size:14px}
 <div>
 <h2>다음 단계 (우선순위 제안)</h2>
 <ol class="next">
-  <li><span><b>CMU와 속도 단계, DVFS</b>: 4 GHz ÷ 2^n 단계. cpufreq driver → ESCA → firmware의 DVFS plugin → CMU → A core 속도</span></li>
+  <li><span><b>CMU와 DVFS</b>: 속도 단계(4 GHz ÷ 2^n)를 실행 중에 바꾸기. cpufreq driver → ESCA → firmware의 DVFS plugin → CMU → A core 속도. sub-system core도 대상</span></li>
   <li><span><b>RoT sub-system</b> (원래 목표): TRNG, key 저장(OTP), crypto engine. <code>RNDR</code>과 fake hwkey·hwrng 대체. firmware source가 없어 시작 전에 범위를 정함</span></li>
   <li><span><b>Power gating과 sleep</b>: sub-system별 전원, ALIVE만 남는 sleep과 firmware·TEE·pKVM의 suspend / resume</span></li>
   <li><span><b>Security VM 마무리</b>: DICE의 뿌리와 lock 상태(P5d)</span></li>

@@ -13,6 +13,8 @@
  *
  * Defined by this model, for tests: a TEST whose word 1 is TEST_NOTIFY makes the firmware
  * send a message of its own on the queued channel named in word 2 (word 3 comes back in it).
+ * A TEST whose word 1 is TEST_BURN keeps the core busy for the number of loop rounds in
+ * word 2 and answers with the RTC ticks that took in word 1: a measure of the core's speed.
  */
 #include "esca_fw.h"
 #include <dt-bindings/soc/samsung/s5e9965-esca.h>
@@ -21,6 +23,7 @@
 #define IPC_TASK_PROF_START	24
 #define IPC_TASK_PROF_END	25
 #define TEST_NOTIFY		0x4e4f5449	/* "NOTI" */
+#define TEST_BURN		0x4255524e	/* "BURN" */
 
 struct log_entry {
 	u32 tick;
@@ -64,6 +67,12 @@ static s32 framework_ipc_handler(struct ipc_cmd_info *info, u32 ch)
 			u32 noti[IPC_PAYLOAD_WORDS] = { TEST_NOTIFY, cmd[3], test_count, rtc_tick() };
 
 			cmd[1] = (u32)ipc_notify(cmd[2], noti);
+		} else if (cmd[1] == TEST_BURN) {
+			u32 start = rtc_tick();
+
+			for (volatile u32 n = cmd[2]; n; n--)
+				;
+			cmd[1] = rtc_tick() - start;
 		}
 		cmd[2] = ++test_count;
 		cmd[3] = rtc_tick();

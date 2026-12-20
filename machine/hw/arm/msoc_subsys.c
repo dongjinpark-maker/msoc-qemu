@@ -245,6 +245,7 @@ static void msoc_subsys_realize(DeviceState *dev, Error **errp)
         s->armv7m[i].cpu->mp_affinity = msoc_subsys_cpu_id(s, i);
         s->core[i].s = s;
         s->core[i].index = i;
+        cpu_set_speed_shift(CPU(s->armv7m[i].cpu), s->speed_shift);
     }
     if (!qdev_realize(DEVICE(&s->cluster), NULL, errp)) {
         return;
@@ -268,6 +269,7 @@ static const Property msoc_subsys_properties[] = {
     DEFINE_PROP_STRING("cpu-type", MsocSubsysState, cpu_type),
     DEFINE_PROP_STRING("backend", MsocSubsysState, backend),
     DEFINE_PROP_UINT32("num-cpus", MsocSubsysState, num_cpus, 1),
+    DEFINE_PROP_UINT8("speed-shift", MsocSubsysState, speed_shift, 0),
     DEFINE_PROP_UINT32("cluster-id", MsocSubsysState, cluster_id, 1),
     DEFINE_PROP_UINT32("num-irq", MsocSubsysState, num_irq, 64),
     DEFINE_PROP_UINT64("sram-size", MsocSubsysState, sram_size, 64 * KiB),
@@ -319,12 +321,21 @@ DEFINE_TYPES(msoc_subsys_types)
  *  - the memory map inside a sub-system: SRAM at 0, and the SoC's registers where the kernel's
  *    fvmap.c says the firmware sees them (AP address + 0x9000_0000 for 0x1000_0000..0x3fff_ffff,
  *    AP address - 0x2000_0000 for 0x6000_0000..0x6fff_ffff);
- *  - the interrupt number of the mailbox in the NVIC (0), the clock of the cores (1 GHz, the
- *    top speed step of a sub-system core in this model) and the registers that release the
- *    cores (msoc_pmu.c).
+ *  - the interrupt number of the mailbox in the NVIC (0), the speed step of the cores
+ *    (512 MHz: an eighth of full speed, and the frequency of their clock) and the registers
+ *    that release the cores (msoc_pmu.c).
  */
 #define ALIVE_CPU_TYPE          ARM_CPU_TYPE_NAME("cortex-m55")
-#define ALIVE_CPU_HZ            1000000000ULL
+
+uint64_t msoc_speed_step_hz(unsigned shift)
+{
+    static const uint64_t hz[MSOC_SPEED_STEPS] = {
+        4000000000ULL, 2000000000ULL, 1000000000ULL, 512000000, 256000000, 128000000,
+        64000000, 32000000,
+    };
+
+    return hz[MIN(shift, MSOC_SPEED_STEPS - 1)];
+}
 /* ids for the power control calls; no AP CPU has affinity level 3 set */
 #define ALIVE_MP_AFFINITY_BASE  0xa100000000ULL
 
@@ -365,6 +376,7 @@ static void msoc_alive_subsys(MsocAlive *a, MsocSubsysState *s, Object *owner,
     qdev_prop_set_string(dev, "cpu-type", ALIVE_CPU_TYPE);
     qdev_prop_set_string(dev, "backend", "model");
     qdev_prop_set_uint32(dev, "num-cpus", num_cpus);
+    qdev_prop_set_uint8(dev, "speed-shift", a->speed_shift);
     qdev_prop_set_uint32(dev, "cluster-id", cluster_id);
     qdev_prop_set_uint64(dev, "sram-size", sram_size);
     qdev_prop_set_uint64(dev, "mp-affinity-base", ALIVE_MP_AFFINITY_BASE + id_base);
@@ -411,7 +423,8 @@ void msoc_alive_create(MsocAlive *a, Object *owner, MemoryRegion *sysmem,
                        qemu_irq irq_apm0, qemu_irq irq_asm)
 {
     a->cpuclk = clock_new(owner, "ALIVE_CPUCLK");
-    clock_set_hz(a->cpuclk, ALIVE_CPU_HZ);
+    a->speed_shift = MIN(a->speed_shift, MSOC_SPEED_STEPS - 1);
+    clock_set_hz(a->cpuclk, msoc_speed_step_hz(a->speed_shift));
 
     msoc_alive_subsys(a, &a->apm0, owner, "apm0", 2, 1, 0,
                       MSOC_APM0_SRAM_BASE, MSOC_APM0_SRAM_SIZE, sysmem, secure_mem,

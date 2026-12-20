@@ -36,6 +36,7 @@ IPCF_ASYNC, IPCF_IRQ, IPCF_DYNRESP, IPCF_VIRT = 2, 4, 8, 16
 TEST, STOP, STOP_WDT, PROF_START, PROF_END = 1 << 23, 1 << 22, 1 << 27, 1 << 24, 1 << 25
 ERR_NOPLUGIN, ERR_REJECTED = 10, 11
 TEST_NOTIFY = 0x4E4F5449
+TEST_BURN = 0x4255524E
 RST_STAT, SWRESET = 0x0404, 1 << 29
 TIMEOUT = 2.0
 
@@ -313,6 +314,48 @@ def test_layer(q, name, image, rounds):
     return L
 
 
+def burn(qemu, extra, image, shift, rounds):
+    """Start a machine whose sub-system cores run at speed step @shift (None: the machine's
+    default) and let the PHY firmware count @rounds loop rounds: (RTC ticks by the firmware's
+    own reading, seconds on the host)."""
+    opt = [] if shift is None else ["-machine", "subsys-speed-shift=%d" % shift]
+    q = QTest(qemu, extra + opt)
+    try:
+        L = Layer(q, "phy0")
+        if not start(q, L, image):
+            raise Timeout("firmware did not start at speed step %s" % shift)
+        L.probe()
+        t = time.time()
+        r = L.tx(0, [TEST | (L.framework_ch << 16), TEST_BURN, rounds, 0])
+        ticks = L.rx_sync(r, timeout=20.0)[1]
+        return ticks, time.time() - t
+    finally:
+        q.close()
+
+
+def test_speed(qemu, extra, image):
+    """The speed step of the cores: the same loop at full speed, at the default step and at
+    two steps set by hand."""
+    ticks, _ = burn(qemu, extra, image, 0, 2000000)
+    rounds = max(2000000, int(2000000 * 1300 / max(ticks, 1)))     # about 40 ms at full speed
+    full, _ = burn(qemu, extra, image, 0, rounds)
+    res = {s: burn(qemu, extra, image, s, rounds) for s in (None, 3, 1)}
+    ms = lambda t: t * 30.517 / 1000
+    ratio = {s: res[s][0] / max(full, 1) for s in res}
+    # the pacing sleeps for the time the core ran, times 2^n - 1; a thread that mostly sleeps
+    # also runs slower on the host, so the result is above 2^n rather than below
+    check("speed step 3 (512 MHz): the loop takes about 8 times as long",
+          6.0 <= ratio[3] <= 14.0,
+          "%.0f ms at full speed, %.0f ms, factor %.1f" % (ms(full), ms(res[3][0]), ratio[3]))
+    check("speed step 1 (2 GHz): about twice as long", 1.6 <= ratio[1] <= 3.2,
+          "%.0f ms, factor %.1f" % (ms(res[1][0]), ratio[1]))
+    check("the machine's default is step 3", 0.7 <= ratio[None] / ratio[3] <= 1.4,
+          "%.0f ms, factor %.1f" % (ms(res[None][0]), ratio[None]))
+    check("the firmware's ticks agree with the host's clock",
+          0.8 <= ms(res[3][0]) / 1000 / res[3][1] <= 1.05,
+          "%.0f ms against %.0f ms" % (ms(res[3][0]), res[3][1] * 1000))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--qemu", required=True)
@@ -321,6 +364,7 @@ def main():
     ap.add_argument("--rounds", type=int, default=200)
     args, extra = ap.parse_known_args()
     images = {"phy0": open(args.phy0, "rb").read(), "app": open(args.app, "rb").read()}
+    test_speed(args.qemu, extra, images["phy0"])
     q = QTest(args.qemu, extra)
     try:
         layers = {name: test_layer(q, name, images[name], args.rounds) for name in ("phy0", "app")}

@@ -110,6 +110,7 @@ struct MsocSubsysState {
     /* state of the lines */
     bool powered;
     bool run[MSOC_SUBSYS_MAX_CPUS];
+    uint8_t speed_shift;                        /* property: speed step of the cores */
     uint64_t irq_level;                         /* interrupt lines into the sub-system */
     /* a core that leaves reset starts from its reset state, its NVIC included */
     bool reset_req[MSOC_SUBSYS_MAX_CPUS];
@@ -180,7 +181,18 @@ typedef struct MsocAlive {
     MemoryRegion tick;
     MemoryRegion sram_secure_alias[2];
     Clock *cpuclk;
+    /* speed step of the cores, set before msoc_alive_create() */
+    uint8_t speed_shift;
 } MsocAlive;
+
+/*
+ * Speed steps of this model: full speed is called 4 GHz, and step n runs a core at
+ * 1 / 2^n of it (QEMU patch 0012). The names of the steps: 4 GHz, 2 GHz, 1 GHz, 512 MHz,
+ * 256 MHz, 128 MHz, 64 MHz, 32 MHz. The cores of the always-on sub-systems run at step 3.
+ */
+#define MSOC_SPEED_STEPS            8
+#define MSOC_ALIVE_SPEED_SHIFT      3       /* 512 MHz */
+uint64_t msoc_speed_step_hz(unsigned shift);
 
 /* addresses in the AP's view (Exynos 2600; see msoc_subsys.c for the source of each) */
 #define MSOC_APM0_SRAM_BASE     0x0203B000

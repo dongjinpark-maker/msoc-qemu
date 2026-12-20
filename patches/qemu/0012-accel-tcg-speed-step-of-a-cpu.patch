@@ -1,0 +1,208 @@
+accel/tcg: speed step of a CPU (multi-threaded TCG)
+
+Project patch for v11.1.4, not from upstream.
+
+A machine can let a CPU run at 1 / 2^n of the speed the host gives it
+(cpu_set_speed_shift()). The msoc machine uses it for the cores of its sub-systems, which
+are much slower than the application processor on the SoC it models.
+
+The CPU's thread measures the host CPU time a stretch of execution took and owes 2^n - 1
+times that as time in which the CPU does not run. Time the CPU is idle anyway pays the debt
+too; while more than a small allowance (100 us) is owed, the thread sleeps before the next
+stretch. Generated code comes back to the thread's loop only for an exception or a request,
+so while a slowed CPU runs, a timer of the main loop asks it back every 500 us. A CPU that
+is idle costs nothing, and a CPU with step 0 takes the path it took before.
+
+This paces work per unit of guest time (guest time is host time without icount). It counts
+no instructions: the result is near 2^n, not exact. Measured with a busy loop on a
+Cortex-M55 of msoc: step 1 2.1 times as long, step 3 7.0 to 7.6 times.
+
+diff --git a/accel/tcg/tcg-accel-ops-mttcg.c b/accel/tcg/tcg-accel-ops-mttcg.c
+index 69560fd..cc83b2f 100644
+--- a/accel/tcg/tcg-accel-ops-mttcg.c
++++ b/accel/tcg/tcg-accel-ops-mttcg.c
+@@ -36,6 +36,7 @@
+ #include "tcg/startup.h"
+ #include "tcg-accel-ops.h"
+ #include "tcg-accel-ops-mttcg.h"
++#include "qemu/timer.h"
+ 
+ typedef struct MttcgForceRcuNotifier {
+     Notifier notifier;
+@@ -63,6 +64,111 @@ static void mttcg_force_rcu(Notifier *notify, void *data)
+  * current CPUState for a given thread.
+  */
+ 
++/*
++ * Speed steps: a CPU with speed_shift n is to run at 1 / 2^n of the speed the host gives
++ * it. Its thread measures the host CPU time a stretch of execution took and owes
++ * (2^n - 1) times that as time in which the CPU does not run; time the CPU is idle anyway
++ * pays the debt as well. The thread sleeps before the next stretch while the debt is above
++ * a small allowance, so a short interrupt handler on an otherwise idle CPU is not delayed.
++ * A stretch could go on for long (the generated code returns here only for an exception or
++ * a request): while a slowed CPU runs, a timer of the main loop asks it to come back every
++ * SPEED_TICK_NS, which bounds a stretch and the sleep that follows it.
++ *
++ * Guest time is host time here, so this changes how much a CPU gets done per unit of guest
++ * time. It counts no instructions and is not exact: a thread that mostly sleeps also runs
++ * slower while it runs.
++ */
++#define SPEED_SLACK_NS      (100 * SCALE_US)
++#define SPEED_MAX_SLEEP_NS  (10 * SCALE_MS)
++#define SPEED_TICK_NS       (500 * SCALE_US)
++
++static QEMUTimer *speed_timer;
++static bool speed_timer_armed;
++
++static int64_t thread_cputime_ns(void)
++{
++    struct timespec ts;
++
++    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
++    return ts.tv_sec * NANOSECONDS_PER_SECOND + ts.tv_nsec;
++}
++
++static bool mttcg_speed_kick_running(void)
++{
++    CPUState *cpu;
++    bool any = false;
++
++    CPU_FOREACH(cpu) {
++        if (qatomic_read(&cpu->speed_running)) {
++            tcg_kick_vcpu_thread(cpu);
++            any = true;
++        }
++    }
++    return any;
++}
++
++static void mttcg_speed_arm(void)
++{
++    if (!qatomic_xchg(&speed_timer_armed, true)) {
++        timer_mod(speed_timer, qemu_clock_get_ns(QEMU_CLOCK_REALTIME) + SPEED_TICK_NS);
++    }
++}
++
++/* main loop: bring the slowed CPUs that are running back to their threads' accounting */
++static void mttcg_speed_tick(void *opaque)
++{
++    if (mttcg_speed_kick_running()) {
++        timer_mod(speed_timer, qemu_clock_get_ns(QEMU_CLOCK_REALTIME) + SPEED_TICK_NS);
++        return;
++    }
++    qatomic_set(&speed_timer_armed, false);
++    /* a CPU may have started between the look above and the line before this one */
++    if (mttcg_speed_kick_running()) {
++        mttcg_speed_arm();
++    }
++}
++
++/*
++ * With the BQL held, before a stretch of execution. True if the CPU still owed time and the
++ * thread slept (with the BQL released): the caller looks at the CPU's events again first.
++ */
++static bool mttcg_speed_wait(CPUState *cpu)
++{
++    int64_t now = get_clock();
++    int64_t sleep_ns;
++
++    cpu->speed_debt_ns = MAX(0, cpu->speed_debt_ns - (now - cpu->speed_last_ns));
++    cpu->speed_last_ns = now;
++    if (cpu->speed_debt_ns <= SPEED_SLACK_NS) {
++        return false;
++    }
++    sleep_ns = MIN(cpu->speed_debt_ns - SPEED_SLACK_NS, SPEED_MAX_SLEEP_NS);
++    bql_unlock();
++    g_usleep(sleep_ns / SCALE_US);
++    bql_lock();
++    return true;
++}
++
++/* With the BQL held, right before the stretch. */
++static void mttcg_speed_begin(CPUState *cpu)
++{
++    if (!speed_timer) {
++        speed_timer = timer_new_ns(QEMU_CLOCK_REALTIME, mttcg_speed_tick, NULL);
++    }
++    qatomic_set(&cpu->speed_running, true);
++    mttcg_speed_arm();
++}
++
++/* Without the BQL, right after the stretch, which began at thread CPU time @start_ns. */
++static void mttcg_speed_end(CPUState *cpu, unsigned shift, int64_t start_ns)
++{
++    int64_t used = thread_cputime_ns() - start_ns;
++
++    qatomic_set(&cpu->speed_running, false);
++    cpu->speed_debt_ns += used * ((1 << shift) - 1);
++    cpu->speed_last_ns = get_clock();
++}
++
+ static void *mttcg_cpu_thread_fn(void *arg)
+ {
+     MttcgForceRcuNotifier force_rcu;
+@@ -90,9 +196,24 @@ static void *mttcg_cpu_thread_fn(void *arg)
+         qemu_process_cpu_events(cpu);
+ 
+         if (cpu_can_run(cpu)) {
++            unsigned speed_shift = qatomic_read(&cpu->speed_shift);
++            int64_t start_ns = 0;
+             int r;
++
++            if (speed_shift) {
++                if (mttcg_speed_wait(cpu)) {
++                    continue;
++                }
++                mttcg_speed_begin(cpu);
++            }
+             bql_unlock();
++            if (speed_shift) {
++                start_ns = thread_cputime_ns();
++            }
+             r = tcg_cpu_exec(cpu);
++            if (speed_shift) {
++                mttcg_speed_end(cpu, speed_shift, start_ns);
++            }
+             bql_lock();
+             switch (r) {
+             case EXCP_DEBUG:
+diff --git a/include/hw/core/cpu.h b/include/hw/core/cpu.h
+index 02e73f9..e5aa261 100644
+--- a/include/hw/core/cpu.h
++++ b/include/hw/core/cpu.h
+@@ -521,6 +521,16 @@ struct CPUState {
+ 
+     bool start_powered_off;
+ 
++    /*
++     * Speed step (multi-threaded TCG only): the CPU runs at 1 / 2^speed_shift of the speed
++     * the host gives it; 0 is full speed. Set with cpu_set_speed_shift(). The rest is the
++     * bookkeeping of the CPU's thread (accel/tcg/tcg-accel-ops-mttcg.c).
++     */
++    uint8_t speed_shift;
++    bool speed_running;
++    int64_t speed_debt_ns;
++    int64_t speed_last_ns;
++
+     bool unplug;
+     bool crash_occurred;
+     bool exit_request;
+@@ -1058,6 +1068,18 @@ static inline void cpu_set_pc(CPUState *cpu, vaddr addr)
+  */
+ void cpu_reset_interrupt(CPUState *cpu, int mask);
+ 
++/**
++ * cpu_set_speed_shift:
++ * @cpu: The CPU.
++ * @shift: The CPU is to run at 1 / 2^@shift of full speed (0 to 7).
++ *
++ * Takes effect at the CPU's next stretch of execution. May be called from any thread.
++ */
++static inline void cpu_set_speed_shift(CPUState *cpu, unsigned shift)
++{
++    qatomic_set(&cpu->speed_shift, MIN(shift, 7));
++}
++
+ /**
+  * cpu_exit:
+  * @cpu: The CPU to exit.

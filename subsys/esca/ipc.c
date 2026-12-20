@@ -227,6 +227,14 @@ static void handle_request(struct ipc_resp *r)
 	c->pend_req_cnt--;
 	irq_restore(flags);
 
+	/*
+	 * A request that stops the firmware is the last one it takes: no interrupt from here
+	 * on, before the AP sees the answer and may send the next request.
+	 */
+	if (post_action != POST_NONE) {
+		NVIC_ICER0 = ~0U;
+		barrier_sync();
+	}
 	resp_deliver(r);
 }
 
@@ -240,8 +248,7 @@ static void run_post_action(void)
 	if (post_action == POST_NONE)
 		return;
 
-	/* no interrupt from here on */
-	NVIC_ICER0 = ~0U;
+	/* the interrupts are off since the answer went out (handle_request()) */
 	NVIC_ICPR0 = ~0U;
 	if (post_action == POST_WDT_RESET)
 		REG32(PMU_SYSTEM_CONFIGURATION) = PMU_SWRESET_SYSTEM;
