@@ -73,7 +73,8 @@ fi
 
 # msoc: BL1 becomes the boot ROM (iROM); the two stub stages, BL2, LK, BL31 (EL3_Monitor)
 # and the secure OS are signed and placed in the boot storage.
-#   MSOC_GIC_VERSION   GIC the firmware is built for: 3 (default) or 2 ("-machine msoc,gic-version=2")
+#   MSOC_GIC_VERSION   GIC the firmware is built for: 3. The machine follows the Exynos 2600
+#                      since 2026-12-20 and has a GICv3 only (the GIC-400 variant is gone)
 #   MSOC_SECURE_OS     none (default)
 #                      trusty:  BL31 gets the Trusty dispatcher and the image built by
 #                               scripts/trusty_build.sh goes into the tzsw slot (BL32, S-EL1)

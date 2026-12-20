@@ -18,7 +18,7 @@
 #include "msoc_test.h"
 
 #define MSOC_CHIPID_BASE	0x10000000UL	/* PRO_ID at offset 0 */
-#define MSOC_PMU_BASE		0x11860000UL
+#define MSOC_PMU_BASE		0x14860000UL	/* PMU_ALIVE */
 #define MSOC_PMU_RST_STAT	0x404
 
 static void __iomem *chipid;

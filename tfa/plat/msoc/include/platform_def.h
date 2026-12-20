@@ -8,8 +8,9 @@
  * Platform definitions for the "msoc" QEMU machine (machine/hw/arm/msoc.c in the project).
  *
  * This is plat/qemu/qemu/include/platform_def.h with the memory map of msoc: boot ROM at 0,
- * internal RAM at 0x02020000, SoC peripherals at 0x1000_0000 (GICv3 0x10400000 or GICv2
- * 0x12a01000, console UART 0x13820000, PMU 0x11860000), DRAM at 0x8000_0000. Everything else, and all platform code,
+ * internal RAM at 0x02020000, SoC registers from 0x1000_0000 at the addresses of the Exynos 2600
+ * (GICv3 0x10200000, console UART 0x10840000, PMU_ALIVE 0x14860000), the virt machine's own
+ * devices at 0x4200_0000, DRAM at 0x8000_0000. Everything else, and all platform code,
  * is the QEMU platform's (plat/qemu/common).
  */
 
@@ -121,12 +122,12 @@
 #define SEC_DRAM_SIZE			0x0de00000
 
 /* Power management unit: software reset */
-#define MSOC_PMU_BASE			0x11860000
-#define MSOC_PMU_SYSTEM_CONFIGURATION	(MSOC_PMU_BASE + 0x3a00)
+#define MSOC_PMU_BASE			0x14860000
+#define MSOC_PMU_SYSTEM_CONFIGURATION	(MSOC_PMU_BASE + 0x3c00)
 #define MSOC_PMU_SWRESET_SYSTEM		(1U << 1)
 
 /* Power off still goes through the virt machine's secure GPIO. */
-#define SECURE_GPIO_BASE		0x1e0b0000
+#define SECURE_GPIO_BASE		0x420b0000
 #define SECURE_GPIO_SIZE		0x00001000
 #define SECURE_GPIO_POWEROFF		0
 #define SECURE_GPIO_RESET		1
@@ -246,8 +247,8 @@
 /*
  * PL011 related constants
  */
-#define UART0_BASE			0x13820000
-#define UART1_BASE			0x13830000
+#define UART0_BASE			0x10840000
+#define UART1_BASE			0x11040000
 #define UART0_CLK_IN_HZ			1
 #define UART1_CLK_IN_HZ			1
 
@@ -268,11 +269,11 @@
 #define PLAT_QEMU_FIP_BASE		0x00040000
 #define PLAT_QEMU_FIP_MAX_SIZE		(QEMU_FLASH0_SIZE - PLAT_QEMU_FIP_BASE)
 
-/* the SoC peripheral window: GIC, UART, PMU, chip ID */
+/* SoC registers: GIC, UART, chip ID (0x10xxxxxx), PMU_ALIVE (0x1486xxxx) */
 #define DEVICE0_BASE			0x10000000
-#define DEVICE0_SIZE			0x04000000
+#define DEVICE0_SIZE			0x08000000
 /* devices inherited from the virt machine: secure GPIO */
-#define DEVICE1_BASE			0x1e000000
+#define DEVICE1_BASE			0x42000000
 #define DEVICE1_SIZE			0x00200000
 
 /*
@@ -280,15 +281,12 @@
  */
 
 #if MSOC_GIC_VERSION == 3
-/* GICv3: distributor and redistributors as in the public gs101 device tree */
-#define GICD_BASE			0x10400000
+/* GICv3: distributor and redistributors at the addresses of the Exynos 2600 */
+#define GICD_BASE			0x10200000
 #define GICC_BASE			0x0
-#define GICR_BASE			0x10440000
+#define GICR_BASE			0x10260000
 #else
-/* GICv2: GIC-400 of the Exynos850 */
-#define GICD_BASE			0x12a01000
-#define GICC_BASE			0x12a02000
-#define GICR_BASE			0x12b00000
+#error "the msoc machine has a GICv3 only"
 #endif
 
 

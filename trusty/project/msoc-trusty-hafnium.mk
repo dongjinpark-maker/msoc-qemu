@@ -89,8 +89,8 @@ TRUSTY_BUILTIN_USER_TASKS += trusty/user/base/lib/tipc/test/srv
 # Hafnium for msoc: GICv3 and console UART of the machine, loaded at the start of the
 # secure OS memory (tfa/plat/msoc/include/platform_def.h: SEC_DRAM_BASE)
 HAFNIUM_PLATFORM := secure_qemu_aarch64
-HAFNIUM_HW_GICD_BASE := 0x10400000
-HAFNIUM_HW_GICR_BASE := 0x10440000
-HAFNIUM_HW_PL011_BASE := 0x13820000
+HAFNIUM_HW_GICD_BASE := 0x10200000
+HAFNIUM_HW_GICR_BASE := 0x10260000
+HAFNIUM_HW_PL011_BASE := 0x10840000
 HAFNIUM_HW_ORIGIN_ADDRESS := 0x02200000
 include external/hafnium/rules.mk

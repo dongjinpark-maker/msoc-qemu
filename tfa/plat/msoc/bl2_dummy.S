@@ -14,7 +14,7 @@
  */
 #include <msoc_boot0.h>
 
-#define UART_BASE		0x13820000	/* console PL011, set up by the boot ROM */
+#define UART_BASE		0x10840000	/* console PL011, set up by the boot ROM */
 #define UARTDR			0x00
 #define UARTFR			0x18
 #define UARTFR_TXFF_BIT		5
