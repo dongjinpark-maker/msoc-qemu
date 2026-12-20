@@ -108,6 +108,10 @@ endif
 BL31_SOURCES		:=	$(filter-out ${PLAT_QEMU_COMMON_PATH}/qemu_pm.c,${BL31_SOURCES})	\
 				plat/msoc/msoc_pm.c
 
+# CPU affinity values as on the Exynos 2600 (0x<n>00): eight single-core "clusters"
+BL31_SOURCES		:=	$(filter-out ${PLAT_QEMU_COMMON_PATH}/topology.c,${BL31_SOURCES})	\
+				plat/msoc/msoc_topology.c
+
 # SMCCC TRNG service for the secure OS (Trusty of Android 17 needs it), entropy from RNDR
 TRNG_SUPPORT		:=	1
 BL31_SOURCES		+=	plat/msoc/msoc_trng.c

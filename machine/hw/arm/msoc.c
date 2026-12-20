@@ -241,6 +241,20 @@ static const MemoryRegionOps msoc_pmu_ops = {
 };
 
 static void (*virt_machine_init)(MachineState *machine);
+static const CPUArchIdList *(*virt_possible_cpu_arch_ids)(MachineState *machine);
+
+/*
+ * The CPUs of the AP have the affinity values of the SoC's device tree: CPU n is 0x<n>00,
+ * the core number in affinity level 1 (virt counts up in level 0).
+ */
+static const CPUArchIdList *msoc_possible_cpu_arch_ids(MachineState *machine)
+{
+    virt_possible_cpu_arch_ids(machine);
+    for (int n = 0; n < machine->possible_cpus->len; n++) {
+        machine->possible_cpus->cpus[n].arch_id = (uint64_t)n << 8;
+    }
+    return machine->possible_cpus;
+}
 
 static void msoc_init(MachineState *machine)
 {
@@ -302,6 +316,8 @@ static void msoc_class_init(ObjectClass *oc, const void *data)
     mc->desc = "Mobile SoC reference machine (virt devices, SoC-style memory map and boot)";
     virt_machine_init = mc->init;
     mc->init = msoc_init;
+    virt_possible_cpu_arch_ids = mc->possible_cpu_arch_ids;
+    mc->possible_cpu_arch_ids = msoc_possible_cpu_arch_ids;
 }
 
 static const TypeInfo msoc_machine_info = {

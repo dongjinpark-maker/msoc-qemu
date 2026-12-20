@@ -40,45 +40,45 @@
         * CPUs leaves the others unused. MSOC_CPUS of scripts/tfa_build.sh
         * may not be more than the nodes here.
         */
-        cpu@7 {
+        cpu@700 {
             phandle = <0x8017>;
-            reg = <0x7>;
+            reg = <0x700>;
             compatible = "arm,cortex-a57";
             device_type = "cpu";
         };
-        cpu@6 {
+        cpu@600 {
             phandle = <0x8016>;
-            reg = <0x6>;
+            reg = <0x600>;
             compatible = "arm,cortex-a57";
             device_type = "cpu";
         };
-        cpu@5 {
+        cpu@500 {
             phandle = <0x8015>;
-            reg = <0x5>;
+            reg = <0x500>;
             compatible = "arm,cortex-a57";
             device_type = "cpu";
         };
-        cpu@4 {
+        cpu@400 {
             phandle = <0x8014>;
-            reg = <0x4>;
+            reg = <0x400>;
             compatible = "arm,cortex-a57";
             device_type = "cpu";
         };
-        cpu@3 {
+        cpu@300 {
             phandle = <0x8013>;
-            reg = <0x3>;
+            reg = <0x300>;
             compatible = "arm,cortex-a57";
             device_type = "cpu";
         };
-        cpu@2 {
+        cpu@200 {
             phandle = <0x8012>;
-            reg = <0x2>;
+            reg = <0x200>;
             compatible = "arm,cortex-a57";
             device_type = "cpu";
         };
-        cpu@1 {
+        cpu@100 {
             phandle = <0x8011>;
-            reg = <0x1>;
+            reg = <0x100>;
             compatible = "arm,cortex-a57";
             device_type = "cpu";
         };

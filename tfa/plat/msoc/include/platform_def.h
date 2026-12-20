@@ -54,19 +54,21 @@
 #define PLATFORM_CLUSTER1_CORE_COUNT	U(0)
 #else
 /*
- * Define the number of cores per cluster used in calculating core position.
- * The cluster number is shifted by this value and added to the core ID,
- * so its value represents log2(cores/cluster).
- * Default is 2**(4) = 16 cores per cluster.
+ * CPU n of the machine has the affinity value 0x<n>00, as in the Exynos 2600 device tree:
+ * the core number is in affinity level 1. plat/qemu's core position, (level 1 << shift) +
+ * level 0, gives n with a shift of 0, that is with one core to a "cluster" (msoc_topology.c).
  */
-#define PLATFORM_CPU_PER_CLUSTER_SHIFT	U(4)
+#define PLATFORM_CPU_PER_CLUSTER_SHIFT	U(0)
 #define PLATFORM_MAX_CPUS_PER_CLUSTER	(U(1) << PLATFORM_CPU_PER_CLUSTER_SHIFT)
-#define PLATFORM_CLUSTER_COUNT		U(2)
-#define PLATFORM_CLUSTER0_CORE_COUNT	PLATFORM_MAX_CPUS_PER_CLUSTER
-#define PLATFORM_CLUSTER1_CORE_COUNT	PLATFORM_MAX_CPUS_PER_CLUSTER
+#define PLATFORM_CLUSTER_COUNT		U(8)
 #endif
+#if ARM_ARCH_MAJOR == 7
 #define PLATFORM_CORE_COUNT		(PLATFORM_CLUSTER0_CORE_COUNT + \
 					 PLATFORM_CLUSTER1_CORE_COUNT)
+#else
+#define PLATFORM_CORE_COUNT		(PLATFORM_CLUSTER_COUNT * \
+					 PLATFORM_MAX_CPUS_PER_CLUSTER)
+#endif
 
 #define QEMU_PRIMARY_CPU		U(0)
 
