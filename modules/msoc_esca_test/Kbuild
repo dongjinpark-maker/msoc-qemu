@@ -1,0 +1,2 @@
+obj-m := msoc_esca_test.o
+ccflags-y := -I$(src)/../esca/include

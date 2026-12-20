@@ -7,6 +7,7 @@
 #include "qemu/osdep.h"
 #include "qemu/units.h"
 #include "qemu/log.h"
+#include "qemu/main-loop.h"
 #include "qemu/module.h"
 #include "qemu/timer.h"
 #include "qapi/error.h"
@@ -14,8 +15,8 @@
 #include "hw/core/irq.h"
 #include "hw/core/qdev-clock.h"
 #include "hw/core/qdev-properties.h"
-#include "target/arm/arm-powerctl.h"
 #include "target/arm/cpu.h"
+#include "target/arm/internals.h"
 
 /*
  * Cores.
@@ -40,6 +41,49 @@ bool msoc_subsys_cpu_is_on(MsocSubsysState *s, unsigned cpu)
     return cpu < s->num_cpus && s->armv7m[cpu].cpu->power_state == PSCI_ON;
 }
 
+/*
+ * Runs on the core's own thread: bring the core to what its lines ask for now. A core that
+ * is released starts from reset with a reset interrupt controller, as a core does whose
+ * reset input was asserted; QEMU resets the NVIC only with the whole machine. Interrupt
+ * lines are level lines: one that is still asserted is pending again after the reset.
+ */
+static void msoc_subsys_cpu_sync(CPUState *cs, run_on_cpu_data data)
+{
+    struct MsocSubsysCore *core = data.host_ptr;
+    MsocSubsysState *s = core->s;
+    ARMv7MState *armv7m = &s->armv7m[core->index];
+    ARMCPU *cpu = ARM_CPU(cs);
+
+    assert(bql_locked());
+    if (!msoc_subsys_cpu_running(s, core->index)) {
+        if (cpu->power_state != PSCI_OFF) {
+            arm_set_cpu_power_state(cpu, PSCI_OFF);
+            cs->halted = 1;
+            cs->exception_index = EXCP_HLT;
+        }
+        return;
+    }
+    if (!s->reset_req[core->index]) {
+        return;
+    }
+    s->reset_req[core->index] = false;
+
+    device_cold_reset(DEVICE(&armv7m->nvic));
+    for (int bank = 0; bank < M_REG_NUM_BANKS; bank++) {
+        if (DEVICE(&armv7m->systick[bank])->realized) {
+            device_cold_reset(DEVICE(&armv7m->systick[bank]));
+        }
+    }
+    cpu_reset(cs);
+    cs->halted = 0;
+    arm_set_cpu_power_state(cpu, PSCI_ON);
+    for (unsigned n = 0; n < s->num_irq; n++) {
+        if (extract64(s->irq_level, n, 1)) {
+            qemu_set_irq(qdev_get_gpio_in(DEVICE(armv7m), n), 1);
+        }
+    }
+}
+
 static void msoc_subsys_update_cpu(MsocSubsysState *s, unsigned cpu, bool was_running)
 {
     bool running = msoc_subsys_cpu_running(s, cpu);
@@ -48,10 +92,10 @@ static void msoc_subsys_update_cpu(MsocSubsysState *s, unsigned cpu, bool was_ru
         return;
     }
     if (running) {
-        arm_set_cpu_on_and_reset(msoc_subsys_cpu_id(s, cpu));
-    } else {
-        arm_set_cpu_off(msoc_subsys_cpu_id(s, cpu));
+        s->reset_req[cpu] = true;
     }
+    async_run_on_cpu(CPU(s->armv7m[cpu].cpu), msoc_subsys_cpu_sync,
+                     RUN_ON_CPU_HOST_PTR(&s->core[cpu]));
 }
 
 static void msoc_subsys_set_run(void *opaque, int n, int level)
@@ -94,6 +138,7 @@ static void msoc_subsys_set_irq(void *opaque, int n, int level)
 {
     MsocSubsysState *s = opaque;
 
+    s->irq_level = deposit64(s->irq_level, n, 1, !!level);
     for (unsigned i = 0; i < s->num_cpus; i++) {
         qemu_set_irq(qdev_get_gpio_in(DEVICE(&s->armv7m[i]), n), level);
     }
@@ -114,9 +159,19 @@ static void msoc_subsys_reset_hold(Object *obj, ResetType type)
 {
     MsocSubsysState *s = MSOC_SUBSYS(obj);
 
-    /* the cores themselves are reset by QEMU and start powered off */
-    memset(s->run, 0, sizeof(s->run));
+    /*
+     * A system reset puts every core back into reset. QEMU does not reset an M-profile CPU
+     * with the machine unless the board asks for it (armv7m_load_kernel() does), so the
+     * cores are stopped here; a released core is reset in msoc_subsys_cpu_sync().
+     */
     s->powered = true;
+    s->irq_level = 0;
+    for (unsigned i = 0; i < s->num_cpus; i++) {
+        s->run[i] = false;
+        s->reset_req[i] = false;
+        async_run_on_cpu(CPU(s->armv7m[i].cpu), msoc_subsys_cpu_sync,
+                         RUN_ON_CPU_HOST_PTR(&s->core[i]));
+    }
 }
 
 static void msoc_subsys_realize(DeviceState *dev, Error **errp)
@@ -129,6 +184,10 @@ static void msoc_subsys_realize(DeviceState *dev, Error **errp)
     if (strcmp(s->backend, "model") != 0) {
         error_setg(errp, "msoc-subsys %s: backend \"%s\" does not exist (only \"model\")",
                    id, s->backend);
+        return;
+    }
+    if (s->num_irq > 64) {
+        error_setg(errp, "msoc-subsys %s: num-irq must be 64 at most", id);
         return;
     }
     if (s->num_cpus < 1 || s->num_cpus > MSOC_SUBSYS_MAX_CPUS) {
@@ -182,8 +241,10 @@ static void msoc_subsys_realize(DeviceState *dev, Error **errp)
         if (!sysbus_realize(SYS_BUS_DEVICE(armv7m), errp)) {
             return;
         }
-        /* an id that no CPU of the AP has, for the power control calls */
+        /* an id that no CPU of the AP has */
         s->armv7m[i].cpu->mp_affinity = msoc_subsys_cpu_id(s, i);
+        s->core[i].s = s;
+        s->core[i].index = i;
     }
     if (!qdev_realize(DEVICE(&s->cluster), NULL, errp)) {
         return;

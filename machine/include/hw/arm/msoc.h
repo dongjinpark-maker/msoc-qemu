@@ -110,6 +110,13 @@ struct MsocSubsysState {
     /* state of the lines */
     bool powered;
     bool run[MSOC_SUBSYS_MAX_CPUS];
+    uint64_t irq_level;                         /* interrupt lines into the sub-system */
+    /* a core that leaves reset starts from its reset state, its NVIC included */
+    bool reset_req[MSOC_SUBSYS_MAX_CPUS];
+    struct MsocSubsysCore {
+        struct MsocSubsysState *s;
+        unsigned index;
+    } core[MSOC_SUBSYS_MAX_CPUS];
 };
 
 /* Before realize: a window of the sub-system's map onto the SoC's map. */

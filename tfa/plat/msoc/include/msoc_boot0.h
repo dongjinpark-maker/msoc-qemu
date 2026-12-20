@@ -6,7 +6,8 @@
  * offsets, counted in 512-byte blocks. The offsets are the ones of the public Exynos850
  * partition table (fwbl1, epbl, bl2, dram_train, bootloader, el3_mon); "tzsw" is added
  * here for the secure OS, which Exynos keeps in a GPT partition, and behind it the slots an
- * SPMC at S-EL2 needs.
+ * SPMC at S-EL2 needs. The place of dram_train, which this machine has no use for, holds the
+ * firmware of the two always-on sub-systems (esca_phy0, esca_app).
  *
  * The Exynos chain is iROM -> BL1 -> EPBL -> BL2 (non-secure) -> EL3_Monitor -> LK. Here:
  *   iROM   TF-A BL1. Loads and checks the fwbl1 and epbl slots, enters BL1 at EL3.
@@ -39,8 +40,11 @@
 #define MSOC_SLOT_EPBL_BLKS		0x0098	/* 76 KiB */
 #define MSOC_SLOT_BL2_BLK		0x00b0	/* BL2: a 4 KiB block, the stage at non-secure EL1 */
 #define MSOC_SLOT_BL2_BLKS		0x0008	/* 4 KiB of the 192 KiB (0x180 blocks) Exynos850 has here */
-#define MSOC_SLOT_DRAM_TRAIN_BLK	0x02d0	/* not used: no DRAM training */
-#define MSOC_SLOT_DRAM_TRAIN_BLKS	0x0168
+/* 0x02d0 .. 0x0438 is dram_train on the Exynos850; no DRAM training here */
+#define MSOC_SLOT_ESCA_PHY0_BLK		0x02d0	/* ESCA firmware of APM0 (PHY layer) */
+#define MSOC_SLOT_ESCA_PHY0_BLKS	0x0100	/* 128 KiB */
+#define MSOC_SLOT_ESCA_APP_BLK		0x03d0	/* ESCA firmware of ASM (APP layer) */
+#define MSOC_SLOT_ESCA_APP_BLKS		0x0048	/* 36 KiB */
 #define MSOC_SLOT_BOOTLOADER_BLK	0x0438	/* LK (TF-A's BL33) */
 #define MSOC_SLOT_BOOTLOADER_BLKS	0x1000
 #define MSOC_SLOT_EL3_MON_BLK		0x1438	/* EL3_Monitor: TF-A BL31 */
@@ -67,6 +71,23 @@
  * non-secure world and the internal RAM of this machine is secure only.
  */
 #define MSOC_BL2_BASE			0x80100000
+
+/*
+ * The always-on sub-systems whose firmware EPBL loads (machine/include/hw/arm/msoc.h): SRAM
+ * of each in the internal RAM, where the firmware keeps struct esca_framework in it
+ * (initdata-base of the Exynos 2600 device tree), and the run control of its first core in
+ * PMU_ALIVE (bit 0 of CONFIGURATION releases the core, STATUS at +4 shows it running).
+ */
+#define MSOC_APM0_SRAM_BASE		0x0203b000
+#define MSOC_APM0_SRAM_SIZE		0x00057000
+#define MSOC_APM0_INITDATA		0xe300
+#define MSOC_APM0_CPU0_CONFIGURATION	0x3500
+#define MSOC_ASM_SRAM_BASE		0x02092000
+#define MSOC_ASM_SRAM_SIZE		0x00008000
+#define MSOC_ASM_INITDATA		0x7d00
+#define MSOC_ASM_CPU0_CONFIGURATION	0x3580
+#define MSOC_SUBSYS_CPU_STATUS		0x4
+#define MSOC_SUBSYS_CPU_RUN		0x1
 
 /* SMC function id with which BL2 gives control back to EPBL (SiP range, fast call, SMC64) */
 #define MSOC_SMC_BL2_DONE		0xc2000001

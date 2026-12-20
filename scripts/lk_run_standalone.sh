@@ -11,6 +11,10 @@
 #   BCB_COMMAND=<text>         write this into the misc partition first, as Android does before
 #                              a reboot: bootonce-bootloader (stay in fastboot), boot-recovery,
 #                              boot-fastboot
+#   ANDROID_SET=<dir>          boot with the vendor_boot.img and vbmeta.img of this directory
+#                              (a set of scripts/vendor_boot_build.sh) in place of the ones in
+#                              the disk copy: modules of the project that load at boot can be
+#                              tried here up to their messages in the kernel log
 #   QEMU_BIN=<file>            QEMU binary (default build/qemu/qemu-system-aarch64)
 #   MSOC_DIR=<dir>             with BOOT_CHAIN=msoc: directory of rom.bin and boot0.img (default build/msoc)
 #   MSOC_BOOT0=<file>          with BOOT_CHAIN=msoc: boot storage image (default build/msoc/boot0.img)
@@ -35,6 +39,11 @@ $ROOT/build/qemu/qemu-img create -q -f qcow2 -b persistent_composite.img -F raw 
 # QEMU exits at a guest reset unless RESET_STAYS=1 (then the machine resets and boots again)
 NO_REBOOT=-no-reboot
 [ "${RESET_STAYS:-0}" = "1" ] && NO_REBOOT=
+if [ -n "${ANDROID_SET:-}" ]; then
+  # vendor_boot_a and vbmeta_a of the OS disk: partitions 20 and 12, at these sectors
+  $ROOT/build/qemu/qemu-io -f qcow2 -c "write -s $ANDROID_SET/vendor_boot.img $((33989672 * 512)) $(stat -c %s $ANDROID_SET/vendor_boot.img)" \
+    -c "write -s $ANDROID_SET/vbmeta.img $((33988648 * 512)) $(stat -c %s $ANDROID_SET/vbmeta.img)" $DEV/os_overlay.qcow2 > /dev/null
+fi
 if [ -n "${BCB_COMMAND:-}" ]; then
   # misc is partition 7 of the OS disk, at sector 428072 (see plan.md)
   BCB=$(mktemp); printf '%s' "$BCB_COMMAND" > $BCB; truncate -s 32 $BCB

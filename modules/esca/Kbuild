@@ -1,0 +1,5 @@
+# exynos-esca.ko: the ESCA v3 driver of the Galaxy S26 kernel source (S5E9965), built for the
+# prebuilt GKI kernel. See module.conf.
+obj-m := exynos-esca.o
+exynos-esca-y := esca_drv.o esca_ipc_v3.o esca_plg.o esca_dbg.o msoc_compat.o
+ccflags-y := -I$(src)/include -I$(src)/../../subsys/esca

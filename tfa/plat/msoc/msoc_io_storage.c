@@ -111,6 +111,31 @@ int msoc_load_bl2_stage(const char **name, uintptr_t *base, size_t *size)
 {
 	return load_small_stage(&bl2_stage, name, base, size);
 }
+
+/*
+ * The firmware of the always-on sub-systems. A slot is read to the place in DRAM BL2 was
+ * in (BL2 has returned by then) and checked there; EPBL copies the image to the sub-system's
+ * SRAM afterwards (msoc_epbl.c).
+ */
+static const struct small_stage esca_stages[] = {
+	{ "esca_phy0", SLOT_SPEC(ESCA_PHY0), MSOC_BL2_BASE },
+	{ "esca_app",  SLOT_SPEC(ESCA_APP),  MSOC_BL2_BASE },
+};
+
+CASSERT(MSOC_BL2_BASE + MSOC_SLOT_SIZE(ESCA_PHY0) <= NS_IMAGE_OFFSET, assert_esca_phy0_below_the_bootloader);
+CASSERT(MSOC_BL2_BASE + MSOC_SLOT_SIZE(ESCA_APP) <= NS_IMAGE_OFFSET, assert_esca_app_below_the_bootloader);
+/* the two SRAMs lie between BL1 and EPBL in the internal RAM */
+CASSERT(MSOC_APM0_SRAM_BASE >= MSOC_FWBL1_BASE + MSOC_SLOT_SIZE(FWBL1), assert_apm0_sram_behind_bl1);
+CASSERT(MSOC_APM0_SRAM_BASE + MSOC_APM0_SRAM_SIZE <= MSOC_ASM_SRAM_BASE, assert_apm0_sram_below_asm_sram);
+CASSERT(MSOC_ASM_SRAM_BASE + MSOC_ASM_SRAM_SIZE <= BL2_BASE, assert_asm_sram_below_epbl);
+
+int msoc_load_esca_stage(unsigned int layer, const char **name, uintptr_t *base, size_t *size)
+{
+	if (layer >= ARRAY_SIZE(esca_stages)) {
+		return -ENOENT;
+	}
+	return load_small_stage(&esca_stages[layer], name, base, size);
+}
 #endif /* IMAGE_BL2 */
 
 #if defined(SPD_spmd) && SPMD_SPM_AT_SEL2

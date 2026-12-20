@@ -37,6 +37,8 @@
 #include "hw/arm/virt.h"
 #include "hw/arm/msoc.h"
 #include "hw/arm/machines-qom.h"
+#include "hw/arm/fdt.h"
+#include "system/device_tree.h"
 #include "hw/acpi/generic_event_device.h"
 #include "hw/acpi/memory_hotplug.h"
 #include "hw/acpi/pcihp.h"
@@ -203,6 +205,76 @@ static const CPUArchIdList *msoc_possible_cpu_arch_ids(MachineState *machine)
     return machine->possible_cpus;
 }
 
+/*
+ * Device tree nodes of the two ESCA layers for the AP's kernel, after s5e9965-esca.dtsi of
+ * the Galaxy S26 kernel source: the SRAM of each sub-system, where the firmware keeps
+ * struct esca_framework in it (initdata-base), the mailbox interrupt, and for the PHY layer
+ * the RTC tick the firmware's times are counted in. The address of the mailbox is not here:
+ * the driver takes it from the firmware's tables.
+ *
+ * Different from that file: "dump" names the SRAM itself as what the driver copies when it
+ * dumps the firmware's state (the vendor's entries name DRAM the bootloader fills).
+ */
+#define ESCA_IPC_PHY_FRAMEWORK  19
+#define ESCA_IPC_APP_FRAMEWORK  ((1U << 31) + 16)
+#define ESCA_LAYER_PHY0         0
+#define ESCA_LAYER_APP          2
+
+static void msoc_fdt_add_esca_layer(void *fdt, const char *name, uint32_t layer,
+                                    uint32_t num_cores, hwaddr sram, hwaddr sram_size,
+                                    uint32_t initdata, uint32_t channel, int spi,
+                                    hwaddr dump_base, hwaddr dump_size)
+{
+    g_autofree char *node = g_strdup_printf("/%s@%" HWADDR_PRIx, name, sram);
+    g_autofree char *dump = g_strdup_printf("%s/dump", node);
+    g_autofree char *item = g_strdup_printf("%s/%s_sram", dump, name);
+
+    qemu_fdt_add_subnode(fdt, node);
+    qemu_fdt_setprop_string(fdt, node, "compatible", "samsung,exynos-esca");
+    qemu_fdt_setprop_cell(fdt, node, "esca-layer", layer);
+    qemu_fdt_setprop_cell(fdt, node, "num-cores", num_cores);
+    qemu_fdt_setprop_cell(fdt, node, "initdata-base", initdata);
+    qemu_fdt_setprop_cell(fdt, node, "esca-ipc-channel", channel);
+    qemu_fdt_setprop_cells(fdt, node, "interrupts", GIC_FDT_IRQ_TYPE_SPI, spi,
+                           GIC_FDT_IRQ_FLAGS_LEVEL_HI);
+    if (layer == ESCA_LAYER_PHY0) {
+        g_autofree char *timer = g_strdup_printf("%s/timer", node);
+        g_autofree char *log = g_strdup_printf("%s/log", node);
+        static const char names[] = "sram\0timer_apm";
+
+        qemu_fdt_setprop_sized_cells(fdt, node, "reg", 2, sram, 2, sram_size,
+                                     2, MSOC_RTC0_BASE + MSOC_RTC0_CURTICCNT, 2, 0x1000);
+        qemu_fdt_setprop(fdt, node, "reg-names", names, sizeof(names));
+        qemu_fdt_setprop_cell(fdt, node, "fvmap_offset", 0x48A00);
+        qemu_fdt_add_subnode(fdt, timer);
+        qemu_fdt_setprop_cell(fdt, timer, "timer_tick_max", 0xffffffff);
+        qemu_fdt_setprop_cell(fdt, timer, "timer_period", MSOC_RTC0_TICK_NS);
+        qemu_fdt_add_subnode(fdt, log);
+        qemu_fdt_setprop_cell(fdt, log, "debug-log-level", 0);
+        qemu_fdt_setprop_cell(fdt, log, "logging-period", 500);
+    } else {
+        qemu_fdt_setprop_sized_cells(fdt, node, "reg", 2, sram, 2, sram_size);
+        qemu_fdt_setprop_string(fdt, node, "reg-names", "sram");
+    }
+    qemu_fdt_add_subnode(fdt, dump);
+    qemu_fdt_add_subnode(fdt, item);
+    qemu_fdt_setprop_cell(fdt, item, "sram-base", dump_base);
+    qemu_fdt_setprop_cell(fdt, item, "size", dump_size);
+}
+
+static void msoc_fdt_add_esca(MachineState *machine)
+{
+    /* the part of APM0's SRAM the firmware shares with the AP starts 0x7000 into it */
+    msoc_fdt_add_esca_layer(machine->fdt, "esca_phy0_layer", ESCA_LAYER_PHY0, 2,
+                            MSOC_APM0_SRAM_BASE, MSOC_APM0_SRAM_SIZE, 0xE300,
+                            ESCA_IPC_PHY_FRAMEWORK, MSOC_SPI_MAILBOX_APM12AP,
+                            MSOC_APM0_SRAM_BASE + 0x7000, 0x50000);
+    msoc_fdt_add_esca_layer(machine->fdt, "esca_app_layer", ESCA_LAYER_APP, 1,
+                            MSOC_ASM_SRAM_BASE, MSOC_ASM_SRAM_SIZE, 0x7D00,
+                            ESCA_IPC_APP_FRAMEWORK, MSOC_SPI_MAILBOX_ASM2AP,
+                            MSOC_ASM_SRAM_BASE, MSOC_ASM_SRAM_SIZE);
+}
+
 static void msoc_init(MachineState *machine)
 {
     MsocMachineState *s = MSOC_MACHINE(machine);
@@ -230,6 +302,7 @@ static void msoc_init(MachineState *machine)
         msoc_alive_create(&s->alive, OBJECT(machine), sysmem, secure_mem, &s->pmu,
                           qdev_get_gpio_in(vms->gic, MSOC_SPI_MAILBOX_APM12AP),
                           qdev_get_gpio_in(vms->gic, MSOC_SPI_MAILBOX_ASM2AP));
+        msoc_fdt_add_esca(machine);
     }
 }
 

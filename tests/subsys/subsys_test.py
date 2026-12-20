@@ -23,34 +23,16 @@ PMU = 0x14860000
 TICK = 0x14900090
 SUBSYS = {
     "apm0": dict(sram=0x0203B000, sram_size=0x57000, mbox=0x14D50000,
-                 run=[0x3500, 0x3540], spi=61),
-    "asm": dict(sram=0x02092000, sram_size=0x8000, mbox=0x14CB0000, run=[0x3580], spi=62),
+                 run=[0x3500, 0x3540]),
+    "asm": dict(sram=0x02092000, sram_size=0x8000, mbox=0x14CB0000, run=[0x3580]),
 }
-GIC = {"dist": 0}       # set with --connect: the distributor of the AP's GIC (0x10200000)
 INTCR0, INTMR0, INTSR0, INTMSR0, INTGR1, INTSR1 = 0x0C, 0x10, 0x14, 0x18, 0x1C, 0x28
 ISSR = 0x100
 
 
 class QTest:
-    def __init__(self, qemu, extra, connect=None):
+    def __init__(self, qemu, extra):
         self.buf = b""
-        self.proc = None
-        self.dir = None
-        if connect:
-            # a QEMU that is already running with "-qtest unix:<path>,server=on,wait=off"
-            end = time.time() + 30
-            while True:
-                self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-                try:
-                    self.sock.connect(connect)
-                    break
-                except OSError:
-                    self.sock.close()
-                    if time.time() > end:
-                        raise
-                    time.sleep(0.2)
-            self.sock.settimeout(20)
-            return
         self.dir = tempfile.mkdtemp(prefix="subsys_test.")
         path = os.path.join(self.dir, "qtest.sock")
         srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -95,8 +77,6 @@ class QTest:
         try:
             self.sock.close()
         finally:
-            if not self.proc:
-                return
             self.proc.kill()
             self.proc.wait()
             try:
@@ -153,16 +133,6 @@ def test_subsys(q, name, image):
           "%d" % tick)
     check("%s: interrupt 16 pending for the AP" % name,
           q.readl(mbox + INTMSR0) == 0x10000)
-    if GIC["dist"]:
-        # the whole machine: the mailbox interrupt is pending in the AP's GIC
-        spi = s["spi"]
-        ispendr = GIC["dist"] + 0x200 + 4 * ((spi + 32) // 32)
-        bit = 1 << ((spi + 32) % 32)
-        check("%s: SPI %d pending in the AP's GIC" % (name, spi), q.readl(ispendr) & bit)
-        q.writel(mbox + INTMR0, 0x10000)
-        check("%s: masked in the mailbox, not pending in the GIC" % name,
-              not q.readl(ispendr) & bit)
-        q.writel(mbox + INTMR0, 0)
     q.writel(mbox + INTMR0, 0x10000)
     check("%s: mask hides it from INTMSR0" % name,
           q.readl(mbox + INTMSR0) == 0 and q.readl(mbox + INTSR0) == 0x10000)
@@ -218,14 +188,9 @@ def main():
     ap.add_argument("--qemu", required=True)
     ap.add_argument("--apm0", required=True)
     ap.add_argument("--asm", required=True)
-    ap.add_argument("--connect", metavar="SOCKET",
-                    help="use a running msoc machine (the whole machine, with the AP) "
-                         "through its qtest socket instead of starting the test machine")
     args, extra = ap.parse_known_args()
     images = {"apm0": open(args.apm0, "rb").read(), "asm": open(args.asm, "rb").read()}
-    if args.connect:
-        GIC["dist"] = 0x10200000
-    q = QTest(args.qemu, extra, args.connect)
+    q = QTest(args.qemu, extra)
     try:
         check("chip ID", q.readl(CHIPID) == 0xE9965000, "0x%08x" % q.readl(CHIPID))
         t = q.readl(TICK)

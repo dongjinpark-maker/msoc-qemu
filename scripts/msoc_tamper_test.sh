@@ -15,7 +15,7 @@ set -uo pipefail
 ROOT=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)   # the repository
 MS=${MSOC_OUT:-$ROOT/build/msoc}     # firmware under test (rom.bin, boot0.img, slots, machine.conf)
 IMG=$ROOT/scripts/msoc_image.py
-QEMU=$ROOT/build/qemu/qemu-system-aarch64
+QEMU=${QEMU_BIN:-$ROOT/build/qemu/qemu-system-aarch64}
 W=$(mktemp -d)
 trap 'rm -rf $W' EXIT
 fail=0
@@ -35,7 +35,7 @@ check() {  # name, output file, text that must appear, text that must not appear
   else
     echo "FAIL  $1   (want '$3', must not see '$4')"; fail=1
   fi
-  grep -a -E "SB:|ERROR|iROM: Booting|EPBL: B|BL2: |welcome to lk" $2 | sed 's/^/        /'
+  grep -a -E "SB:|ERROR|iROM: Booting|EPBL: [Be]|BL2: |welcome to lk" $2 | sed 's/^/        /'
 }
 
 flip() {   # in file, out file, byte offset: invert one byte
@@ -59,7 +59,7 @@ slot_size() { $IMG layout | awk -v n=$1 '$1==n {print $7}'; }
 
 boot0_with() {   # out file, slot name, slot file: the boot storage with one slot replaced
   local list="" s
-  for s in fwbl1 epbl bl2 bootloader el3_mon $SEC_SLOTS; do
+  for s in fwbl1 epbl bl2 esca_phy0 esca_app bootloader el3_mon $SEC_SLOTS; do
     [ $s = $2 ] && list="$list $s=$3" || list="$list $s=$MS/$s.slot"
   done
   $IMG boot0 --out $1 $list > /dev/null
@@ -126,6 +126,23 @@ check "bl2: signed block that reads secure RAM before it comes back" $W/out "EPB
 signed_block bl2 "mrs x0, s3_0_c2_c1_0; $back"
 run $W/b.img > $W/out
 check "bl2: signed block that takes another exception to EL3" $W/out "EPBL: exception while BL2 ran" "EPBL: BL2 returned"
+
+# firmware of the always-on sub-systems: EPBL checks each slot before it copies the image
+# to the sub-system's SRAM and stops when the released core shows no sign of its firmware
+for s in esca_phy0 esca_app; do
+  flip $MS/boot0.img $W/b.img $(( $(slot_off $s) + 0x200 ))
+  run $W/b.img > $W/out
+  check "$s: image byte changed" $W/out "SB: $s: signature verification failed" "EPBL: $s: firmware"
+  # a vector table whose every entry is a loop (Thumb "b ." at 0x100): the core runs, no
+  # firmware shows up
+  python3 -c 'import struct, sys
+img = struct.pack("<48I", 0x1000, *[0x101] * 47).ljust(0x100, b"\0") + bytes.fromhex("fee7") * 2
+open(sys.argv[1], "wb").write(img)' $W/blk.bin
+  $IMG sign --key $VALID_KEY --in $W/blk.bin --out $W/blk.slot --slot $s > /dev/null
+  boot0_with $W/b.img $s $W/blk.slot
+  run $W/b.img > $W/out
+  check "$s: signed image that is no firmware" $W/out "EPBL: $s: the firmware did not start" "SB: el3_mon:"
+done
 
 # the secure-world slots of the configuration: one byte changed in each
 for s in $SEC_SLOTS; do

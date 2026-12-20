@@ -6,7 +6,9 @@
 #       console log of this boot (no binder timeout, no panic of a Trusty kernel or app, no
 #       refused vsock connection); 10 KeyMint calls and their median time against a limit;
 #       scripts/trusty_hals_test.sh (KeyMint, Gatekeeper, PIN, use from several clients);
-#       adb and the launcher (scripts/s1_smoke.sh --quick)
+#       adb and the launcher (scripts/s1_smoke.sh --quick); IPC with the firmware of the
+#       always-on sub-systems through the kernel's ESCA driver (scripts/ko_test.sh
+#       msoc_esca_test, skipped if the test module is not built)
 #   scripts/regress.sh full              security VM configuration about 35 minutes, TEE about 20
 #       sanity with trusty_hals_test.sh --reboot (the PIN opens the user's storage after a
 #       reboot); scripts/pvmfw_test.sh; scripts/trusty_vm_test.sh; VTS: Gatekeeper, SharedSecret,
@@ -141,6 +143,14 @@ t_launcher() {
   note "$(echo "$out" | grep -a -c 'PASS') items passed, $(echo "$out" | grep -a -c 'FAIL') failed"
   return $rc
 }
+t_esca() {
+  [ -e build/modules/msoc_esca_test/msoc_esca_test.ko ] && [ -e build/apps/msoc_esca_test ] ||
+    { note "the test module is not built (scripts/ko_build.sh, scripts/app_build.sh)"; return 77; }
+  local out
+  out=$(scripts/ko_test.sh msoc_esca_test 2>&1); local rc=$?; echo "$out"
+  note "$(echo "$out" | grep -a -c '^ *PASS') items passed, $(echo "$out" | grep -a -c '^ *FAIL') failed; $(echo "$out" | sed -n 's/.*phy0: loopback.*, \([0-9]* \/ [0-9]* \/ [0-9]*\) us.*/loopback \1 us (min \/ mean \/ max)/p')"
+  echo "$out" | grep -a -q '^RESULT PASS' && [ $rc = 0 ]
+}
 t_vmtest() {
   [ -e build/trusty-vm/out/test/trusty_test_vm.elf ] && [ -e build/trusty-vm/out/test/trusty-ut-ctrl ] ||
     { note "the test VM is not built (scripts/trusty_vm_build.sh test)"; return 77; }
@@ -245,6 +255,7 @@ if [ $MODE != boots ]; then
     run "trusty_hals_test" t_script scripts/trusty_hals_test.sh
   fi
   run "launcher" t_launcher
+  run "ESCA IPC" t_esca
 fi
 if [ $MODE = full ]; then
   run "pvmfw_test" t_script scripts/pvmfw_test.sh

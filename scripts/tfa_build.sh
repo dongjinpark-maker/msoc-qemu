@@ -15,6 +15,9 @@
 #                   epbl = EPBL (TF-A BL2 built for EL3: loads and checks what follows),
 #                   bl2 = BL2 (4 KiB, run by EPBL at non-secure EL1, returns by SMC:
 #                   tfa/plat/msoc/bl2_dummy.S),
+#                   esca_phy0, esca_app = firmware of the always-on sub-systems APM0 and
+#                   ASM (subsys/esca, built here by scripts/esca_fw_build.sh), which EPBL
+#                   copies to their SRAM and starts,
 #                   el3_mon = TF-A BL31 (EL3_Monitor), bootloader = LK
 #        The stages are named after the Exynos chain, also on the console.
 #        Table: architecture.md section 1.
@@ -224,10 +227,15 @@ small_stage fwbl1 stage_stub.S $FWBL1_BASE "-DSTUB_NEXT=$EPBL_ENTRY"
 small_stage stage_bl2 bl2_dummy.S $STAGE_BL2_BASE "-I$ROOT/tfa/plat/msoc/include"
 echo "epbl: TF-A BL2 at EL3, entry $EPBL_ENTRY, $(stat -c %s $REL/bl2.bin) bytes"
 
-SLOTS="fwbl1=$MS/fwbl1.slot epbl=$MS/epbl.slot bl2=$MS/bl2.slot bootloader=$MS/bootloader.slot el3_mon=$MS/el3_mon.slot"
+# firmware of the always-on sub-systems (subsys/esca), which EPBL loads and starts
+ESCA_OUT=$MS/esca $ROOT/scripts/esca_fw_build.sh
+
+SLOTS="fwbl1=$MS/fwbl1.slot epbl=$MS/epbl.slot bl2=$MS/bl2.slot esca_phy0=$MS/esca_phy0.slot esca_app=$MS/esca_app.slot bootloader=$MS/bootloader.slot el3_mon=$MS/el3_mon.slot"
 $IMG sign --key $KEY --in $REL/fwbl1.bin --out $MS/fwbl1.slot     --slot fwbl1
 $IMG sign --key $KEY --in $REL/bl2.bin  --out $MS/epbl.slot       --slot epbl
 $IMG sign --key $KEY --in $REL/stage_bl2.bin --out $MS/bl2.slot   --slot bl2
+$IMG sign --key $KEY --in $MS/esca/esca_phy0.bin --out $MS/esca_phy0.slot --slot esca_phy0
+$IMG sign --key $KEY --in $MS/esca/esca_app.bin  --out $MS/esca_app.slot  --slot esca_app
 $IMG sign --key $KEY --in $LK_BIN       --out $MS/bootloader.slot --slot bootloader
 $IMG sign --key $KEY --in $REL/bl31.bin --out $MS/el3_mon.slot    --slot el3_mon
 if [ "$SECURE_OS" = "trusty" ]; then
@@ -253,6 +261,7 @@ MSOC_CPUS=$CPUS
 MSOC_SECURE_OS=$SECURE_OS${SP:+
 MSOC_SP=$SP}
 MSOC_SIGN_ALG=$SIGN_ALG
+MSOC_ESCA=1
 CONF
 cat $MS/machine.conf
 ls -la $REL/bl1.bin $REL/bl2.bin $REL/bl31.bin $LK_BIN $MS/rom.bin $MS/boot0.img
