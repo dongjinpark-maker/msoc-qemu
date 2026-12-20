@@ -89,11 +89,12 @@ scripts/keymint_hal_fetch.sh  # HAL 셋을 빌드할 Android 17 소스, NDK 일�
 ```bash
 scripts/aidl_build.sh                                                              # aidl 컴파일러 (Android 17 소스) 1분
 TRUSTY_OUT=$PWD/build/trusty-hafnium scripts/trusty_build.sh msoc-trusty-hafnium   # Hafnium, Trusty   5분
-MSOC_SECURE_OS=hafnium MSOC_SP=trusty scripts/tfa_build.sh msoc                    # firmware, LK      수 초 ~ 1분
+MSOC_SECURE_OS=hafnium MSOC_SP=trusty scripts/tfa_build.sh msoc                    # firmware, LK, ESCA firmware  수 초 ~ 1분
 scripts/qemu_build.sh                                                              # QEMU + msoc 머신  3분
-scripts/msoc_tamper_test.sh                                                        # 서명 검증 시험: RESULT PASS (22건)
-scripts/subsys_test.sh                                                             # sub-system 모델(APM0, ASM) 시험: 40항목. --full은 전체 머신에서 42항목
-scripts/ko_build.sh                                                                # kernel module 9개
+scripts/msoc_tamper_test.sh                                                        # 서명 검증 시험: RESULT PASS (26건)
+scripts/subsys_test.sh                                                             # sub-system 모델(APM0, ASM) 시험: 40항목
+scripts/subsys_test.sh esca                                                        # ESCA firmware 시험(kernel driver와 같은 순서의 요청): 49항목
+scripts/ko_build.sh                                                                # kernel module 11개 (ESCA driver 포함)
 scripts/app_build.sh                                                               # test program
 scripts/vendor_boot_build.sh                                                       # module을 부팅 때 올리는 vendor_boot, vbmeta
 scripts/keymint_hal_build.sh                                                       # KeyMint HAL (V5, AOSP 빌드 없이) 2분
@@ -128,6 +129,7 @@ scripts/vts_build.sh && scripts/vts_run.sh  # 선택: KeyMint, RKP, SharedSecret
 scripts/security_vm_perf.sh calls       # 선택: KeyMint 호출 시간 (createOperation 중앙값. VM 구성 약 120 ms, TEE 구성 약 12 ms)
 scripts/s1_smoke.sh                     # adb, launcher, fastboot, 재부팅: RESULT PASS (3분)
 scripts/ko_test.sh trusty               # Trusty driver와 TIPC: RESULT PASS
+scripts/ko_test.sh msoc_esca_test       # ESCA driver로 always-on sub-system의 firmware와 IPC: RESULT PASS (sanity에 포함)
 scripts/trusty_vm_test.sh               # pVM의 Trusty에서 TEE까지 (FF-A, AuthMgr, storage, hwcrypto): RESULT PASS (7분)
 ```
 

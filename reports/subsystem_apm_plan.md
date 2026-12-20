@@ -129,3 +129,21 @@ sub-system 없이 주소만 옮긴다.
   - GICv2m의 SPI 176 ~ 239는 2600의 VTS(185) 등과 겹침. 그 block을 넣을 때 다시 옮김.
   - `secure/testsp`의 manifest는 CPU 목록만 맞췄고 이 구성으로 build해 보지 않았음.
 
+**2026-12-20: M3 ~ M6 완료.** 기록 `logs/363_esca_v3_firmware_driver.log`, 구성은 `architecture.md` "ESCA v3: firmware, EPBL의 적재, kernel driver".
+
+- **결과**: EPBL이 두 firmware를 검증해 싣고, kernel의 ESCA v3 driver가 두 layer를 probe해 IPC가 성립한 상태로 Android Home까지 부팅. 두 구성에서 `scripts/regress.sh sanity` 통과.
+  - 부팅 시간: VM 구성 launcher까지 194 ~ 198 s(M0 200 ~ 210 s), TEE 구성 zygote까지 35.2 / 37.0 s(12-19 기록 34.7 ~ 35.0 s).
+  - IPC: layer마다 loopback 1,000회에서 timeout 0, 왕복 평균 약 150 µs, 최대 1.9 ms. interrupt로 답하는 channel, queue channel, 네 process 동시 요청 통과.
+  - reboot: kernel이 두 layer에 STOP을 보내고(`wfi done`), 다음 부팅에서 EPBL이 다시 싣는다.
+- **계획과 달라진 것**
+  - firmware의 일은 SysTick 없이 mailbox interrupt와 PendSV로 한다. timer가 필요한 plugin이 아직 없고, 쉬는 core를 깨우지 않으려는 것.
+  - "LK 진입 전에 log buffer에 기동 기록" 확인은 EPBL이 한다: reset을 푼 뒤 firmware의 첫 log를 기다리고 version을 console에 낸다.
+  - device tree node의 `dump`는 SRAM 자체를 가리킨다(vendor는 bootloader가 채우는 DRAM 주소).
+  - vendor driver에서 FLEXPMU plugin용 함수 4개를 뺐고, `esca_mfd_spmi.c`, `esca_s2d.c`, `plugins/`는 가져오지 않았다.
+  - 응답 시간 제한은 firmware가 주는 값으로 500 ms(vendor 기본 75 ms).
+  - `scripts/subsys_test.sh --full`은 없앴다. 같은 확인을 kernel driver 시험이 한다.
+- **다음 단계로 넘긴 것**
+  - plugin(DVFS, PMIC, thermal 등)은 표에 자리만 있다. 4절의 순서대로 CMU와 속도 단계부터.
+  - PHY의 둘째 core는 reset 상태 그대로다.
+  - M core가 lockup에 빠지면 QEMU 전체가 끝난다(모델의 한계).
+

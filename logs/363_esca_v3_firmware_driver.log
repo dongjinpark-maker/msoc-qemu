@@ -1,0 +1,157 @@
+# 2026-12-20 ESCA v3 on the always-on sub-systems: firmware, EPBL loads it, kernel driver
+
+Stages M3 to M5 of reports/subsystem_apm_plan.md. Device: 8 vCPUs. Device checks are
+scripts/regress.sh sanity with timed reboots (the lines it printed). Earlier stages and the
+boot times before: logs/362.
+
+## 1. firmware on the test machine (scripts/subsys_test.sh esca)
+
+tests/subsys/esca_ipc_test.py plays the AP through qtest and does what the kernel driver does.
+PASS  phy0: firmware starts and writes its first log entry       
+PASS  phy0: pointer check range from the framework's debug data  0x7000 + 0x50000
+PASS  phy0: struct esca_framework: tables inside the range       version 'msoc-esca-v3 1.0 phy0'
+PASS  phy0: mailbox from the firmware's table is the machine's   0x14d50000, registers to the AP +0x100, from the AP +0x110
+PASS  phy0: channels                                             flags 18 0c 0f 0e 0f
+PASS  phy0: response timeout from the firmware (2 x dl_warn_us)  500 ms
+PASS  phy0: log: BOOT                                            [(145, 'BOOT', 356352)]
+PASS  phy0: TEST: words come back, id field kept                 0x0c930000
+PASS  phy0: TEST: request number and RTC tick from the firmware  1, tick 683 in [586, 709]
+PASS  phy0: 200 round trips without a timeout                    1675 us each through qtest
+PASS  phy0: no request left pending                              
+PASS  phy0: request for a plugin that is not there: ERR_NOPLUGIN channel 20
+PASS  phy0: unknown framework command: ERR_REJECTED              
+PASS  phy0: channel 1 answers and raises its interrupt           pending 0x2
+PASS  phy0: interrupt cleared                                    
+PASS  phy0: 60 unmarked responses do not block the firmware      
+PASS  phy0: notification on channel 4 through its queue          pending 0x10, 1 message(s)
+PASS  phy0: three notifications come out in order                
+PASS  phy0: queue full: 8 kept, the rest refused, the firmware goes on 8 kept of 11
+PASS  phy0: notification on a channel without a queue is refused 
+PASS  phy0: request on queued channel 3 answered through the queue 
+PASS  phy0: task profile flag follows the commands               
+PASS  app: firmware starts and writes its first log entry        
+PASS  app: pointer check range from the framework's debug data   0x4000 + 0x4000
+PASS  app: struct esca_framework: tables inside the range        version 'msoc-esca-v3 1.0 app'
+PASS  app: mailbox from the firmware's table is the machine's    0x14cb0000, registers to the AP +0x100, from the AP +0x110
+PASS  app: channels                                              flags 18 0c 0c 0f 0e 0f 0f
+PASS  app: response timeout from the firmware (2 x dl_warn_us)   500 ms
+PASS  app: log: BOOT                                             [(17400, 'BOOT', 32768)]
+PASS  app: TEST: words come back, id field kept                  0x0c900000
+PASS  app: TEST: request number and RTC tick from the firmware   1, tick 17886 in [17835, 17901]
+PASS  app: 200 round trips without a timeout                     1562 us each through qtest
+PASS  app: no request left pending                               
+PASS  app: request for a plugin that is not there: ERR_NOPLUGIN  channel 17
+PASS  app: unknown framework command: ERR_REJECTED               
+PASS  app: channel 1 answers and raises its interrupt            pending 0x2
+PASS  app: interrupt cleared                                     
+PASS  app: 60 unmarked responses do not block the firmware       
+PASS  app: notification on channel 3 through its queue           pending 0x8, 1 message(s)
+PASS  app: three notifications come out in order                 
+PASS  app: queue full: 8 kept, the rest refused, the firmware goes on 8 kept of 11
+PASS  app: notification on a channel without a queue is refused  
+PASS  app: request on queued channel 4 answered through the queue 
+PASS  app: task profile flag follows the commands                
+PASS  app: STOP is answered, nothing after it                    
+PASS  app: log: STOP                                             [(32154, 'STOP', 5242880)]
+PASS  phy0: STOP is answered, nothing after it                   
+PASS  phy0: log: STOP                                            [(42061, 'STOP', 5439488)]
+PASS  phy0: loaded and released again, it answers                started True, answer [9633792, 7, 1, 52514]
+PASS  app: still stopped (the layers are separate)               
+PASS  phy0: STOP_WDT is answered and the system is reset         answer 0x08130000, RST_STAT 0x20000000, cores running 0 0
+49 passed, 0 failed
+
+## 2. boot chain
+
+Console of a standalone boot (scripts/lk_run_standalone.sh, BOOT_CHAIN=msoc):
+NOTICE:  EPBL: v2.14.0(release):sandbox/v2.14-dirty
+NOTICE:  EPBL: Built : 20:57:01, Dec 20 2026
+NOTICE:  SB: bl2: signature OK (ECDSA P-384, key 0/0, rollback count 0)
+NOTICE:  EPBL: Booting BL2
+NOTICE:  EPBL: BL2 returned by SMC from non-secure EL1
+NOTICE:  SB: esca_phy0: signature OK (ECDSA P-384, key 0/0, rollback count 0)
+NOTICE:  EPBL: esca_phy0: firmware 'msoc-esca-v3 1.0 phy0' is running
+NOTICE:  SB: esca_app: signature OK (ECDSA P-384, key 0/0, rollback count 0)
+NOTICE:  EPBL: esca_app: firmware 'msoc-esca-v3 1.0 app' is running
+NOTICE:  EPBL: Booting EL3_Monitor
+
+scripts/msoc_tamper_test.sh: 26 cases, RESULT PASS. The four new ones:
+PASS  esca_phy0: image byte changed
+PASS  esca_phy0: signed image that is no firmware
+PASS  esca_app: image byte changed
+PASS  esca_app: signed image that is no firmware
+
+## 3. kernel driver, standalone boot with a trial vendor ramdisk (ANDROID_SET)
+
+The set held exynos-esca.ko and msoc_esca_test.ko (the test module checks itself at load):
+[    3.242880][    T1] init: Loading module /lib/modules/exynos-esca.ko with args ''
+[    3.254877][    T1] exynos-esca 2092000.esca_app_layer: esca_probe+++
+[    3.259392][    T1] exynos-esca 2092000.esca_app_layer: esca_probe---
+[    3.260006][    T1] exynos-esca 203b000.esca_phy0_layer: esca_probe+++
+[    3.263796][    T1] exynos-esca 203b000.esca_phy0_layer: esca_probe---
+[    3.265390][    T1] init: Loaded kernel module /lib/modules/exynos-esca.ko
+[    3.266506][    T1] init: Loading module /lib/modules/msoc_esca_test.ko with args ''
+[    3.273946][    T1] msoc_esca_test: loaded, 4 words per message
+[    3.282587][    T1] msoc_esca_test: PHY layer: self-test PASS (loopback 185 us)
+[    3.289384][    T1] msoc_esca_test: APP layer: self-test PASS (loopback 169 us)
+[    3.290108][    T1] init: Loaded kernel module /lib/modules/msoc_esca_test.ko
+
+## 4. device
+
+### security VM configuration
+PASS  launch                       395 s
+PASS  console log                    0 s  no timeout, panic or refused connection; AuthMgr hand-over repeated 0 times
+PASS  KeyMint calls                239 s  createOperation median 113.3 ms (limit 170), 5 keys 5845 ms, after 216 s for the device to settle
+PASS  trusty_hals_test              58 s  20 items passed, 0 failed
+PASS  launcher                       9 s  6 items passed, 0 failed
+PASS  boot 1 of 3                  200 s  zygote 46.22 s, completed 120.7 s, launcher 195.6 s; hand-over repeated 1 times
+PASS  boot 2 of 3                  199 s  zygote 45.36 s, completed 120.2 s, launcher 194.2 s; hand-over repeated 0 times
+PASS  boot 3 of 3                  204 s  zygote 44.95 s, completed 131.7 s, launcher 198.0 s; hand-over repeated 0 times
+boots: 3, min / median / max s: zygote 45.0 / 45.4 / 46.2, completed 120.2 / 120.7 / 131.7, launcher 194.2 / 195.6 / 198.0; hand-over repeated in 1
+RESULT PASS  (21 min 46 s)
+
+### TEE configuration
+PASS  launch                       381 s
+PASS  console log                    0 s  no timeout, panic or refused connection; AuthMgr hand-over repeated 0 times
+PASS  KeyMint calls                246 s  createOperation median 11.7 ms (limit 25), 5 keys 5491 ms, after 226 s for the device to settle
+PASS  trusty_hals_test              38 s  18 items passed, 0 failed
+PASS  launcher                       9 s  6 items passed, 0 failed
+PASS  ESCA IPC                       4 s  14 items passed, 0 failed; loopback 55 / 134 / 1414 us (min / mean / max)
+PASS  boot 1 of 2                  185 s  zygote 35.22 s, completed 106.9 s, launcher 181.3 s; hand-over repeated 0 times
+PASS  boot 2 of 2                  185 s  zygote 37.03 s, completed 120.3 s, launcher 178.4 s; hand-over repeated 0 times
+boots: 2, min / median / max s: zygote 35.2 / 35.2 / 37.0, completed 106.9 / 106.9 / 120.3, launcher 178.4 / 178.4 / 181.3; hand-over repeated in 0
+RESULT PASS  (17 min 31 s)
+
+### scripts/ko_test.sh msoc_esca_test (security VM configuration, after a reboot)
+PASS  phy0: loopback on the FRAMEWORK channel: 1000 of 1000, 56 / 148 / 1608 us (min / mean / max)
+PASS  phy0: channel that answers with an interrupt: 20 of 20, 94 / 179 / 425 us (min / mean / max)
+PASS  phy0: message from the firmware through a queue: 50 of 50, 253 / 439 / 837 us (min / mean / max)
+PASS  phy0: request answered through a queue: 20 of 20, 308 / 414 / 638 us (min / mean / max)
+PASS  app: loopback on the FRAMEWORK channel: 1000 of 1000, 51 / 154 / 1874 us (min / mean / max)
+PASS  app: channel that answers with an interrupt: 20 of 20, 97 / 382 / 2066 us (min / mean / max)
+PASS  app: message from the firmware through a queue: 50 of 50, 316 / 1090 / 4071 us (min / mean / max)
+PASS  app: request answered through a queue: 20 of 20, 405 / 913 / 2124 us (min / mean / max)
+PASS  four processes at once, 250 loopback requests each on both layers
+RESULT PASS
+
+The driver's own debug files (debugfs mounted by hand): ipc_loopback_test of phy0_layer
+400718 ns, of app_layer 351844 ns; ipc_log_test with log_level 1 printed the firmware's log
+entry "[ACPM_FW] : time:... BOOT, 57000" and "phy_num = 1, dump_size = 0x50000".
+/proc/interrupts: GICv3 93 Level 203b000.esca_phy0_layer, GICv3 94 Level 2092000.esca_app_layer.
+
+Reboot, console log of the device: "[ESCA][2] wfi done", "[ESCA][0] wfi done" (the driver
+stops the APP layer, then the PHY layer), then in the next boot the two "EPBL: esca_...:
+firmware ... is running" lines and the driver's probe of both layers at 3.3 s.
+
+## 5. found on the way
+
+- A firmware that was stopped and loaded again took requests and never answered: its core's
+  NVIC still had PendSV active. QEMU resets an NVIC only with the machine; the sub-system
+  model now resets it when a core is released.
+- After a system reset the cores of the sub-systems were still running: QEMU resets an
+  M-profile CPU with the machine only if the board asks for it. The model stops them now.
+- The first test of the start-up read "started" too early: it followed the firmware's pointer
+  to its log index while that was still zero and read the vector table.
+- scripts/ko_test.sh removed and loaded exynos-esca.ko again as "left over from an earlier
+  run"; the driver has no unload path and the kernel warned about notifiers registered twice.
+  The script leaves a module with KEEP=1 in its module.conf alone now. The device was rebooted
+  before the run of section 4.

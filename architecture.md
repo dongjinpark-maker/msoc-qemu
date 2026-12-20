@@ -34,7 +34,7 @@
 |---|---|---|---|---|
 | iROM | boot ROM (`build/msoc/rom.bin`). BL1과 EPBL을 올리고 검증한 뒤 EL3에서 BL1으로 jump한다 | BL1 (`bl1.bin`) | flash0에 따로 있다 | `iROM:` |
 | BL1 | 4 KiB block. 진입하면 EPBL로 jump한다 | 없음 (`stage_stub.S`) | `fwbl1` | 출력 없음 |
-| EPBL | EL3에서 돈다. BL2를 올려 검증하고 non-secure EL1에서 실행한 뒤, EL3_Monitor, secure world, LK를 올리고 검증해 EL3_Monitor로 jump한다 | BL2 (`bl2.bin`, EL3용 빌드) | `epbl` | `EPBL:` |
+| EPBL | EL3에서 돈다. BL2를 올려 검증하고 non-secure EL1에서 실행한 뒤, always-on sub-system의 firmware를 올려 시작시키고(2026-12-20), EL3_Monitor, secure world, LK를 올리고 검증해 EL3_Monitor로 jump한다 | BL2 (`bl2.bin`, EL3용 빌드) | `epbl` | `EPBL:` |
 | BL2 (non-secure) | 4 KiB block. system 초기화 단계다. EPBL이 ERET으로 non-secure EL1에 진입시키고, 끝나면 SMC로 EPBL에 돌아온다. 이 machine에는 초기화할 것이 없어 한 줄을 내고 돌아간다 | 없음 (`bl2_dummy.S`) | `bl2` | `BL2:` |
 | EL3_Monitor | EL3에 남는 monitor (PSCI, SMC, SPMD) | BL31 (`bl31.bin`) | `el3_mon` | `EL3_Monitor:` |
 | LK | 부트로더 | BL33 | `bootloader` | `welcome to lk` |
@@ -42,7 +42,7 @@
 - console의 이름은 TF-A 메시지에 단계 이름 macro를 넣어 바꿨다(`patches/tfa/0002`, 값은 `tfa/plat/msoc/include/platform_def.h`의 `STAGE_NAME_BL1`, `STAGE_NAME_BL2`, `STAGE_NAME_BL31`). 바뀌는 것은 release 빌드에 나오는 NOTICE 줄이다(version, `Booting …`). debug 빌드에만 나오는 INFO, WARN 줄은 TF-A 이름 그대로다.
 - code의 식별자(`IMAGE_BL1`, `BL31_IMAGE_ID`)와 TF-A 산출물 이름(`bl1.bin`, `bl2.bin`, `bl31.bin`)은 TF-A 이름 그대로다. TF-A의 BL2가 EPBL이므로 code의 `IMAGE_BL2`, `BL2_IMAGE_ID`, `bl2_*()`와 산출물 `bl2.bin`은 EPBL을 뜻한다. 체인의 BL2는 `bl2_dummy.S`이고 산출물은 `stage_bl2.bin`이다.
 - 세 단계의 역할은 2026-12-12에 사용자가 정했다. BL1은 단계로만 둔다: EPBL로 jump하는 명령만 가진 4 KiB block이다. EPBL은 다음 단계를 올리고 검증하는 일을 모두 맡는다: TF-A의 BL2를 EL3에서 돌게 빌드한 것이다. BL2는 non-secure EL1에서 도는 system 초기화 단계이고, 이 환경에는 DRAM 초기화 같은 일이 없어 dummy다. iROM은 `fwbl1`과 `epbl`을 검증하고 나머지 slot은 EPBL이 검증한다. 자세한 것은 S3f "BL1, EPBL, BL2".
-- console의 순서는 `iROM: Booting BL1` → `EPBL: v2.14…` → `SB: bl2: …` → `EPBL: Booting BL2` → `BL2: system initialisation at EL1: …` → `EPBL: BL2 returned by SMC from non-secure EL1` → 나머지 slot의 `SB:` 줄 → `EPBL: Booting EL3_Monitor` → EL3_Monitor의 줄들이다. 그 직전 구조(EPBL이 4 KiB block이고 TF-A의 BL2가 S-EL1에서 `BL2:`로 나오던 구조)는 tag `epbl-smc-done`과 `logs/`의 209~216번에 있다.
+- console의 순서는 `iROM: Booting BL1` → `EPBL: v2.14…` → `SB: bl2: …` → `EPBL: Booting BL2` → `BL2: system initialisation at EL1: …` → `EPBL: BL2 returned by SMC from non-secure EL1` → sub-system firmware의 `SB: esca_…` 줄과 `EPBL: esca_…: firmware … is running`(2026-12-20) → 나머지 slot의 `SB:` 줄 → `EPBL: Booting EL3_Monitor` → EL3_Monitor의 줄들이다. 그 직전 구조(EPBL이 4 KiB block이고 TF-A의 BL2가 S-EL1에서 `BL2:`로 나오던 구조)는 tag `epbl-smc-done`과 `logs/`의 209~216번에 있다.
 - iROM, BL1, EPBL, EL3_Monitor는 EL3에서, BL2는 non-secure EL1에서 돈다. BL2가 non-secure EL1이라는 것은 사용자가 확인한 Exynos의 구조다.
 - secure world(`tzsw` slot의 Trusty 또는 partition package, `spmc` slot의 Hafnium)는 Exynos의 TZSW/LDFW 자리이고 이름은 그대로 둔다. TF-A에서는 BL32다.
 - `virt` 구성(S3d)은 TF-A의 QEMU 플랫폼을 그대로 쓰므로 TF-A 이름으로 적는다. console도 TF-A 이름이다.
@@ -313,7 +313,8 @@ reset (EL3)
 | `fwbl1` | `0x0000` | `0x000000` | 4 KiB | BL1. Exynos850의 이 자리는 12 KiB이고 앞의 4 KiB만 쓴다 |
 | `epbl` | `0x0018` | `0x003000` | 76 KiB | EPBL (TF-A BL2, EL3용 빌드). 이미지는 52 KiB쯤이다 |
 | `bl2` | `0x00b0` | `0x016000` | 4 KiB | BL2 (non-secure EL1의 block). Exynos850의 이 자리는 192 KiB이고 앞의 4 KiB만 쓴다. 이미지는 172바이트다 |
-| `dram_train` | `0x02d0` | `0x05a000` | 180 KiB | 사용 안 함 |
+| `esca_phy0` | `0x02d0` | `0x05a000` | 128 KiB | APM0의 ESCA firmware (2026-12-20. Exynos850에서는 `dram_train` 자리) |
+| `esca_app` | `0x03d0` | `0x07a000` | 36 KiB | ASM의 ESCA firmware |
 | `bootloader` | `0x0438` | `0x087000` | 2 MiB | LK |
 | `el3_mon` | `0x1438` | `0x287000` | 352 KiB | EL3_Monitor (TF-A BL31) |
 | `tzsw` | `0x1838` | `0x307000` | 12.5 MiB | secure OS: Trusty(S4), 또는 Hafnium 아래의 secure partition package(S5). Exynos는 GPT partition에 둔다. 이 slot부터는 프로젝트가 추가했다 |
@@ -806,7 +807,66 @@ CTS의 Keystore module에서 ML-DSA 시험 49개가 실패했다(`logs/336`). ML
 - **core 기동**: AP가 SRAM에 image를 쓰고 PMU의 `CONFIGURATION` bit 0을 올리면 core가 SRAM의 vector table에서 시작한다. `STATUS`는 core의 실제 상태를 보여 주며 설정보다 조금 늦게 따라온다.
 - **system reset**: PMU의 유지 register는 그대로이고 core의 run 제어만 풀린다(core는 reset 상태로 돌아간다).
 - **모델이 정한 값**: core 종류(Cortex-M55), mailbox 주소(Exynos 2500 device tree의 값에 두 SoC의 always-on block 주소 차이 `0x0100_0000`을 더함), NVIC의 mailbox interrupt 번호(0), core clock(1 GHz), run 제어 register.
-- **아직 없는 것**: firmware(EPBL이 싣는 것은 M4), kernel driver(M5), CMU와 속도 단계, power gating.
+- **아직 없는 것**: CMU와 속도 단계, power gating, sleep. firmware와 kernel driver는 다음 절.
+
+### ESCA v3: firmware, EPBL의 적재, kernel driver — 2026-12-20
+
+**구성.** always-on sub-system 둘에 ESCA v3 방식의 firmware를 올렸다. EPBL이 image를 검증해 SRAM에 싣고 core의 reset을 푼다. kernel에서는 Galaxy S26 source의 ESCA v3 driver가 그대로 probe해 두 layer와 IPC를 주고받는다. 범위는 IPC 성립까지이고, plugin(DVFS, PMIC, thermal 등)은 표에 자리만 있다.
+
+| 구성 요소 | 위치 | 내용 |
+|---|---|---|
+| firmware | `subsys/esca/` | 자체 작성. 같은 source를 PHY layer(APM0)와 APP layer(ASM)용으로 두 번 빌드(`scripts/esca_fw_build.sh`). image는 vector table로 시작하고 SRAM의 0번지에 실린다 |
+| firmware와 driver가 공유하는 구조체 | `modules/esca/include/soc/samsung/esca/fw_header/` | vendor header 3개(`framework_v3.h`, `ipc_defs.h`, `common.h`). firmware는 `CONFIG_ESCA_FW`로, kernel은 그대로 빌드. 두 쪽의 field 위치는 `subsys/esca/layout_check.h`가 빌드 때 대조 |
+| boot storage | `tfa/plat/msoc/include/msoc_boot0.h` | slot `esca_phy0`(128 KiB), `esca_app`(36 KiB). Exynos850의 `dram_train` 자리. 서명 형식은 다른 slot과 같다 |
+| EPBL | `tfa/plat/msoc/msoc_epbl.c` | BL2가 돌아온 뒤 slot을 DRAM에 읽어 검증 → core를 reset에 두고 SRAM을 지운 뒤 image 복사 → PMU로 reset 해제 → firmware의 첫 log가 보일 때까지 대기(2초 넘으면 부팅 중단) |
+| device tree | `machine/hw/arm/msoc.c` | `esca_phy0_layer`, `esca_app_layer` node(`s5e9965-esca.dtsi` 기준): SRAM, `initdata-base`, mailbox interrupt, PHY는 RTC tick과 `timer`, `log` |
+| kernel driver | `modules/esca/` → `exynos-esca.ko` | vendor의 `esca_drv.c`, `esca_ipc_v3.c`, `esca_dbg.c`, `esca_plg.c`. vendor 전용 의존은 `msoc_compat.c`와 대체 header. 부팅 때 자동 적재(`AUTOLOAD=1`) |
+| 시험 | `scripts/subsys_test.sh esca`, `scripts/ko_test.sh msoc_esca_test` | 앞의 것은 시험 머신에서 qtest가 driver와 같은 순서로 요청(49항목). 뒤의 것은 기기에서 driver의 공개 함수로 요청 |
+
+**console.** `EPBL: BL2 returned …` 뒤에 `SB: esca_phy0: signature OK …` → `EPBL: esca_phy0: firmware 'msoc-esca-v3 1.0 phy0' is running` → `esca_app`의 같은 두 줄이 나오고, 이어서 나머지 slot의 `SB:` 줄이 나온다.
+
+**SRAM 배치.**
+
+| | APM0 (PHY) | ASM (APP) | 근거 |
+|---|---|---|---|
+| SRAM 크기 | 0x57000 | 0x8000 | 2600 device tree |
+| code와 firmware만 쓰는 data | 0 ~ 0x6FFF | 0 ~ 0x3FFF | 모델이 정함(PHY는 device tree의 dump node가 0x7000부터) |
+| AP와 공유하는 data | 0x7000부터 | 0x4000부터 | 같음. driver는 이 범위 밖을 가리키는 pointer를 오류로 본다 |
+| `struct esca_framework` | 0xE300 | 0x7D00 | 2600 device tree(`initdata-base`) |
+| fvmap 자리 | 0x48A00 | — | 2600 device tree. 지금은 비어 있다 |
+
+**IPC 한 번의 순서**(driver의 `esca_ipc_v3.c`와 firmware의 `ipc.c`).
+
+1. AP: mailbox의 공유 register에 4 word를 쓰고 channel의 interrupt를 올린다(`INTGR1`).
+2. firmware(mailbox interrupt): SRAM의 응답 객체(`struct ipc_resp`)에 요청을 옮기고, 반대 방향 register에 객체 주소와 `IRQ_RESPONDED`(`0x2AFE2AFE`)를 쓴다. AP는 이것을 10 µs 간격으로 기다린다.
+3. firmware(PendSV): channel이 속한 plugin의 handler를 부르고 답을 응답 객체에 쓴다.
+4. channel 종류에 따라:
+   - 동기: `slave_responded`에 `0xE2CAE2CA`. `IPCF_IRQ`가 있으면 channel의 interrupt도 올린다(`INTGR0`).
+   - queue(`IPCF_ASYNC`): 응답 객체를 channel의 queue에 넣고 interrupt. AP는 interrupt handler에서 queue를 비우고 callback을 부른다. queue는 양쪽이 `struct mplock`(둘 사이의 lock)으로 나눠 쓴다.
+5. AP: 답을 읽고 `master_received`에 `0xA9A9A9A9`. firmware는 그 객체를 다시 쓴다.
+
+channel 번호가 실제 channel 수 이상이면(FRAMEWORK 등 16번부터) 번호를 첫 word의 bit 20:16에 넣어 channel 0으로 보낸다.
+
+**2600에서 가져온 것과 모델이 정한 것.**
+
+| 2600 source에서 | 모델이 정함 |
+|---|---|
+| 구조체, handshake 값, plugin id, channel 번호, `initdata-base`, SRAM 크기, FRAMEWORK 명령의 bit(TEST 23, STOP 22, STOP_WDT 27) | 각 channel의 종류(동기 / interrupt 동기 / queue), 번호별 plugin 대응, queue 길이(8), 응답 객체 수(48) |
+| mailbox register 배치(`INTGR` ~ `ISSR`) | 공유 register의 방향별 위치(AP로 `+0x100`, AP에서 `+0x110`), mailbox 주소 |
+| 응답 시간 제한 = firmware의 `dl_warn_us` × 2 | 그 값 250 ms(제한 500 ms). core가 host thread라 host가 바쁘면 늦을 수 있어 넉넉히 둠 |
+| | TEST 응답의 word 2(요청 번호), word 3(RTC tick), 시험용 알림 요청(`TEST_NOTIFY`), 없는 plugin에 대한 답(`ERR_NOPLUGIN`) |
+| | STOP_WDT: watchdog 모델이 없어 PMU로 system reset을 요청 |
+
+**vendor driver에서 바꾼 것.**
+
+- `esca_plg.c`에서 FLEXPMU plugin에 clock 요청을 넘기는 함수 4개를 뺐다(firmware에 그 plugin이 없다).
+- IPC timeout 뒤의 watchdog reset(`dbg_snapshot_expire_watchdog_with_msg`)은 `panic`이다.
+- reboot 때 firmware를 멈추는 hook(`exynos_reboot_register_esca_ops`)은 reboot notifier에서 부른다. kernel이 두 layer에 STOP을 보낸 뒤 reset한다.
+- 가져오지 않은 것: `esca_mfd_spmi.c`(PMIC), `esca_s2d.c`, `plugins/`.
+
+**모델에서 고친 것.** core의 reset을 풀 때 그 core의 NVIC도 reset한다(QEMU는 NVIC를 머신 reset 때만 reset한다. 멈춘 firmware를 다시 올리면 PendSV가 active로 남아 요청을 처리하지 못했다). system reset 때 M core를 멈춘다(QEMU는 board가 요청하지 않으면 M-profile CPU를 머신과 함께 reset하지 않는다).
+
+**알아 둘 한계.** M core가 lockup에 빠지면(예: vector가 모두 0인 image) QEMU가 `cpu_abort`로 끝난다. 실제 SoC에서는 그 core만 멈춘다.
 
 ## 4. 호스트 환경에서 확인된 사실과 우회 (WSL2)
 
