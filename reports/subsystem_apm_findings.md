@@ -9,6 +9,7 @@
 - **다음 sub-system**: RoT(보안 processor). firmware source가 없음.
 - **속도 단계**: 4 GHz를 최고로 두고 2의 거듭제곱 단계(4 GHz ÷ 2^n). A core는 4 / 2 / 1 GHz에서 DVFS, sub-system core는 1 GHz / 512 MHz / 256 MHz. 실제 spec보다 조금 높은 값이며 엄밀한 정확도는 요구하지 않음.
 - **그 밖의 요구**: sub-system 12종까지 확장, 종마다 다른 mailbox 방식 수용, sub-system별 auto power gating, ALIVE block만 켜 두는 sleep.
+- **보안 domain (2026-12-22)**: 접근의 보안 속성은 의미가 다른 세 bit를 지원해야 함: TrustZone의 secure, 별도 RoT용 secure, hardware 권한 구별용 secure. TZPC/TZASC 모델과 bus window의 gate는 이 셋을 전제로 함. 각 bit의 상세 정의는 나중에 받음.
 
 ## 2. 지금의 `msoc`
 
