@@ -19,6 +19,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if WITH_DEV_UFS
+#include <dev/ufs.h>
+#endif
+
 /*
  * PSCI conduit. With EL3 firmware (TF-A) below LK and no EL2 on the machine, LK is entered at
  * EL1 and has to reach the firmware with SMC; LK's own choice would be HVC. The firmware
@@ -265,23 +269,26 @@ out:
 }
 
 /*
- * androidboot.boot_devices tells Android under which platform device its disks hang. That
- * name is the address of the PCIe host bridge ("<address>.pcie"). Cuttlefish wrote the one
- * of QEMU's virt machine; replace it with the bridge this machine's device tree describes.
+ * androidboot.boot_devices tells Android under which platform device its disks hang: the UFS
+ * controller ("<address>.ufs") or, for virtio disks, the PCIe host bridge ("<address>.pcie").
+ * Cuttlefish wrote the bridge of QEMU's virt machine; put the device there that the disk with
+ * the boot partition hangs under, with the address this machine's device tree has for it.
  */
 static size_t board_fix_boot_devices(char *buf, size_t text, size_t len) {
     static const char key[] = "androidboot.boot_devices=";
     const void *fdt = get_fdt();
+    void *boot = part_get("boot_a");
+    const bool on_ufs = boot && strncmp(part_get_disk(boot), "ufs", 3) == 0;
     char line[64];
-    uint64_t ecam;
+    uint64_t addr;
 
     if (!fdt || fdt_check_header(fdt) ||
-        !fdt_node_address(fdt, fdt_node_offset_by_compatible(fdt, -1, "pci-host-ecam-generic"),
-                          &ecam)) {
+        !fdt_node_address(fdt, fdt_node_offset_by_compatible(fdt, -1, on_ufs ?
+                          "samsung,exynos-ufs" : "pci-host-ecam-generic"), &addr)) {
         return text;
     }
-    const size_t new_len = snprintf(line, sizeof(line), "%s%llx.pcie", key,
-                                    (unsigned long long)ecam);
+    const size_t new_len = snprintf(line, sizeof(line), "%s%llx.%s", key,
+                                    (unsigned long long)addr, on_ufs ? "ufs" : "pcie");
 
     for (size_t pos = 0; pos < text;) {
         char *eol = memchr(buf + pos, '\n', text - pos);
@@ -615,6 +622,9 @@ void board_secure_os_probe(void) {
 
 void board_quiesce(void) {
     pci_bus_mgr_visit_devices(pci_stop_dma, NULL);
+#if WITH_DEV_UFS
+    ufs_stop();
+#endif
 
     /* LK's tick is the virtual timer. */
     ARM64_WRITE_SYSREG(cntv_ctl_el0, 0UL);

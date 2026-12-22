@@ -374,6 +374,7 @@ static void msoc_create_ufs(MsocMachineState *s, MemoryRegion *sysmem)
         object_property_set_link(OBJECT(sbd), "secure-memory",
                                  OBJECT(vms->secure_sysmem), &error_fatal);
     }
+    qdev_prop_set_bit(DEVICE(sbd), "no-secure-world", !vms->secure);
     sysbus_realize(sbd, &error_fatal);
     memory_region_add_subregion(sysmem, MSOC_BLK_UFS_BASE, sysbus_mmio_get_region(sbd, 0));
     sysbus_connect_irq(sbd, 0, qdev_get_gpio_in(vms->gic, MSOC_SPI_UFS_EMBD));
@@ -410,7 +411,10 @@ static void msoc_init(MachineState *machine)
         msoc_fdt_add_esca(machine);
     }
 
-    if (s->ufs) {
+    if (!s->ufs) {
+        /* EL3_Monitor looks for the block when the normal world asks it to set up FMP */
+        create_unimplemented_device("msoc-ufs", MSOC_BLK_UFS_BASE, MSOC_BLK_UFS_SIZE);
+    } else {
         msoc_create_ufs(s, sysmem);
     }
     if (!g_strcmp0(s->boot_storage, "ufs")) {

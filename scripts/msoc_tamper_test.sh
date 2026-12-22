@@ -8,7 +8,10 @@
 # BL2, to see that the boot really depends on them and where BL2 runs.
 #
 # Usage: scripts/msoc_tamper_test.sh          (after scripts/tfa_build.sh msoc)
-# Runs QEMU with the firmware only (no disks); a few seconds per case. MSOC_OUT and LK_OUT name
+#        BOOT_STORAGE=flash scripts/msoc_tamper_test.sh
+# Runs QEMU with the firmware only (no disks); a few seconds per case. The boot storage is the
+# UFS device's boot unit A (B holds the unchanged image), or the flash with BOOT_STORAGE=flash.
+# QEMU_BIN names another QEMU, MSOC_OUT and LK_OUT name
 # the firmware under test when it was built somewhere else than build/msoc and build/lk-msoc.
 # The secure-world slots that are checked follow the configuration (machine.conf).
 set -uo pipefail
@@ -22,11 +25,24 @@ fail=0
 
 . $MS/machine.conf               # GIC version and CPU options the firmware was built for
 GICV=$MSOC_GIC_VERSION
+BOOT_STORAGE=${BOOT_STORAGE:-ufs}
+case "$BOOT_STORAGE" in ufs|flash) ;; *) echo "BOOT_STORAGE is ufs or flash" >&2; exit 1 ;; esac
 
-run() {   # boot storage image -> console output of an 8 second run
-  timeout 8 $QEMU -machine msoc,gic-version=$GICV -cpu max${MSOC_CPU_OPTS:+,$MSOC_CPU_OPTS} -smp ${MSOC_CPUS:-4} -m 1024 -nographic -monitor none \
-    -no-reboot -bios ${ROM:-$MS/rom.bin} \
-    -drive if=pflash,unit=1,format=raw,readonly=on,file=$1 2>/dev/null | tr -d '\r'
+ufs_boot_units() {   # image in unit 4, image in unit 5, boot id (1 = A, 2 = B) of unit 4
+  echo "-drive if=none,id=u4,format=raw,readonly=on,file=$1 -device ufs-lu,bus=ufs-bus.0,drive=u4,lun=4,boot-lun-id=$3" \
+       "-drive if=none,id=u5,format=raw,readonly=on,file=$2 -device ufs-lu,bus=ufs-bus.0,drive=u5,lun=5,boot-lun-id=$((3 - $3))"
+}
+
+run() {   # boot storage image [QEMU arguments in place of the usual boot storage] -> console output of an 8 second run
+  local m="" st="-drive if=pflash,unit=1,format=raw,readonly=on,file=$1"
+  if [ $BOOT_STORAGE = ufs ]; then
+    m=,ufs=on,boot-storage=ufs
+    st=$(ufs_boot_units $1 $MS/boot0.img 1)
+  fi
+  shift
+  [ $# -gt 0 ] && st="$*"
+  timeout -k 3 8 $QEMU -machine msoc,gic-version=$GICV$m -cpu max${MSOC_CPU_OPTS:+,$MSOC_CPU_OPTS} -smp ${MSOC_CPUS:-4} -m 1024 -nographic -monitor none \
+    -no-reboot -bios ${ROM:-$MS/rom.bin} $st < /dev/null 2>/dev/null | tr -d '\r'
 }
 
 check() {  # name, output file, text that must appear, text that must not appear
@@ -35,7 +51,7 @@ check() {  # name, output file, text that must appear, text that must not appear
   else
     echo "FAIL  $1   (want '$3', must not see '$4')"; fail=1
   fi
-  grep -a -E "SB:|ERROR|iROM: Booting|EPBL: [Be]|BL2: |welcome to lk" $2 | sed 's/^/        /'
+  grep -a -E "SB:|ERROR|iROM: UFS|iROM: Booting|EPBL: [Be]|BL2: |welcome to lk" $2 | sed 's/^/        /'
 }
 
 flip() {   # in file, out file, byte offset: invert one byte
@@ -88,6 +104,27 @@ for s in fwbl1 epbl bl2 bootloader el3_mon; do
   run $W/b.img > $W/out
   check "$s: image byte changed" $W/out "SB: $s: signature verification failed" "$next"
 done
+
+# UFS: which unit the boot ROM reads is decided by the units' boot ids, not by their numbers,
+# and a boot storage that is missing or empty ends the boot in the boot ROM
+if [ $BOOT_STORAGE = ufs ]; then
+  flip $MS/boot0.img $W/b.img $(( $(slot_off fwbl1) + 4 ))
+  run - $(ufs_boot_units $W/b.img $MS/boot0.img 2) > $W/out
+  check "boot unit A is unit 5, unit 4 (B) is damaged" $W/out "welcome to lk" "signature verification failed"
+  run - $(ufs_boot_units $MS/boot0.img $W/b.img 2) > $W/out
+  check "boot unit A is unit 5 and damaged" $W/out "SB: fwbl1: signature verification failed" "EPBL: v"
+  run - -drive if=none,id=u5,format=raw,readonly=on,file=$MS/boot0.img -device ufs-lu,bus=ufs-bus.0,drive=u5,lun=5,boot-lun-id=2 > $W/out
+  check "only boot unit B exists" $W/out "boot unit B" "signature verification failed"
+  run - -drive if=none,id=u4,format=raw,readonly=on,file=$MS/boot0.img -device ufs-lu,bus=ufs-bus.0,drive=u4,lun=4 > $W/out
+  check "no boot unit" $W/out "ERROR: *UFS: boot unit failed" "SB: fwbl1"
+  unit_a="-device ufs-lu,bus=ufs-bus.0,drive=u4,lun=4,boot-lun-id=1"
+  truncate -s 32M $W/empty.img
+  run - -drive if=none,id=u4,format=raw,readonly=on,file=$W/empty.img $unit_a > $W/out
+  check "empty boot unit" $W/out "SB: fwbl1: sign type 0" "EPBL: v"
+  head -c $(( $(slot_off epbl) )) $MS/boot0.img > $W/short.img
+  run - -drive if=none,id=u4,format=raw,readonly=on,file=$W/short.img $unit_a > $W/out
+  check "boot unit ends before the epbl slot" $W/out "ERROR: *UFS: " "SB: epbl: signature OK"
+fi
 
 # BL1 and EPBL are executed: a correctly signed block made of "b ." only, which loops
 # wherever it is entered, put in place of each, keeps the next stage from starting

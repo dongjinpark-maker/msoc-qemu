@@ -25,7 +25,12 @@ sh0() { timeout "${T:-60}" $ADB shell "su 0 sh -c '$1'" 2>&1 | tr -d '\r'; }
 $ADB get-state > /dev/null 2>&1 || $ROOT/cf/arm64/bin/adb connect 127.0.0.1:6620 > /dev/null 2>&1
 [ "$(sh0 'getprop sys.boot_completed')" = "1" ] || { echo "the device is not up (adb 127.0.0.1:6620)"; exit 2; }
 inst=$(ls -dt /var/tmp/cvd/$(id -u)/*/home/cuttlefish/instances/cvd-1 2>/dev/null | head -1)
-rpmb=$inst/msoc_rpmb/RPMB_DATA
+# RPMB is the UFS device's unit, or with virtio disks a port with a program on the host behind it
+if [ "$(sh0 'getprop ro.boot.boot_devices')" = "38100000.ufs" ]; then
+  UFS=1; rpmb=$inst/msoc_rpmb/ufs_rpmb.img
+else
+  UFS=0; rpmb=$inst/msoc_rpmb/RPMB_DATA
+fi
 
 echo "== what Android runs"
 sel=$(sh0 'grep -E "hardware.(keymint|gatekeeper) " /proc/bootconfig' | tr -d '"' | awk '{print $3}' | tr '\n' ' ')
@@ -45,7 +50,7 @@ check_proc() {   # service, program, domain, devices it has to hold open
   pid=$(sh0 "getprop init.svc_debug_pid.$svc")
   [ "$(sh0 "getprop init.svc.$svc")" = "running" ] && [ -n "$pid" ] || { bad "$svc is not running"; return; }
   exe=$(sh0 "readlink /proc/$pid/exe"); lab=$(sh0 "cat /proc/$pid/attr/current" | tr -d '\0')
-  fds=$(sh0 "ls -l /proc/$pid/fd" | grep -o -E '/dev/(trusty-ipc-dev0|vport[0-9]+p[0-9]+)' | sort -u | tr '\n' ' ')
+  fds=$(sh0 "ls -l /proc/$pid/fd" | grep -o -E '/dev/(trusty-ipc-dev0|vport[0-9]+p[0-9]+|sg[0-9]+)' | sort -u | tr '\n' ' ')
   [ "$exe" = "$prog" ] || { bad "$svc runs $exe, not $prog"; return; }
   [ "$lab" = "u:r:$dom:s0" ] || { bad "$svc runs as $lab, not $dom"; return; }
   for d in $devs; do case " $fds" in *" $d "*) ;; *) bad "$svc does not hold $d open ($fds)"; return ;; esac; done
@@ -87,22 +92,26 @@ else
     && bad "the VM's KeyMint did not take the root of trust from its device tree" \
     || ok "the VM's KeyMint took the root of trust from its device tree (bootloader, pvmfw)"
 fi
-port=$(sh0 'for p in /sys/class/virtio-ports/*; do [ "$(cat $p/name 2>/dev/null)" = rpmb0 ] && basename $p; done' | tail -1)
-[ -n "$port" ] && ok "the RPMB port \"rpmb0\" is /dev/$port" || bad "no virtio serial port named rpmb0"
+if [ $UFS = 1 ]; then
+  port=$(sh0 'ls /sys/class/scsi_device/0:0:0:49476/device/scsi_generic' | tail -1)
+  [ "$port" = sg1 ] && ok "the UFS device's RPMB unit (0:0:0:49476) is /dev/$port" \
+    || bad "the UFS device's RPMB unit is not sg1: \"$port\""
+else
+  port=$(sh0 'for p in /sys/class/virtio-ports/*; do [ "$(cat $p/name 2>/dev/null)" = rpmb0 ] && basename $p; done' | tail -1)
+  [ -n "$port" ] && ok "the RPMB port \"rpmb0\" is /dev/$port" || bad "no virtio serial port named rpmb0"
+fi
 check_proc storageproxyd             /odm/bin/storageproxyd tee                    "/dev/trusty-ipc-dev0 /dev/$port"
 other=$(sh0 'ps -A -o ARGS' | grep -E 'keymint|gatekeeper' | grep -v -E "$KM|$GK|^gatekeeperd|crosvm" | tr '\n' ' ')
 [ -z "$other" ] && ok "no other KeyMint or Gatekeeper HAL process" || bad "other HAL processes: $other"
 # Denials reach the kernel log only until logd's auditd takes over; after that only logcat has
 # them. Known and left as they are (the stock policy is not changed): storageproxyd looks for
-# the GSI marker in /metadata/gsi (not readable: taken as no GSI), sets
-# ro.vendor.trusty.storage.fs_ready (nothing on this device waits for it) and, from Android 17
-# on, asks servicemanager for vold to follow /data checkpoints (refused: it falls back to
-# reading /proc/mounts, as the Android 16 program does).
+# the GSI marker in /metadata/gsi (not readable: taken as no GSI) and sets
+# ro.vendor.trusty.storage.fs_ready (nothing on this device waits for it).
 den=$(sh0 'dmesg; logcat -b all -d' | grep 'avc:  denied' \
   | grep -E 'scontext=u:r:(tee|hal_keymint_default|hal_gatekeeper_default|trusty_security_vm_launcher|hal_keymint_system|early_virtmgr[a-z_]*):' \
   | sed -E 's/.*denied  \{ ([a-z_ ]+) \} for .*comm="([^"]+)".*tcontext=u:[a-z_]+:([a-z_]+):s0 tclass=([a-z_]+).*/\2 \1 \3 \4/' | sort -u)
-unknown=$(echo "$den" | grep -v -E '^storageproxyd (search gsi_metadata_file dir|write property_socket sock_file|call servicemanager binder)$' | grep . | tr '\n' ';')
-[ -z "$unknown" ] && ok "SELinux: no denial for the HAL programs (and the launcher and its VM manager) except the known ones of storageproxyd ($(echo "$den" | grep -c .) kinds: GSI marker, fs_ready property, vold lookup)" \
+unknown=$(echo "$den" | grep -v -E '^storageproxyd (search gsi_metadata_file dir|write property_socket sock_file)$' | grep . | tr '\n' ';')
+[ -z "$unknown" ] && ok "SELinux: no denial for the HAL programs (and the launcher and its VM manager) except the known ones of storageproxyd ($(echo "$den" | grep -c .) kinds: GSI marker, fs_ready property)" \
   || bad "SELinux denials for the HAL programs: $unknown"
 
 echo "== KeyMint"

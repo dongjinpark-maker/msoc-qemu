@@ -274,6 +274,9 @@ static void show_units(void)
     }
 }
 
+#include "rpmb.h"
+#include "crypt.h"
+
 static int count_units(void)
 {
     struct dirent *e;
@@ -308,6 +311,11 @@ int main(void)
     fd = open("/ufs-exynos-core.ko", O_RDONLY);
     n = syscall(SYS_finit_module, fd, "", 0);
     result("load ufs-exynos-core.ko", !n, n ? strerror(errno) : "");
+    fd = open("/sg.ko", O_RDONLY);
+    if (fd >= 0) {
+        n = syscall(SYS_finit_module, fd, "", 0);
+        result("load sg.ko", !n, n ? strerror(errno) : "");
+    }
 
     /* the units come up one by one: wait until nothing new appears for a second */
     for (int i = 0, last = -1, same = 0; i < 600 && same < 10; i++) {
@@ -332,6 +340,14 @@ int main(void)
             test_idle();
         } else if (!strcmp(t, "read1")) {
             test_read1();
+        } else if (!strcmp(t, "rpmb")) {
+            test_rpmb();
+        } else if (!strcmp(t, "rpmb_kept")) {
+            test_rpmb_kept();
+        } else if (!strcmp(t, "crypt")) {
+            test_crypt();
+        } else if (!strcmp(t, "crypt_speed")) {
+            test_crypt_speed();
         } else {
             result(t, 0, "no such test");
         }

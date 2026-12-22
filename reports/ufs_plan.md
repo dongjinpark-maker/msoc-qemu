@@ -31,7 +31,8 @@
 | block 크기 | 4096 (UFS 규격의 최소값) | GPT를 4K 기준으로 다시 씀. partition은 모두 4K 정렬이라 data는 그대로. 첫 partition이 20 KiB에서 시작하므로 entry 수는 128이 아니라 96 |
 | 부팅 storage 선택 | `-machine msoc,ufs=on`. iROM은 PMU의 `OM_STAT`를 읽어 UFS와 flash 중 선택 | 실제 SoC의 OM pin과 같은 방식. virtio 구성은 같은 firmware로 계속 동작 |
 | UFS의 소유자 | `D_TZPC_UFS`의 1 bit. 0 = secure(reset 값), 1 = non-secure. 0이면 DMA가 secure이고 register도 secure 접근만 받음 | iROM과 EPBL은 secure 내부 RAM으로 DMA해야 하고, 그동안 non-secure EL1의 BL2가 돈다. EPBL이 LK로 가기 전에 1로 바꿈. flash로 부팅하면(2a) 처음부터 1 |
-| RPMB 상태 | host 파일 하나 (key, write counter, data, boot LU 선택) | guest reboot마다 QEMU가 새로 뜸 |
+| RPMB 상태 | host 파일 하나 (key, write counter, data) | guest reboot마다 QEMU가 새로 뜸 |
+| boot LU 선택(`bBootLunEn`) | 저장하지 않음. QEMU가 뜰 때마다 있는 것 중 낮은 번호(A)에서 시작 | 바꾸는 쪽(firmware update)이 아직 없음 |
 
 UFS의 DMA 속성 bit는 "TZ를 모르는 master의 secure 속성을 TZPC 값으로 정한다"는 요구의 첫 사례다. 속성은 `msoc_ufs.c`의 DMA 출구 한 곳에서만 붙이므로, 세 가지 security domain의 bit 정의가 정해지면 그 자리를 넓힌다.
 
@@ -45,7 +46,7 @@ UFS의 DMA 속성 bit는 "TZ를 모르는 master의 secure 속성을 TZPC 값으
 | LU4 (boot A), LU5 (boot B) | boot storage 이미지 (지금의 `boot0.img` 배치 그대로) | `build/msoc/boot0.img`, 읽기 전용 |
 | RPMB W-LU | 16 MiB | instance 디렉터리의 새 파일 |
 
-- iROM과 EPBL은 Boot W-LU(`0xB0`)를 읽는다. 어느 쪽이 보일지는 `bBootLunEn` attribute가 정한다.
+- iROM과 EPBL은 Boot W-LU(`0xB0`)를 읽는다. 어느 쪽이 보일지는 `bBootLunEn` attribute가 정한다(값은 QEMU를 다시 띄우면 A로 돌아감).
 - register 영역은 2600 device tree의 여덟 영역(HCI, UniPro, FMP, PHY, CPORT, PCS, MCQ, SQD)과 `SYSREG_UFS` `0x38020000`, `D_TZPC_UFS` `0x38010000`(주소는 Exynos850의 배치 규칙에서 유추).
 
 ## 4. 단계
@@ -89,20 +90,20 @@ UFS의 DMA 속성 bit는 "TZ를 모르는 master의 secure 속성을 TZPC 값으
 
 ### 3단계. RPMB
 
-- patch `0016`: `hw/ufs`에 RPMB W-LU. SECURITY PROTOCOL IN/OUT, key program, counter 읽기, 인증된 쓰기와 읽기, 결과 읽기. HMAC-SHA-256은 QEMU의 `crypto`를 사용하고 순서는 eMMC 모델(`hw/sd/sd.c`)을 따름. eMMC 모델에 없는 여러 frame 쓰기는 추가(Trusty의 block은 frame 2개, MAC은 마지막 frame에 하나).
-- Trusty: storage 서비스의 RPMB protocol을 MMC에서 UFS로(`STORAGE_RPMB_PROTOCOL`). 읽기 요청 frame의 block 수가 다름. virtio 구성용 MMC 빌드는 따로 유지.
+- patch `0016`: `hw/ufs`에 RPMB W-LU. SECURITY PROTOCOL IN/OUT, key program, counter 읽기, 인증된 쓰기와 읽기, 결과 읽기. HMAC-SHA-256은 GLib의 것을 사용하고 순서는 eMMC 모델(`hw/sd/sd.c`)을 따름. eMMC 모델에 없는 여러 frame 쓰기는 추가(Trusty의 block은 frame 2개, MAC은 마지막 frame에 하나).
+- Trusty: storage 서비스의 RPMB protocol을 MMC에서 UFS로(`STORAGE_RPMB_PROTOCOL`). 차이는 읽기 요청 frame에 block 수를 채우는 것뿐이고 host의 mock은 그 값을 보지 않으므로, 빌드 하나를 두 storage에서 같이 씀.
 - key는 지금처럼 Trusty가 첫 부팅에 program.
-- Android: `sg` module, `storageproxyd -t ufs -r /dev/sg<N>`, ueventd와 file_contexts.
+- Android: `sg` module, `storageproxyd -t ufs -r /dev/sg1`, ueventd와 file_contexts. 장치와 방식은 init이 `ro.boot.boot_devices`를 보고 고름. `SECURITY PROTOCOL` 명령은 kernel의 SG_IO 허용 목록에 없어 `CAP_SYS_RAWIO`가 필요하고, UFS 방식의 `storageproxyd`는 wake lock을 잡으므로 SELinux 정책을 추가(`android/odm-trusty/storageproxyd.cil`).
 - wrapper에서 `rpmb_dev`는 virtio 구성에서만 실행.
-- `sg` 번호는 붙는 순서에 따라 바뀌므로 W-LU 번호(`0xc144`)로 찾음.
+- `sg` 번호: `ufshcd`가 W-LU를 device, RPMB, boot 순서로 먼저 붙이므로 RPMB는 항상 `sg1`.
 - `storageproxyd`가 SCSI 오류를 성공으로 넘기는 부분은 AOSP의 문제이므로 고치지 않음.
 - **검증**: Trusty storage 시험(`scripts/trusty_hals_test.sh`), reboot 뒤에도 secure storage의 파일과 Android 잠금이 유지됨, counter가 줄지 않음, 틀린 MAC과 지난 counter의 쓰기가 거절됨, key 재program이 거절됨.
 
 ### 4단계. FMP (raw key)
 
-- **QEMU**: `CAP.CS`, CCAP, crypto capability, configuration array(`0x2000`, slot마다 `0x80`), `FMP_KW_KEYVALID`. AES-256-XTS, data unit 4096. 암호화는 UFS와 host 이미지 사이에서만 하고 guest memory의 원본은 건드리지 않음(bounce buffer). host AES 명령을 쓰는 QEMU 내부 함수 사용.
-- **EL3_Monitor**: `SMC_CMD_FMP`, `SMC_CMD_FMP_RESUME`, `SMC_CMD_SMU`. FMP mode register는 secure에서만 쓸 수 있음.
-- **kernel**: raw key는 GKI 표준 경로(`ufshcd-crypto.c`)가 이미 지원하므로 그것으로 먼저 시도하고, `KEYVALID`처럼 Exynos에만 있는 부분이 필요하면 vendor의 `CONFIG_KEYS_IN_CUSTOM_KEYSLOT` 방식(자체 `blk_crypto_ll_ops`)으로.
+- **QEMU**: patch `0017`(표준 부분)과 `msoc_ufs.c`(FMP). `CAP.CS`, CCAP, crypto capability, configuration array(`0x2000`, slot마다 `0x80`, 32개), key mode register, `FMP_KW_KEYVALID`. AES-256-XTS, data unit 4096. 암호화는 UFS와 host 이미지 사이에서만 하고 guest memory의 원본은 건드리지 않음(bounce buffer). host AES 명령을 쓰는 QEMU 내부 함수 사용.
+- **EL3_Monitor**: `tfa/plat/msoc/msoc_sip_svc.c`. `SMC_CMD_FMP`, `SMC_CMD_FMP_RESUME`, `SMC_CMD_SMU`. FMP mode register는 secure에서만 쓸 수 있고 reset 값은 HW-wrapped key라서, 이 호출 없이는 key slot이 raw key를 받지 않음. 이 register의 offset은 공개된 source에 없어 모델에서 정함.
+- **kernel**: vendor의 `ufs-exynos-fmp.c`를 `CONFIG_KEYS_IN_CUSTOM_KEYSLOT`(raw key)으로 module에 넣음. mode 요청, self-test 확인, resume 뒤 복구는 vendor code가, key slot 쓰기는 GKI 표준 경로(`ufshcd-crypto.c`)가 맡음. vendor의 `program_key` op은 6.18에 없음.
 - **검증**
   - `/data`가 software fallback 없이 FMP로 동작(`/sys/block/sda/queue/crypto`, key slot program log).
   - 알려진 key로 쓴 block의 host 이미지 내용이 독립 구현(Python `cryptography`)의 AES-XTS 결과와 같음. DUN은 64 bit 전체(fscrypt는 상위 32 bit에 inode 번호), 여러 data unit, PRDT 경계를 걸친 buffer 포함.
@@ -144,4 +145,7 @@ UFS의 DMA 속성 bit는 "TZ를 모르는 master의 secure 속성을 TZPC 값으
 |---|---|
 | 계획, Astra 검토 | 완료. 지적 20건을 확인해 위에 반영 |
 | 1단계 | 완료. HS-G5 2 lane, 1 MiB 읽기와 쓰기 약 550 MB/s, 시험 전부 통과 |
-| 2a | 진행 중 |
+| 2a, 2b | 완료. 두 storage의 tamper 시험, VM 구성의 `regress.sh sanity` 통과 |
+| 3단계 | 완료. RPMB 시험(`scripts/ufs_test.sh rpmb`)과 재시작 뒤 유지, Trusty 시험 통과 |
+| 4단계 | 완료. `/data`가 FMP의 key slot으로 암호화되고 Home까지 뜬다. 두 구성의 sanity, 재부팅 뒤 PIN 유지, virtio 구성 확인. 값은 `plan.md` 4절 2026-12-22 |
+| 5단계, 6단계 | 시작 전 |

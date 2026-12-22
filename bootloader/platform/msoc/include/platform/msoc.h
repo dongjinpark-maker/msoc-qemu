@@ -23,6 +23,7 @@
 #define CHIPID_PRO_ID       (CHIPID_BASE + 0x0)
 #define PMU_BASE            (PERIPHERAL_BASE_VIRT + 0x14860000)
 #define PMU_SIZE            (0x00010000)
+#define UFS_HCI_BASE        (PERIPHERAL_BASE_VIRT + 0x38100000)
 
 /* PMU_ALIVE registers (offsets of the Exynos 2600) and RST_STAT bits (names as in the
  * Exynos850 bootloader) */

@@ -65,7 +65,8 @@ AOSP를 빌드하지 않는 동안 Android userspace는 사전 빌드 Cuttlefish
 | 고정 (Android가 보는 장치) | virtio-pci 장치들(블록, 네트워크, GPU, 입력, 콘솔), PCIe ECAM 호스트, PL011 콘솔, GIC(Cuttlefish는 `gic-version=2`를 넘기지만 `msoc`에서는 wrapper가 firmware에 맞춰 3으로 바꾼다. Android는 둘 다 동작), generic timer |
 | 고정 (호스트 쪽 동반 프로세스) | Cuttlefish 호스트 데몬. 일부 HAL(oemlock, Weaver 등)은 virtio-console 포트 너머의 호스트 프로세스와 통신한다. KeyMint와 Gatekeeper는 2026-12-13부터 Trusty의 app을 쓴다(3절 "KeyMint, Gatekeeper, secure storage를 Trusty로") |
 | 변경 가능 | QEMU 머신 정의(메모리 맵, 리셋 벡터, EL3/EL2), 커널 이전 펌웨어 체인, 새로 추가하는 MMIO 장치와 그 `.ko` 드라이버, 커널과 initramfs(교체 가능) |
-| AOSP 빌드 후에만 가능 | Android가 보는 장치 교체(예: virtio-blk → UFS/eMMC), vendor HAL 교체, fstab·partition 구성 변경 |
+| AOSP 빌드 없이 바꾼 것 | 저장 장치(virtio-blk → UFS, 2026-12-22), KeyMint와 Gatekeeper HAL: odm partition, vendor ramdisk, bootconfig로 바꿀 수 있는 범위 |
+| AOSP 빌드 후에만 가능 | 그 밖의 vendor HAL 교체, partition 구성 변경 |
 
 ## 3. 단계별 구성
 
@@ -677,9 +678,10 @@ gatekeeperd ─ binder ── Gatekeeper HAL  /odm/bin/hw/android.hardware.gatek
                           │  TIPC port com.android.trusty.storage.proxy
                           ▼
             storageproxyd  /odm/bin/storageproxyd (tee) ── /data/vendor/ss/0
-                          │  /dev/vport14p1 (virtio serial port "rpmb0")
-                          ▼
-            QEMU chardev socket ── rpmb_dev (host) ── <instance>/msoc_rpmb/RPMB_DATA
+                          │  UFS 구성(2026-12-22부터 기본): /dev/sg1 = UFS의 RPMB unit
+                          │     ── <instance>/msoc_rpmb/ufs_rpmb.img
+                          │  virtio 구성: /dev/vport14p1 (virtio serial port "rpmb0")
+                          ▼     ── rpmb_dev (host) ── <instance>/msoc_rpmb/RPMB_DATA
 ```
 
 | 항목 | 내용 |
@@ -687,9 +689,9 @@ gatekeeperd ─ binder ── Gatekeeper HAL  /odm/bin/hw/android.hardware.gatek
 | HAL 실행 파일 | 세 program 모두 Android 17 release의 소스에서 AOSP 빌드 없이 만든다. KeyMint HAL(interface V5)은 `scripts/keymint_hal_build.sh`(Rust, cargo), Gatekeeper HAL과 `storageproxyd`는 `scripts/gatekeeper_storage_build.sh`(C/C++: Android.bp의 source와 flag, Soong의 전역 flag, Trusty tree의 clang과 NDK r29 sysroot). 쓰는 library(`libbase`, `libgatekeeper`, `libtrusty`, `libfstab`, wakelock, AIDL의 NDK 코드)와 libc++는 정적으로 묶는다. 기기에서 찾는 library는 `libbinder_ndk`, `liblog`, `libc`, `libdl`뿐이라 `/odm/lib64`는 없다. 2026-12-15 전에는 Trusty tree의 Android 16 prebuilt(`qemu_trusty_arm64-target_files-13220976.zip`)의 실행 파일과, 기기에 없는 library 여섯을 `/odm/lib64`에 넣어 썼다 |
 | odm partition | stock odm은 0.5 MiB의 erofs이고 설정 파일과 SELinux 파일만 있다. `scripts/trusty_hals_build.sh`가 stock 내용에 위 파일과 `android/odm-trusty/`의 셋(init rc, `odm_file_contexts`, `ueventd.rc`)을 더해 8 MiB ext4로 다시 만든다(fstab에 odm의 ext4 줄이 원래 있다). `super.img`의 `odm_a`를 `lpadd --replace`로 바꾸고, `build/android/vbmeta.img`에서 odm의 hashtree descriptor만 새것으로 바꿔 다시 서명한다. dm-verity는 그대로 걸린다. vbmeta는 64 KiB로 만든다(cvd가 넘겨받은 vbmeta를 처음 쓸 때 그 자리에서 이 크기로 늘리기 때문에, 처음부터 그 크기여야 file이 바뀌지 않는다. `scripts/vendor_boot_build.sh`의 vbmeta도 같다). 산출물은 `build/android-trusty`(`odm.img`, `super.img`, `vbmeta.img`, cvd에 주는 `product/`) |
 | service 정의 | vendor image와 APEX는 건드리지 않는다. `cvd`에 `--secure_hals=oemlock,host_keymint_secure,host_gatekeeper_secure`를 주면 guest가 host process와 통신하는 HAL package(`com.android.hardware.keymint.rust_cf_remote`, `com.android.hardware.gatekeeper.cf_remote`)를 고르고, 그 package의 VINTF(`IKeyMintDevice`, `ISharedSecret`, `ISecureClock`, `IRemotelyProvisionedComponent`, `IGatekeeper`의 `default`)가 등록된다. init은 이름이 같은 service 정의 가운데 먼저 읽은 것만 쓰고 `/odm/etc/init`을 APEX보다 먼저 읽는다. 그래서 odm의 rc(`android/odm-trusty/init.msoc_trusty.rc`)가 같은 이름(`vendor.keymint-rust`, `vendor.gatekeeper_default`)으로 Trusty HAL을 정의하면 package의 정의는 무시되고(`ignored duplicate definition`) Trusty HAL이 그 interface를 등록한다. host의 `secure_env`는 떠 있지만 guest에서 부르는 쪽이 없다 |
-| SELinux | 정책은 바꾸지 않았다(Enforcing). stock 정책에 `tee`, `hal_keymint_default`, `hal_gatekeeper_default` domain과 `tee_device`, `tee_data_file` 규칙이 이미 있다. 더한 것은 label(`odm_file_contexts`: 실행 파일 셋, `/dev/trusty-ipc-dev0`, `/dev/vport14p1`, `/data/vendor/ss`)과 device node의 소유자·mode(`ueventd.rc`)다. `storageproxyd`의 거부 셋은 그대로 둔다: `/metadata/gsi`의 GSI 표시 검사(읽지 못하면 GSI가 아닌 것으로 본다), `ro.vendor.trusty.storage.fs_ready` 설정(이 기기에서 기다리는 쪽이 없다), Android 17판이 하는 vold 조회(거부되면 Android 16판처럼 `/proc/mounts`로 `/data`의 checkpoint를 본다). 거부는 logd의 auditd가 뜬 뒤에는 logcat에만 남는다 |
+| SELinux | 처음에는 정책을 바꾸지 않았다(Enforcing). 2026-12-22에 UFS용 규칙 하나를 더했다("UFS: 부팅, RPMB, FMP" 절). stock 정책에 `tee`, `hal_keymint_default`, `hal_gatekeeper_default` domain과 `tee_device`, `tee_data_file` 규칙이 이미 있다. 더한 것은 label(`odm_file_contexts`: 실행 파일 셋, `/dev/trusty-ipc-dev0`, `/dev/vport14p1`, `/data/vendor/ss`)과 device node의 소유자·mode(`ueventd.rc`)다. `storageproxyd`의 거부 셋은 그대로 둔다: `/metadata/gsi`의 GSI 표시 검사(읽지 못하면 GSI가 아닌 것으로 본다), `ro.vendor.trusty.storage.fs_ready` 설정(이 기기에서 기다리는 쪽이 없다), Android 17판이 하는 vold 조회(거부되면 Android 16판처럼 `/proc/mounts`로 `/data`의 checkpoint를 본다). 거부는 logd의 auditd가 뜬 뒤에는 logcat에만 남는다 |
 | secure storage | Trusty의 storage app은 저장을 직접 하지 못하고 Android의 `storageproxyd`에 맡긴다. 두 가지가 있다. (1) RPMB: 인증된 쓰기와 write counter가 있는 저장소. tamper-proof file system이 여기 선다. (2) `/data/vendor/ss`의 file: 내용은 Trusty가 암호화하고, 되돌림은 RPMB에 둔 superblock으로 알아챈다 |
-| RPMB | 실제 eMMC/UFS 대신 Trusty tree의 mock 프로그램 `rpmb_dev`(host에서 돈다. Trusty build의 `host_tools/rpmb_dev`)를 쓴다. wrapper가 QEMU 실행마다 띄우고, QEMU에는 virtio serial device를 하나 더 달아(port 이름 `rpmb0`) socket으로 잇는다. 크기는 2048 block(512 KiB), data file은 instance 디렉터리의 `msoc_rpmb/RPMB_DATA`라서 기기를 지우면 `/data`와 함께 없어진다. `config.sh`의 `RPMB_MOCK=0`이면 달지 않는다. `rpmb_dev`는 Trusty tree의 clang에 든 `libc++.so`가 필요해서 `trusty_build.sh`가 `host_tools/lib`에 복사해 두고 wrapper가 그것을 쓴다(`src/trusty`가 없어도 뜬다) |
+| RPMB | UFS 구성은 UFS 장치의 RPMB를 쓴다("UFS: 부팅, RPMB, FMP" 절). virtio 구성은 Trusty tree의 mock 프로그램 `rpmb_dev`(host에서 돈다. Trusty build의 `host_tools/rpmb_dev`)를 쓴다. wrapper가 QEMU 실행마다 띄우고, QEMU에는 virtio serial device를 하나 더 달아(port 이름 `rpmb0`) socket으로 잇는다. 크기는 2048 block(512 KiB), data file은 instance 디렉터리의 `msoc_rpmb/RPMB_DATA`라서 기기를 지우면 `/data`와 함께 없어진다. `config.sh`의 `RPMB_MOCK=0`이면 달지 않는다. `rpmb_dev`는 Trusty tree의 clang에 든 `libc++.so`가 필요해서 `trusty_build.sh`가 `host_tools/lib`에 복사해 두고 wrapper가 그것을 쓴다(`src/trusty`가 없어도 뜬다) |
 | Trusty 설정 | `trusty/project/msoc-trusty-hafnium.mk`: `WITH_HKDF_RPMB_KEY`(RPMB key를 hwkey에서 유도), `STATIC_SYSTEM_STATE_FLAG_PROVISIONING_ALLOWED=1`(key가 없는 RPMB에 첫 연결 때 key를 써 넣는 것을 허용), host tool `rpmb_dev` 빌드 |
 | 선택 | `scripts/s1_launch.sh`가 firmware가 Hafnium + Trusty이고 `scripts/trusty_hals_build.sh --check`가 통과하면 이 구성으로 기기를 만든다. `MSOC_TRUSTY_HALS=0`이면 stock HAL로 만든다. KeyMint 구현이 바뀌면 `/data`의 key를 열 수 없으므로 전환은 기기를 새로 만드는 것으로만 한다 |
 
@@ -697,7 +699,7 @@ gatekeeperd ─ binder ── Gatekeeper HAL  /odm/bin/hw/android.hardware.gatek
 
 **`storageproxyd`가 뜨지 못하면** 첫 부팅이 `vdc cryptfs encryptFstab`에서 출력 없이 멈춘다. KeyMint app이 storage port를 끝없이 기다리고, init은 `vdc`를 기다리느라 service를 다시 띄우지도 log를 내지도 못한다. 이번에 두 번 겪었다. 한 번은 port 이름이 틀려서, 한 번은 `/odm/lib64`에 library가 빠져서다(손으로 돌릴 때는 `/data`의 실행 파일이라 system library가 보여서 드러나지 않았다). QEMU monitor의 `info qtree`에서 `rpmb0` port가 `guest off`이면 `storageproxyd`가 port를 열지 못한 것이다.
 
-**port 이름의 의존.** `/dev/vport14p1`의 14는 그 virtio serial device가 virtio device 가운데 몇 번째인가다. Cuttlefish가 열네 개(virtio0 ~ 13)를 달고 wrapper가 그 뒤에 하나를 더한다. Cuttlefish 쪽 구성이 바뀌어 번호가 달라지면 `android/odm-trusty`의 세 파일을 고쳐야 한다. `scripts/trusty_hals_test.sh`가 port 이름(`rpmb0`)으로 실제 node를 찾아 `storageproxyd`가 그것을 열고 있는지 본다.
+**port 이름의 의존**(virtio 구성). `/dev/vport14p1`의 14는 그 virtio serial device가 virtio device 가운데 몇 번째인가다. Cuttlefish가 열네 개(virtio0 ~ 13)를 달고 wrapper가 그 뒤에 하나를 더한다. Cuttlefish 쪽 구성이 바뀌어 번호가 달라지면 `android/odm-trusty`의 세 파일을 고쳐야 한다. `scripts/trusty_hals_test.sh`가 port 이름(`rpmb0`)으로 실제 node를 찾아 `storageproxyd`가 그것을 열고 있는지 본다.
 
 **확인** (`scripts/trusty_hals_test.sh --reboot`, `logs/311`): 세 service가 `/odm`의 실행 파일로, 해당 domain에서, `/dev/trusty-ipc-dev0`을 연 채 돈다. 다른 KeyMint·Gatekeeper HAL process는 없다. 세 domain의 SELinux 거부는 위 SELinux 줄의 `storageproxyd` 셋뿐이다(2026-12-15까지 시험이 `dmesg`만 봐서 이 셋을 놓쳤다). keystore로 만든 key의 속성이 secure 쪽에서 강제되는 것으로 나오고(`Hardware:` 목록) 서명과 검증이 된다. PIN을 등록하면 맞는 값은 통과하고 틀린 값은 거절되며, host의 RPMB file과 `/data/vendor/ss/0`이 바뀐다. key 작업 두 갈래와 PIN 확인 한 갈래를 동시에 돌려 30건이 모두 성공한다(TIPC client가 셋이어도 응답이 빠지지 않는다). PIN을 둔 채 재부팅하면 user가 잠겨 있고(`RUNNING_LOCKED`), PIN을 넣으면 풀린다(`RUNNING_UNLOCKED`). 이 마지막 항목은 Gatekeeper app이 만든 token을 KeyMint app이 받아들여 user의 storage key를 푸는 경로다.
 
@@ -714,7 +716,7 @@ RSA key 생성(`keystore_cli_v2 generate`) 2.1초, PIN 등록 1.9초, PIN 확인
 
 - **RoT 정보의 출처.** KeyMint app은 verified boot key, lock 상태, boot hash, patch level을 받아야 동작한다. 실제 기기처럼 bootloader가 넘기고 TA는 그 뒤의 변경을 받지 않는다(2026-12-17, P5a): LK의 TEE 세션이 AVB 결과와 boot image header의 값을 `SetBootParams`, `ConfigureBootPatchlevel`로 보낸다(`boot/tee_session.c`). 개발 기기라 값은 key 0, unlocked, `Unverified`다. 그 전에는 HAL이 Android property에서 읽어 넘겼다. VM 구성의 KeyMint는 같은 값을 pvmfw가 검증한 DT에서 받는다.
 - **key의 뿌리.** Trusty의 hwkey와 hwrng는 fake 구현이다(S4 절). RPMB key와 storage 암호화 key가 여기서 나오므로 고정값에서 유도된 key다. SoC의 RoT 블록 모델이 들어갈 자리다.
-- **RPMB는 host의 file이다.** 쓰기 인증과 counter는 Trusty와 mock 사이에서 지켜지지만, host에서 file을 지우거나 예전 것으로 바꾸는 것은 막지 못한다. eMMC/UFS의 RPMB 모델이 아니다.
+- **RPMB는 host의 file이다.** 쓰기 인증과 counter는 Trusty와 mock 사이에서 지켜지지만, host에서 file을 지우거나 예전 것으로 바꾸는 것은 막지 못한다. UFS 구성에서도 장치 안의 상태가 file인 것은 같다.
 - **attestation.** key와 ID는 새 기기마다 `scripts/attestation_provision.sh`로 넣는다(AOSP 도구와 공개된 AOSP test keybox, 2026-12-17). 제품 key가 아니므로 시험용이다. TEE의 TA는 HAL이 넘기는 ID를 거절한다(`Attempt to set attestation IDs externally`). RKP 서버가 없어 odm에서 `remote_provisioning.tee.rkp_only=0`으로 둔다.
 - **정적 link.** HAL 셋은 기기의 `/vendor/lib64`(`libbase` 등)를 쓰지 않아 ABI를 맞출 일이 없다. 대신 그 library에 들어가는 수정은 다시 빌드해야 반영된다.
 - **하지 않은 것.** StrongBox는 없다. Weaver, oemlock, confirmation UI 등 다른 HAL은 Cuttlefish의 것 그대로다. 기기 안에서 factory reset을 해 `/data`만 새것이 된 경우는 시험하지 않았다.
@@ -768,7 +770,7 @@ CTS의 Keystore module에서 ML-DSA 시험 49개가 실패했다(`logs/336`). ML
 | 주소 | 크기 | 내용 | Exynos 2600 대응 |
 |---|---|---|---|
 | `0x0000_0000` | 16 MiB | flash0: boot ROM | iROM |
-| `0x0100_0000` | 16 MiB | flash1: boot storage | 저장 장치의 boot 영역 |
+| `0x0100_0000` | 16 MiB | flash1: boot storage(flash로 부팅할 때만. UFS로 부팅하면 비어 있음) | 저장 장치의 boot 영역 |
 | `0x0202_0000` | 224 MiB | secure RAM(변경 없음): 앞 2 MiB는 firmware, `0x0220_0000`부터 secure OS | iRAM. secure OS는 실제로는 DRAM |
 | `0x0203_B000` | 0x57000 | APM0의 SRAM. AP의 두 world에서 모두 보임 | `esca_phy0_layer` SRAM |
 | `0x0209_2000` | 0x8000 | ASM의 SRAM | `esca_app_layer` SRAM |
@@ -779,6 +781,7 @@ CTS의 Keystore module에서 ML-DSA 시험 49개가 실패했다(`logs/336`). ML
 | `0x1486_0000` | 64 KiB | PMU_ALIVE | PMU_ALIVE |
 | `0x1490_0000` | 4 KiB | RTC_0 중 tick counter(+0x90, 32.768 kHz)만 | `timer_apm` |
 | `0x14CB_0000`, `0x14D5_0000` | 4 KiB | mailbox AP ↔ ASM, AP ↔ APM0 | 모델이 정한 주소(아래) |
+| `0x3800_0000` | 2 MiB | BLK_UFS: `D_TZPC_UFS` `0x3801_0000`, `SYSREG_UFS` `0x3802_0000`, UFS controller `0x3810_0000`부터(`ufs=on`일 때) | `ufs@38100000` |
 | `0x1000_0000` ~ `0x3FFF_FFFF`, `0x6000_0000` ~ `0x6FFF_FFFF`의 나머지 | | `unimplemented-device` | CMU 등 |
 | `0x4000_0000` ~ `0x5FFF_FFFF` | | SoC에 없는 `virt` 장치: platform bus, RTC, fw_cfg, GPIO, secure GPIO(`0x420b_0000`), virtio-mmio(`0x4210_0000`), GICv2m(`0x4230_0000`), PCIe MMIO(`0x4400_0000`), I/O, ECAM | 2600이 비워 둔 범위 |
 | `0x8000_0000` | | DRAM | DRAM |
@@ -798,7 +801,7 @@ CTS의 Keystore module에서 ML-DSA 시험 49개가 실패했다(`logs/336`). ML
 
 - `virt` 장치는 번호를 유지하되 GICv2m 뒤의 SPI는 176 ~ 239, SMMU는 240으로 옮겼다. SoC 번호는 mailbox APM0 → AP 61, ASM → AP 62를 쓴다.
 - AP의 CPU는 8개 그대로이고 affinity만 2600 방식이다(CPU n이 `0x<n>00`). EL3_Monitor의 core 번호 계산과 power domain 표(`tfa/plat/msoc/msoc_topology.c`), Hafnium manifest의 CPU 목록이 이를 따른다.
-- 2600은 SPI를 800번대까지 쓰지만 이 머신은 256개다. 그 범위를 쓰는 block을 넣으려면 QEMU patch가 더 필요하다.
+- SPI는 UFS가 있으면 928개다(UFS가 829번. QEMU patch `0014`), 없으면 256개다.
 
 **sub-system.**
 
@@ -902,6 +905,63 @@ channel 번호가 실제 channel 수 이상이면(FRAMEWORK 등 16번부터) 번
 - single-thread TCG(icount 포함)에서는 동작하지 않는다.
 
 **같이 고친 것.** firmware가 STOP 요청에 답한 뒤에 interrupt를 꺼서, 답 직후에 온 요청을 받는 경우가 있었다. 최고 속도에서는 그 틈이 짧아 시험에 걸리지 않았고 단계 3에서 드러났다. 답하기 전에 끈다(`subsys/esca/ipc.c`).
+
+### UFS: 부팅, RPMB, FMP — 2026-12-22
+
+**구성.** 저장 장치를 virtio-blk에서 Exynos 2600의 UFS로 바꿨다. iROM이 UFS의 boot unit에서 첫 이미지를 읽는 것부터 Android의 disk 셋, Trusty의 RPMB, `/data`의 암호화까지 모두 UFS controller를 지난다. 계획과 결정은 `reports/ufs_plan.md`.
+
+```
+iROM, EPBL (EL3)          LK (EL1)              GKI: ufs-exynos (EL2)            Trusty storage
+  boot unit A / B           LU0 (boot, AVB)       sda, sdb, sdc    /data = f2fs + FMP   └ storageproxyd, /dev/sg1
+        └───────────────────────┴──────────────────────┴───────────────────────────────────┘
+                     BLK_UFS 0x3800_0000: 표준 HCI + Exynos register + FMP
+```
+
+| 구성 요소 | 위치 | 내용 |
+|---|---|---|
+| 표준 controller와 장치 | QEMU `hw/ufs`, `patches/qemu/0013` ~ `0017` | upstream v11.2.0의 것에 boot unit, Exynos용 hook, RPMB(`ufs-rpmb`), inline encryption(`crypto.c`)을 더함 |
+| Exynos 부분 | `machine/hw/arm/msoc_ufs.c` | HCI vendor register, UniPro, PHY의 lock bit, FMP, `SYSREG_UFS`, controller의 DMA 속성(`D_TZPC_UFS`) |
+| iROM, EPBL | `tfa/plat/msoc/msoc_ufs.c` | TF-A의 UFS driver 앞의 초기화와 boot unit 읽기. 어느 storage에서 읽을지는 PMU의 `OM_STAT`로 정함 |
+| EL3_Monitor | `tfa/plat/msoc/msoc_sip_svc.c` | driver가 요청하는 FMP mode 설정(`SMC_CMD_FMP`) |
+| LK | `bootloader/dev/ufs/` | polling driver. unit마다 `bio` 장치(`ufs0`, `ufs1`) |
+| kernel | `modules/ufs_exynos/` → `ufs-exynos-core.ko` | Galaxy S26 source의 host driver, CAL, FMP. first-stage init이 적재. `sg.ko`는 RPMB용 |
+| Android | `android/odm-trusty/`, `scripts/trusty_hals_build.sh` | sdcard 줄을 바꾼 fstab, RPMB 장치 선택, SELinux 규칙 |
+| host | `scripts/qemu-wrap/`, `scripts/disk_sector_size.py` | `STORAGE_SELECT=ufs`, `BOOT_STORAGE_SELECT=ufs`가 기본. UFS는 sector가 4096 byte라 overlay 안의 GPT를 4K 기준으로 다시 씀 |
+
+**unit.**
+
+| unit | 내용 | host 파일 |
+|---|---|---|
+| LU0, LU1, LU2 | OS disk, persistent disk, sdcard | Cuttlefish의 overlay 셋 |
+| LU4, LU5 | boot unit A, B(읽기 전용) | `build/msoc/boot0.img` |
+| RPMB | 16 MiB. key, write counter, data | `<instance>/msoc_rpmb/ufs_rpmb.img` |
+
+**부팅.** iROM이 link를 올리고(HS gear 5, 2 lane) boot unit에서 `fwbl1`, `epbl`을 읽는다. EPBL은 그 link를 이어받아 나머지 slot을 읽는다. slot의 배치와 서명은 flash와 같다. controller는 reset 뒤 secure 상태라서 DMA가 secure 내부 RAM에 닿고, 그동안 non-secure 쪽에서는 register에 접근할 수 없다. EPBL이 controller를 멈춘 뒤 `D_TZPC_UFS`의 bit를 1(non-secure)로 바꿔 넘긴다.
+
+**RPMB.** Trusty의 storage app이 만든 frame을 `storageproxyd`가 `SECURITY PROTOCOL IN/OUT` 명령으로 RPMB unit에 보낸다. 장치는 HMAC-SHA-256과 write counter를 확인하고, key는 한 번만 쓸 수 있다. kernel의 SG_IO 허용 목록에 이 명령이 없어 `storageproxyd`에 `CAP_SYS_RAWIO`를 준다. Trusty 빌드는 virtio 구성과 같은 것을 쓴다(`STORAGE_RPMB_PROTOCOL := UFS`).
+
+**FMP(표준 이름 ICE).** controller가 disk로 가는 data를 AES-256-XTS로 암호화하고 오는 data를 푼다. data unit은 4096 byte, key slot은 32개다.
+
+1. driver가 `SMC_CMD_FMP`로 raw key mode를 요청하면 EL3_Monitor가 FMP의 mode register를 쓴다. reset 값은 HW-wrapped key라서 이 호출이 없으면 slot이 key를 받지 않는다.
+2. f2fs와 dm-default-key가 request에 key와 data unit number(DUN)를 붙인다. kernel의 `ufshcd-crypto.c`가 key를 slot에 쓰고, request의 descriptor에 slot 번호와 DUN을 넣는다.
+3. 모델은 slot의 key로 data를 변환해 host 파일에 쓴다. guest memory의 원본은 그대로다. key가 없는 slot을 가리키면 `INVALID_CRYPTO_CONFIG`로 끝난다. key는 다시 읽을 수 없고, controller가 reset되면 지워진다(kernel이 다시 쓴다).
+
+**2600에서 가져온 것과 모델이 정한 것.**
+
+| 2600 source, 표준에서 | 모델이 정함 |
+|---|---|
+| register 영역의 주소, SPI 829, driver가 쓰는 vendor register, FMP의 self-test와 `KEYVALID` | `D_TZPC_UFS`의 주소(Exynos850의 배치 규칙)와 bit 0의 뜻 |
+| RPMB frame, crypto capability, key slot과 descriptor의 형식(JEDEC) | FMP mode register의 offset(`0xA000`), key slot 수(32) |
+| SMC 번호와 인자 | PHY는 lock bit만. eye monitor, gear별 특성은 없음 |
+
+**시험.** 기기 없이: `scripts/ufs_test.sh`(읽기와 쓰기, 동시 접근, hibernate, RPMB, 암호화. 암호화한 disk 이미지는 host에서 Python `cryptography`로 풀어 비교), QEMU의 `ufs-test`(qtest), `scripts/msoc_tamper_test.sh`(boot unit 변조, `BOOT_STORAGE=flash`로 flash도). 기기에서: `scripts/regress.sh`.
+
+**한계.**
+
+- queue는 single doorbell 하나다. MCQ는 다음 단계다.
+- HW-wrapped key는 없다. `/data`의 key는 kernel memory에 있다.
+- boot unit 선택(`bBootLunEn`)은 저장하지 않는다. QEMU가 다시 뜨면 A다.
+- `D_TZPC_UFS`는 UFS 하나의 bit다. 세 가지 security domain은 정의가 정해지면 같은 자리에 넣는다.
 
 ## 4. 호스트 환경에서 확인된 사실과 우회 (WSL2)
 

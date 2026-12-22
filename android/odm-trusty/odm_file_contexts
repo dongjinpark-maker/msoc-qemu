@@ -2,6 +2,7 @@
 # types are those of the stock policy; only the paths are new.
 /dev/trusty-ipc-dev0                                                              u:object_r:tee_device:s0
 /dev/vport14p1                                                                    u:object_r:tee_device:s0
+/dev/sg1                                                                          u:object_r:tee_device:s0
 /(odm|vendor/odm)/bin/hw/android\.hardware\.security\.keymint-service\.trusty_tee u:object_r:hal_keymint_default_exec:s0
 /(odm|vendor/odm)/bin/hw/android\.hardware\.gatekeeper-service\.trusty            u:object_r:hal_gatekeeper_default_exec:s0
 /(odm|vendor/odm)/bin/storageproxyd                                               u:object_r:tee_exec:s0

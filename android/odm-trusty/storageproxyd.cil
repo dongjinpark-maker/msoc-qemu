@@ -1,0 +1,23 @@
+; What the storage proxy (/odm/bin/storageproxyd, domain tee) needs besides the stock policy
+; when RPMB is the well-known unit of the UFS device. Written as the CIL that Android's policy
+; compiler makes of the macros named here; scripts/trusty_hals_build.sh adds it to the odm part
+; of the policy.
+;
+; SECURITY PROTOCOL IN/OUT through the SCSI generic device: not among the commands that the
+; kernel lets everybody send (scsi_cmd_allowed)
+(allow tee_202604 self (capability (sys_rawio)))
+; binder_use(tee)
+(allow tee_202604 servicemanager_202604 (binder (call transfer)))
+(allow servicemanager_202604 tee_202604 (binder (call transfer)))
+; the wake lock it holds during an RPMB sequence: the AIDL part of wakelock_use(tee)
+(allow tee_202604 system_suspend_server (binder (call transfer)))
+(allow system_suspend_server tee_202604 (binder (transfer)))
+(allow tee_202604 system_suspend_server (fd (use)))
+(allow tee_202604 hal_system_suspend_service_202604 (service_manager (find)))
+; vold tells it when the checkpoint of /data is over: as the stock policy has it for
+; storageproxyd_system
+(allow tee_202604 fwk_vold_service_202604 (service_manager (find)))
+(allow tee_202604 vold_202604 (binder (call transfer)))
+(allow vold_202604 tee_202604 (binder (call transfer)))
+(allow tee_202604 vold_202604 (fd (use)))
+(allow vold_202604 tee_202604 (fd (use)))

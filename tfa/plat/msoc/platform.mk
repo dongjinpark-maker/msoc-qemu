@@ -34,6 +34,7 @@ PLAT_INCLUDES		:=	-Iplat/msoc/include ${PLAT_INCLUDES}
 MSOC_SIGN_ALG		?=	ecdsa-p384
 PLAT_INCLUDES		+=	-I${MSOC_KEY_DIR}
 MSOC_BOOT_SOURCES	:=	plat/msoc/msoc_io_storage.c		\
+				plat/msoc/msoc_ufs.c			\
 				plat/msoc/msoc_image_verify.c		\
 				plat/msoc/msoc_secure_boot.c		\
 				plat/msoc/msoc_memcpy.c
@@ -111,6 +112,9 @@ BL31_SOURCES		:=	$(filter-out ${PLAT_QEMU_COMMON_PATH}/qemu_pm.c,${BL31_SOURCES}
 # CPU affinity values as on the Exynos 2600 (0x<n>00): eight single-core "clusters"
 BL31_SOURCES		:=	$(filter-out ${PLAT_QEMU_COMMON_PATH}/topology.c,${BL31_SOURCES})	\
 				plat/msoc/msoc_topology.c
+
+# Calls of the normal world: key mode of the UFS block's inline encryption (FMP)
+BL31_SOURCES		+=	plat/msoc/msoc_sip_svc.c
 
 # SMCCC TRNG service for the secure OS (Trusty of Android 17 needs it), entropy from RNDR
 TRNG_SUPPORT		:=	1

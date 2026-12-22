@@ -25,6 +25,9 @@ void *part_get_ab(const char *name);
 const char *part_get_name(void *part);
 uint64_t part_get_size_in_bytes(void *part);
 
+/* Name of the block device the partition is on: "virtio<n>" or "ufs<unit>". */
+const char *part_get_disk(void *part);
+
 /* The partition's unique GUID as 16 raw bytes (on-disk order). */
 const uint8_t *part_get_guid(void *part);
 

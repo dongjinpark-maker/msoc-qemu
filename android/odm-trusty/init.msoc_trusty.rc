@@ -24,16 +24,25 @@ service vendor.gatekeeper_default /odm/bin/hw/android.hardware.gatekeeper-servic
     user system
     group system
 
-# The RPMB device is the virtio serial port "rpmb0" that scripts/qemu-wrap adds as the last
-# virtio device on the PCI bus; behind it is the mock program rpmb_dev on the host. The
+# The RPMB device. With the disks on UFS (the bootloader names the controller in
+# ro.boot.boot_devices) it is the device's well-known unit RPMB, reached through the SCSI
+# generic device sg1: the UFS driver adds the well-known units first, in the order device,
+# RPMB, boot. CAP_SYS_RAWIO is for the commands that carry the frames (SECURITY PROTOCOL IN and
+# OUT). With virtio disks it is the virtio serial port "rpmb0" that scripts/qemu-wrap adds as
+# the last virtio device on the PCI bus; behind it is the mock program rpmb_dev on the host. The
 # number in the name is that device's place among the virtio devices: Cuttlefish has
-# fourteen (virtio0 to virtio13), so the port is vport14p1. Started early for RPMB alone,
-# and again when /data is there for Trusty's files.
+# fourteen (virtio0 to virtio13), so the port is vport14p1. The proxy is started early for
+# RPMB alone, and again when /data is there for Trusty's files.
+on early-init && property:ro.boot.boot_devices=38100000.ufs
+    setprop vendor.msoc.rpmb.dev /dev/sg1
+    setprop vendor.msoc.rpmb.type ufs
+
 service storageproxyd /odm/bin/storageproxyd -d /dev/trusty-ipc-dev0 \
-        -r /dev/vport14p1 -p /data/vendor/ss -t virt
+        -r ${vendor.msoc.rpmb.dev:-/dev/vport14p1} -p /data/vendor/ss -t ${vendor.msoc.rpmb.type:-virt}
     class early_hal
     user system
     group system
+    capabilities SYS_RAWIO
 
 on post-fs-data
     mkdir /data/vendor/ss 0770 root system

@@ -15,6 +15,17 @@ BOOTLOADER_SELECT=tfa
 #          GIC version, CPU options and secure OS are fixed when the firmware is built
 #          (MSOC_GIC_VERSION, MSOC_SECURE_OS for tfa_build.sh; result in build/msoc/machine.conf).
 MACHINE_SELECT=msoc
+# Storage (msoc only):
+#   ufs    = the disks are units of the machine's UFS device (S26 host driver in the kernel)
+#   virtio = virtio-blk disks, as Cuttlefish asks for
+STORAGE_SELECT=ufs
+# Where the boot ROM and EPBL read the signed images from (STORAGE_SELECT=ufs only):
+#   ufs   = the boot units A and B of the UFS device
+#   flash = the second flash, as with virtio disks
+BOOT_STORAGE_SELECT=ufs
+# Properties of the UFS controller for a comparison, e.g. "crypto-slots=0" (no FMP: the CPU
+# encrypts /data, in the same format). Read again before every QEMU start. Empty (default) = none.
+UFS_OPTS=
 # Sensor data gate (scripts/sensors_gate.py): 1 = on (default), 0 = QEMU reads Cuttlefish's
 # sensor FIFOs directly, as before 2026-12-11.
 SENSORS_GATE=1

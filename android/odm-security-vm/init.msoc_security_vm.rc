@@ -37,18 +37,28 @@ on init
 #
 # Both start at early-fs, before init's work of fs and post-fs (about 0.9 s here), which the VM
 # does not need: the virt APEX, /dev/kvm and servicemanager are there since early-init and init.
+#
+# The proxy holds a wake lock while it talks to the RPMB unit of the UFS device, so the suspend
+# service (class early_hal as well) comes first.
 on early-fs
+    start system_suspend
     start storageproxyd
     start trusty_security_vm_launcher
 
 on post-fs
     wait_for_prop trusty.security_vm.keymint.ready 1
 
+# the RPMB device: see android/odm-trusty/init.msoc_trusty.rc
+on early-init && property:ro.boot.boot_devices=38100000.ufs
+    setprop vendor.msoc.rpmb.dev /dev/sg1
+    setprop vendor.msoc.rpmb.type ufs
+
 service storageproxyd /odm/bin/storageproxyd -d /dev/trusty-ipc-dev0 \
-        -r /dev/vport14p1 -p /data/vendor/ss -t virt
+        -r ${vendor.msoc.rpmb.dev:-/dev/vport14p1} -p /data/vendor/ss -t ${vendor.msoc.rpmb.type:-virt}
     class early_hal
     user system
     group system
+    capabilities SYS_RAWIO
 
 on post-fs-data
     mkdir /data/vendor/ss 0770 root system

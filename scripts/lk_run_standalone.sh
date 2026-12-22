@@ -18,6 +18,12 @@
 #   QEMU_BIN=<file>            QEMU binary (default build/qemu/qemu-system-aarch64)
 #   MSOC_DIR=<dir>             with BOOT_CHAIN=msoc: directory of rom.bin and boot0.img (default build/msoc)
 #   MSOC_BOOT0=<file>          with BOOT_CHAIN=msoc: boot storage image (default build/msoc/boot0.img)
+#   STORAGE=ufs                with BOOT_CHAIN=msoc: the disks are UFS units 0 and 1 in place of
+#                              virtio-blk (default virtio). The partition tables of build/dev
+#                              are rewritten for the sector size (scripts/disk_sector_size.py)
+#   BOOT_STORAGE=ufs           with STORAGE=ufs: the boot stages are read from the UFS boot units
+#                              4 (A) and 5 (B) in place of the flash (default flash). MSOC_BOOT0
+#                              is unit A, MSOC_BOOT0_B unit B (default: the same file)
 #   MACHINE_OPTS=<options>     appended to -machine, e.g. virtualization=on
 #   QEMU_EXTRA=<arguments>     more QEMU arguments, e.g. "-d int -D /tmp/int.log" for a trace
 #   RESET_STAYS=1              keep QEMU running over a guest reset (default: QEMU exits)
@@ -33,6 +39,9 @@ PROJECT=${LK_PROJECT:-qemu-virt-arm64-android}
 DEV=$ROOT/build/dev
 QEMU=${QEMU_BIN:-$ROOT/build/qemu/qemu-system-aarch64}
 LK_ELF=${LK_ELF:-$ROOT/build/lk/build-$PROJECT/lk.elf}   # LK_ELF: try another build
+STORAGE=${STORAGE:-virtio}
+case "$STORAGE" in ufs) SECTOR=4096 ;; virtio) SECTOR=512 ;; *) echo "STORAGE is ufs or virtio" >&2; exit 1 ;; esac
+$ROOT/scripts/disk_sector_size.py --sector $SECTOR $DEV/os_composite.img $DEV/persistent_composite.img > /dev/null || exit 1
 # fresh overlays every run: the base images stay as they were copied
 $ROOT/build/qemu/qemu-img create -q -f qcow2 -b os_composite.img -F raw $DEV/os_overlay.qcow2
 $ROOT/build/qemu/qemu-img create -q -f qcow2 -b persistent_composite.img -F raw $DEV/persistent_overlay.qcow2
@@ -73,15 +82,30 @@ elif [ "${BOOT_CHAIN:-lk}" = "msoc" ]; then
   MACHINE=msoc,gic-version=$MSOC_GIC_VERSION
   CPU=max${MSOC_CPU_OPTS:+,$MSOC_CPU_OPTS}
   SMP=${MSOC_CPUS:-4}
-  FW=(-bios $MSOC_DIR/rom.bin
-      -drive "if=pflash,unit=1,format=raw,readonly=on,file=${MSOC_BOOT0:-$MSOC_DIR/boot0.img}")
+  BOOT0=${MSOC_BOOT0:-$MSOC_DIR/boot0.img}
+  FW=(-bios $MSOC_DIR/rom.bin)
+  if [ "${BOOT_STORAGE:-flash}" = "ufs" ]; then
+    MACHINE=$MACHINE,boot-storage=ufs
+    FW+=(-drive "if=none,id=boot0a,format=raw,readonly=on,file=$BOOT0"
+         -device ufs-lu,bus=ufs-bus.0,lun=4,boot-lun-id=1,drive=boot0a
+         -drive "if=none,id=boot0b,format=raw,readonly=on,file=${MSOC_BOOT0_B:-$BOOT0}"
+         -device ufs-lu,bus=ufs-bus.0,lun=5,boot-lun-id=2,drive=boot0b)
+  else
+    FW+=(-drive "if=pflash,unit=1,format=raw,readonly=on,file=$BOOT0")
+  fi
 else
   MACHINE=virt,gic-version=2
   FW=(-kernel $LK_ELF -append "keep_bootcon $*")
 fi
+if [ "$STORAGE" = "ufs" ]; then
+  MACHINE=$MACHINE,ufs=on
+  DISK0=ufs-lu,bus=ufs-bus.0,lun=0 DISK1=ufs-lu,bus=ufs-bus.0,lun=1
+else
+  DISK0=virtio-blk-pci-non-transitional DISK1=virtio-blk-pci-non-transitional
+fi
 exec timeout "$SECS" $QEMU -machine $MACHINE${MACHINE_OPTS:+,$MACHINE_OPTS} -cpu ${CPU:-max} -smp ${SMP:-4} -m 4096 \
   -nographic -monitor none ${NO_REBOOT} ${QEMU_EXTRA:-} \
   "${FW[@]}" "${NET[@]}" \
-  -drive file=$DEV/os_overlay.qcow2,if=none,id=d0 -device virtio-blk-pci-non-transitional,drive=d0 \
-  -drive file=$DEV/persistent_overlay.qcow2,if=none,id=d1 -device virtio-blk-pci-non-transitional,drive=d1 \
+  -drive file=$DEV/os_overlay.qcow2,if=none,id=d0 -device $DISK0,drive=d0 \
+  -drive file=$DEV/persistent_overlay.qcow2,if=none,id=d1 -device $DISK1,drive=d1 \
   < /dev/null

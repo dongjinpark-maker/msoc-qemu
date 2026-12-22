@@ -32,6 +32,7 @@ MODULE_DEPS += \
     dev/interrupt/arm_gic \
     dev/power/psci \
     dev/timer/arm_generic \
+    dev/ufs \
     dev/virtio/9p \
     dev/virtio/block \
     dev/virtio/gpu \
@@ -39,6 +40,7 @@ MODULE_DEPS += \
     dev/virtio/rng \
     lib/cbuf \
     lib/cmdline \
+    lib/fdt \
     lib/fdtwalk \
     lib/fs/9p \
 

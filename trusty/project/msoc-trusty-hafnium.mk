@@ -71,8 +71,11 @@ TRUSTY_BUILTIN_USER_TASKS := $(filter-out \
 	trusty/user/app/cast-auth/app, \
 	$(TRUSTY_BUILTIN_USER_TASKS))
 
-# The RPMB device is a program on the host for now (host_tools/rpmb_dev); Android's
-# storageproxyd passes the frames on (scripts/qemu-wrap, architecture.md).
+# The RPMB device is the well-known unit of the UFS device; Android's storageproxyd passes the
+# frames on (architecture.md). With virtio disks it is a program on the host (host_tools/rpmb_dev).
+# UFS wants the number of blocks in a read request, eMMC (the default) a 0 there; the program
+# does not look at the field.
+STORAGE_RPMB_PROTOCOL := UFS
 MODULES += trusty/user/app/storage/rpmb_dev
 
 # Boot-time check of the timer interrupt path under the SPMC. It reports on the console

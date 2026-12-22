@@ -514,11 +514,25 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
 - **부팅 시간**: zygote까지 43 ~ 48 s로 같다. launcher까지는 6회 191 ~ 237 s(중앙값 208 s)로 직전 측정(194 ~ 198 s)보다 길었는데, 측정 중 host에서 다른 세션이 돌았고 교대 측정은 하지 않았다. sub-system core의 thread는 부팅 동안 CPU 시간 0초라 속도 단계가 개입하지 않는다.
 - **찾은 것**: firmware가 STOP에 답한 뒤에 interrupt를 꺼서 답 직후의 요청을 받던 순서 문제. 속도를 낮추자 시험에서 드러났다. 답하기 전에 끄도록 고쳤다.
 
+### 2026-12-22 — storage를 UFS로: 부팅, RPMB, FMP (1 ~ 4단계)
+
+사용자 지시: "4번단계까지 계획을 다시 세우고, astra와 한번 리뷰하고, 구현 시작하자. Android Home이 뜰때까지 진행하는 거다." 계획과 단계별 진행 `reports/ufs_plan.md`, 구성 `architecture.md` 3절.
+
+- **한 것**: Exynos 2600의 UFS block(`msoc_ufs.c`, QEMU patch `0013` ~ `0017`), iROM부터 UFS boot unit으로 부팅, LK의 UFS driver, Galaxy S26의 host driver와 FMP를 GKI module로, disk 셋과 Trusty RPMB를 UFS로, `/data` 암호화를 FMP의 key slot으로(raw key).
+- **결과**: Android Home까지 뜬다. storage 전부가 UFS이고 virtio-blk는 없다.
+  - 두 구성 모두 `regress.sh sanity` 통과(KeyMint createOperation 중앙값 TEE 11.3 ms, VM 99.8 ms). PIN은 재부팅 뒤에도 유지된다(`trusty_hals_test.sh --reboot`). 변조 시험은 UFS와 flash에서, `STORAGE_SELECT=virtio`는 TEE 구성에서 통과.
+  - 부팅(TEE 구성, 재부팅에서 launcher까지): UFS + FMP 183 ~ 190초, UFS + software 암호화 188 ~ 227초, virtio 183 ~ 188초(각 3회). zygote까지는 36.5 ~ 38.2 / 36.2 ~ 39.1 / 34.9 ~ 37.2초. VM 구성은 launcher까지 198 ~ 207초.
+  - 암호화한 순차 쓰기 / 읽기(kernel만 띄운 시험): FMP 1,042 / 1,084 MiB/s, guest의 software 324 / 358 MiB/s.
+  - 한도를 넘은 측정: VM 구성의 새 기기에서 첫 KeyMint 측정이 170.8 ms(한도 170)였다. 바로 이어 잰 120회의 중앙값은 111 ~ 128 ms다. 12-22 밤에는 KeyMint 580 ms(TEE), key 5개에 111초, FMP를 켠 부팅만 60초 느린 결과가 있었다. host에서 다른 작업이 끝난 뒤에는 번갈아 재부팅 6회, key 400개로도 재현되지 않았다. 원인을 따로 확인한 것은 아니다.
+- **알아 둘 것**: UFS는 sector가 4096 byte라 wrapper가 overlay의 GPT를 다시 쓴다. RPMB 명령은 `CAP_SYS_RAWIO`가 필요하다. kernel은 HCE를 올리기 전에 key slot을 쓰므로 slot은 HCE가 내려갈 때 지운다. virtio로 돌아가려면 `config.sh`의 `STORAGE_SELECT=virtio`.
+- **시험**: `scripts/ufs_test.sh`(기기 없이), `scripts/msoc_tamper_test.sh`(UFS와 flash), `scripts/regress.sh`.
+- **남은 것**: MCQ와 queue별 SPI(5단계), 정리(6단계). HW-wrapped key는 승인 전.
+
 ## 5. 현재 상태와 다음 할 일
 
-- **다음 작업**: sub-system 계획의 다음 순서(`reports/subsystem_apm_plan.md` 4절): CMU 모델과 DVFS(속도 단계 자체는 있고 sub-system core는 512 MHz 고정), RoT sub-system(시작 전 인터뷰, SPI 256개 한계 해결 필요), power gating, sleep. APM sub-system은 2026-12-20에 IPC 성립까지 끝났다(4절). 조사는 `reports/subsystem_apm_findings.md`.
-- **현재**: S1, S2, S3a~S3f, S4, S5 완료. normal world의 FF-A 호출(direct request, memory sharing, notification), Trusty를 Hafnium의 partition으로, kernel의 Trusty driver와 TIPC, Trusty driver의 부팅 때 자동 로드(2026-12-12 Codex 리뷰 반영), Android의 KeyMint와 Gatekeeper가 Trusty의 app을 사용하는 것까지 동작한다. 2026-12-15부터 Trusty tree와 HAL 셋(KeyMint V5, Gatekeeper, `storageproxyd`)이 모두 Android 17 release이고, CTS Keystore module은 TEE 구성에서 통과 1,362, 실패 3이다(2026-12-17). security VM 구성(pKVM pVM의 KeyMint·Gatekeeper)은 P0 ~ P4, P1b, P5a ~ P5c까지 끝났다. CPU는 8개, GIC는 v3, 서명은 ECDSA P-384가 기본이다. 저장 장치 안의 RPMB 모델은 보류다(Trusty의 storage는 host의 RPMB mock을 쓴다). 예전 기록에 나오는 tag(`s1-done` 등)는 저장소에 없다.
-- **기기 구성**: `scripts/qemu-wrap/config.sh`: `QEMU_SELECT=built`, `BOOTLOADER_SELECT=tfa`, `MACHINE_SELECT=msoc`, `SENSORS_GATE=1`, `QEMU_RAM=memfd`, `QEMU_PROFILE=0`, `QEMU_SMP=`(비움), `RPMB_MOCK=1`. CPU는 8개(`build/msoc/machine.conf`의 `MSOC_CPUS=8`). `msoc`는 boot ROM(`build/msoc/rom.bin`) + ECDSA P-384로 서명된 boot storage(`build/msoc/boot0.img`)로 부팅하고(iROM → BL1 → EPBL → BL2 → EL3_Monitor → LK), kernel은 EL2에서 시작해 pKVM을 초기화한다. secure world는 firmware를 빌드할 때 고른다.
+- **다음 작업**: UFS의 5단계(MCQ)와 6단계(`reports/ufs_plan.md`). 그 뒤는 사용자와 정한다: sub-system 계획의 다음 순서(`reports/subsystem_apm_plan.md` 4절): CMU 모델과 DVFS(속도 단계 자체는 있고 sub-system core는 512 MHz 고정), RoT sub-system(시작 전 인터뷰), power gating, sleep. APM sub-system은 2026-12-20에 IPC 성립까지 끝났다(4절). 조사는 `reports/subsystem_apm_findings.md`.
+- **현재**: S1, S2, S3a~S3f, S4, S5 완료. normal world의 FF-A 호출(direct request, memory sharing, notification), Trusty를 Hafnium의 partition으로, kernel의 Trusty driver와 TIPC, Trusty driver의 부팅 때 자동 로드(2026-12-12 Codex 리뷰 반영), Android의 KeyMint와 Gatekeeper가 Trusty의 app을 사용하는 것까지 동작한다. 2026-12-15부터 Trusty tree와 HAL 셋(KeyMint V5, Gatekeeper, `storageproxyd`)이 모두 Android 17 release이고, CTS Keystore module은 TEE 구성에서 통과 1,362, 실패 3이다(2026-12-17). security VM 구성(pKVM pVM의 KeyMint·Gatekeeper)은 P0 ~ P4, P1b, P5a ~ P5c까지 끝났다. CPU는 8개, GIC는 v3, 서명은 ECDSA P-384가 기본이다. 저장 장치는 UFS이고(2026-12-22), Trusty의 storage는 UFS의 RPMB를, `/data` 암호화는 FMP를 쓴다. 예전 기록에 나오는 tag(`s1-done` 등)는 저장소에 없다.
+- **기기 구성**: `scripts/qemu-wrap/config.sh`: `QEMU_SELECT=built`, `BOOTLOADER_SELECT=tfa`, `MACHINE_SELECT=msoc`, `STORAGE_SELECT=ufs`, `BOOT_STORAGE_SELECT=ufs`, `SENSORS_GATE=1`, `QEMU_RAM=memfd`, `QEMU_PROFILE=0`, `QEMU_SMP=`(비움), `RPMB_MOCK=1`(virtio 구성에서만 쓰임). CPU는 8개(`build/msoc/machine.conf`의 `MSOC_CPUS=8`). `msoc`는 boot ROM(`build/msoc/rom.bin`) + ECDSA P-384로 서명된 boot storage(`build/msoc/boot0.img`)로 부팅하고(iROM → BL1 → EPBL → BL2 → EL3_Monitor → LK), kernel은 EL2에서 시작해 pKVM을 초기화한다. secure world는 firmware를 빌드할 때 고른다.
 
   | `scripts/tfa_build.sh msoc` 앞에 주는 값 | secure world | 비고 |
   |---|---|---|
@@ -528,7 +542,7 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
   | (없음) | EL3_Monitor만 | S3f까지의 구성 |
 
   값을 바꾸면 기기를 내린 뒤 다시 빌드하고 다시 띄운다. `MACHINE_SELECT=virt`로 바꾸면 S3d 구성이다.
-- **기기 상태** (2026-12-19 16:10): 기기가 떠 있다(15:55 새로 만듦, QEMU v11.1.4, security VM 구성, attestation key 넣고 재부팅함, vCPU 8개). firmware와 VM payload는 12-19의 Trusty patch(호출 시간, handover 대기)가 든 build다. 이미지 셋은 둘 다 최신이라 다시 빌드하지 않고 바꿀 수 있다.
+- **기기 상태** (2026-12-23 00:40): 기기가 떠 있다(12-23 00:22에 새로 만듦, security VM 구성, UFS boot unit으로 부팅, attestation key 넣고 재부팅함, vCPU 8개). 이미지 셋은 둘 다 UFS 4단계의 것이라 다시 빌드하지 않고 바꿀 수 있다.
   - VM 구성(`build/android-secvm`): `MSOC_TRUSTY_HALS_OUT=$PWD/build/android-secvm scripts/s1_launch.sh`
   - TEE 구성(`build/android-trusty`, 기본): `scripts/s1_launch.sh`
   - 새 기기마다 `scripts/attestation_provision.sh` 뒤 `adb reboot`. 내릴 때 상태를 남기려면 `cvd stop`, 올릴 때는 만들 때와 같은 flag를 준 `cvd start`(4절 "부팅 시간 확인과 `cvd start`").
@@ -543,7 +557,7 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
 - **요약**: [프로젝트 요약](overview/brief/index.html)(2026-12-15, 12-16에 security VM 구성 추가, 12-20에 Exynos 2600 memory map과 always-on sub-system 반영). 전문가가 한 장으로 볼 수 있게 구성, 주요 성과, 해결한 이슈, 현재 한계, 다음 단계만 담았다. 사용자 지시: "Overview의 자료는 너무 장황하다". claude.ai에는 따로 artifact로 게시했다(아래 6절 `overview/`). 예전 자료(Boot Explorer, 발표 자료 `briefing/`, SoC 실습 페이지, 그 게시 script와 artifact)는 같은 날 지웠다(사용자 지시: "기존 자료는 삭제하자"). git의 `dfde1f1`까지 남아 있다.
 - **다음에 할 수 있는 일** (순서는 사용자와 정한다):
   1. Trusty driver 위의 다음 단계: `trusty-log`(Trusty log를 kernel log로), 여러 client 동시 사용에서의 응답 유실 원인 확인(4절. KeyMint·Gatekeeper·storage를 함께 쓰는 시험에서는 나오지 않았다). KeyMint / Gatekeeper는 2026-12-13에 Trusty로 옮겼다. attestation provisioning과 bootloader가 넘기는 RoT는 2026-12-17에 했다(4절 P5a·b·c).
-  2. RoT placeholder: RPMB 모델로 lock state와 rollback index 저장. Trusty의 secure storage는 지금 host의 RPMB mock 위에 서 있다(저장 장치 모델 안의 RPMB가 아니다).
+  2. RoT placeholder: RPMB로 lock state와 rollback index 저장(RPMB 자체는 2026-12-22에 UFS 모델 안에 생겼다).
   3. test partition과 Trusty를 함께 올리는 구성(partition 2개). 지금은 firmware를 다시 빌드해 둘 중 하나를 고른다.
   4. 부팅 관련 HW 블록 모델(원래 목표의 다음 단계). BL1(`tfa/plat/msoc/stage_stub.S`, jump만 한다)과 BL2(`tfa/plat/msoc/bl2_dummy.S`, 할 일 없이 돌아간다)에 실제 일(BL1의 EPBL load와 검증, clock·PMIC·DRAM 초기화)을 넣는 것도 여기에 묶는다.
   5. pKVM pVM으로 security VM(Trusty in pVM: KeyMint·Gatekeeper·AuthMgr-FE) 띄우기. 조사와 단계별 계획은 [reports/pkvm_security_vm.md](reports/pkvm_security_vm.md)(2026-12-15, 사용자 지시 "pKVM이 pVM으로 security VM을 띄우는 것을 조사하고, 지원 계획 세우자"). 그날 `cvd_1`에서 속성만 runtime에 넣고 u-boot를 일반 VM, pVM(pvmfw 없이), pVM + guest FF-A로 띄워 셋 다 정상 종료를 확인했다(기록은 그 문서 4절). 계획 순서: P0 부팅 속성 → P1a pvmfw(개발 경로) → P2 VM↔TEE(virtio-msg over FF-A, Hafnium) → P3 security VM(placeholder trusted HAL) → P4 TEE trusted HAL → P1b·P5 bootloader pvmfw 적재와 RoT(4번과 같은 축). P5d(DICE의 뿌리, lock 상태)만 남았다.
@@ -672,13 +686,14 @@ cvd fleet                       # 기기 상태
 - `bootloader/`: LK overlay. 프로젝트가 만드는 부트로더 코드 전부가 여기 있다(`architecture.md` "S3b~S3c"). `platform/msoc`는 `msoc` 머신용 LK 플랫폼
 - `scripts/qprof/`: QEMU 표본 profiler(`qprof.c`), 보고서(`qprof_report.py`), monitor 질의(`qemu_info.py`). `scripts/fw_time.py`, `scripts/boot_timeline.py`, `scripts/fw_crypto_test.py`는 `architecture.md` 5절
 - `tests/fw_crypto/`: firmware의 SHA-384, P-384 검증 code를 host에서 돌리는 driver와 Mbed TLS host 설정
-- `machine/`: QEMU 머신 소스(`hw/arm/msoc.c`, sub-system 모델 `msoc_subsys.c`, `msoc_mbox.c`, `msoc_pmu.c`, `include/hw/arm/msoc.h`). `src/qemu` 안으로 symlink
+- `machine/`: QEMU 머신 소스(`hw/arm/msoc.c`, UFS block `msoc_ufs.c`, sub-system 모델 `msoc_subsys.c`, `msoc_mbox.c`, `msoc_pmu.c`, `include/hw/arm/msoc.h`). `src/qemu` 안으로 symlink
 - `subsys/esca/`: always-on sub-system(APM0, ASM)의 ESCA firmware. `scripts/esca_fw_build.sh`
+- `tests/ufs/`: UFS 시험의 init(`scripts/ufs_test.sh`)
 - `tests/subsys/`: sub-system 모델과 ESCA firmware의 qtest(`scripts/subsys_test.sh`)
 - `tfa/`: TF-A 플랫폼(`plat/msoc`). `src/tfa` 안으로 symlink
 - `trusty/project/`: Hafnium 구성용 Trusty project 파일(`msoc-trusty-hafnium.mk`, `src/trusty` 안으로 symlink)과 Trusty를 partition으로 쓸 때의 manifest(`msoc-hafnium/`), Trusty image에 들어가는 부팅 자가 시험 module(`msoc-selftest/`)
 - `secure/testsp/`: Hafnium 아래에서 도는 test partition(소스, manifest)
-- `modules/<name>/`: kernel module 소스(`Kbuild` 포함) 또는 `module.conf`(kernel tree의 driver를 module로 빌드, 의존 관계). `msoc_test`(sample), `arm_ffa`(kernel의 FF-A driver), `msoc_ffa_test`(test partition의 FF-A client), `msoc_trusty_test`(Trusty partition의 FF-A client), `trusty`(Trusty의 Linux driver. 소스는 `src/kernel/trusty-modules`, `module.conf`의 `EXT_SRC`)
+- `modules/<name>/`: kernel module 소스(`Kbuild` 포함) 또는 `module.conf`(kernel tree의 driver를 module로 빌드, 의존 관계). `msoc_test`(sample), `arm_ffa`(kernel의 FF-A driver), `msoc_ffa_test`(test partition의 FF-A client), `msoc_trusty_test`(Trusty partition의 FF-A client), `trusty`(Trusty의 Linux driver. 소스는 `src/kernel/trusty-modules`, `module.conf`의 `EXT_SRC`), `esca`(ESCA driver), `ufs_exynos`(UFS host driver와 FMP), `sg`(kernel tree의 SCSI generic driver. RPMB용)
 - `android/odm-trusty/`: KeyMint, Gatekeeper를 Trusty로 돌릴 때 odm partition에 넣는 파일(init rc, SELinux label, device node 권한). `scripts/trusty_hals_build.sh`가 쓴다
 - `apps/<name>/`: test program 소스. 같은 이름의 module이 있으면 그 디렉터리의 header를 같이 쓴다
 - `patches/`: `src/` 아래 upstream 트리에 적용하는 패치(`patches/<name>/*.patch`). `patches/trusty-external-hafnium/`은 `src/trusty/external/hafnium`에 적용한다(`scripts/trusty_fetch.sh`). `patches/kernel-trusty-modules/`는 `src/kernel/trusty-modules`에(`scripts/kernel_fetch.sh`), `patches/qemu/`는 `src/qemu`에(`scripts/src_fetch.sh`) 적용한다

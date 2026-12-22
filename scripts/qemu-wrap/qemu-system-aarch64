@@ -33,7 +33,8 @@
 #  5. Machine selection (MACHINE_SELECT). With msoc, "-machine virt,..." becomes
 #     "-machine msoc,..." (the project's machine type, in the source-built QEMU only),
 #     "-bios" points at its boot ROM (build/msoc/rom.bin) and the boot storage image
-#     (build/msoc/boot0.img, signed BL1/EPBL/BL2/EL3_Monitor/secure OS/LK) is added as the second flash. msoc
+#     (build/msoc/boot0.img, signed BL1/EPBL/BL2/EL3_Monitor/secure OS/LK) is added: as the UFS
+#     device's boot units (item 13) or as the second flash. msoc
 #     always boots through TF-A, whatever BOOTLOADER_SELECT says. The GIC version and extra
 #     CPU options come from build/msoc/machine.conf, which scripts/tfa_build.sh msoc writes
 #     next to the images, so machine and firmware agree.
@@ -58,8 +59,11 @@
 #     before every QEMU start like QEMU_PROFILE. Not more than the firmware supports
 #     (MSOC_CPUS). Leave it empty for normal use.
 #
-# 10. RPMB device for Trusty's secure storage (RPMB_MOCK=1, msoc only). The device is the
-#     program rpmb_dev of the Trusty build (host_tools/rpmb_dev) with its data in the
+# 10. RPMB device for Trusty's secure storage (msoc only). With UFS storage it is the well-known
+#     unit RPMB of the UFS device ("ufs-rpmb", 16 MiB), with its data in msoc_rpmb/ufs_rpmb.img
+#     of the instance directory, so it lives as long as the device's /data. A new file is a
+#     device whose key has not been programmed; Trusty does that.
+#     With virtio disks (and RPMB_MOCK=1) the device is the program rpmb_dev of the Trusty build (host_tools/rpmb_dev) with its data in the
 #     instance directory, so it lives as long as the device's /data. QEMU gets one more
 #     virtio serial device, after all the others, with the port "rpmb0"; Android's
 #     storageproxyd passes Trusty's RPMB frames through it (/dev/vport14p1 in
@@ -72,8 +76,20 @@
 #     logs/qemu_plugin.log (scripts/rtrace, the exception level trace). Read again before every
 #     QEMU start, like QEMU_GDB.
 #
+# 13. Storage (STORAGE_SELECT, msoc only). With ufs, the machine gets its UFS controller
+#     (",ufs=on") and Cuttlefish's three virtio-blk disks become the UFS units 0 (OS disk), 1
+#     (persistent disk) and 2 (sdcard). The partition tables of the disks count in sectors, 512
+#     bytes on virtio-blk and 4096 on UFS: scripts/disk_sector_size.py writes the one that fits
+#     before QEMU starts (it does nothing when it is there already; the first change to 4096
+#     also formats the sdcard).
+#     With BOOT_STORAGE_SELECT=ufs (default) the boot ROM reads the signed images from the UFS
+#     device too: units 4 and 5 are its boot units A and B, both with build/msoc/boot0.img,
+#     read only (",boot-storage=ufs"). With flash, or with virtio disks, the image is the
+#     second flash.
+#
 # Settings: scripts/qemu-wrap/config.sh (QEMU_SELECT, BOOTLOADER_SELECT, MACHINE_SELECT,
-# QEMU_CPU_OVERRIDE, QEMU_RAM, QEMU_PROFILE, QEMU_SMP, RPMB_MOCK, QEMU_GDB, QEMU_PLUGIN).
+# STORAGE_SELECT, BOOT_STORAGE_SELECT, UFS_OPTS, QEMU_CPU_OVERRIDE, QEMU_RAM, QEMU_PROFILE, QEMU_SMP, RPMB_MOCK, QEMU_GDB,
+# QEMU_PLUGIN).
 # QEMU_REAL in the environment overrides the selection when the script is run by hand.
 ROOT=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)   # the repository
 # scripts/qemu-wrap/config.sh selects the QEMU binary (QEMU_SELECT=bundled|built) and may set
@@ -102,7 +118,13 @@ inst=""
 LOG="$ROOT/logs/qemu_wrap.log"
 export LD_LIBRARY_PATH="$ROOT/cf/hostlibs/root/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
+STORAGE=virtio
+[ "${MACHINE_SELECT:-virt}" = "msoc" ] && STORAGE=${STORAGE_SELECT:-virtio}
+BOOT_STORAGE=flash
+[ "$STORAGE" = "ufs" ] && BOOT_STORAGE=${BOOT_STORAGE_SELECT:-ufs}
+
 args=()
+disks=()      # the disk images (qcow2 overlays), in Cuttlefish's order: OS, persistent, sdcard
 prev=""
 cid=""
 d=""
@@ -121,6 +143,7 @@ for a in "$@"; do
       # Cuttlefish asks for a GICv2. msoc runs with the version its firmware is built for
       # (GICv3 by default; pKVM does not support a GICv2 host).
       a="msoc${a#virt}"; a="${a/gic-version=2/gic-version=$MSOC_GIC_VERSION}"
+      [ "$STORAGE" = "ufs" ] && a="$a,ufs=on,boot-storage=$BOOT_STORAGE"
     fi
   elif [ "${BOOTLOADER_SELECT:-uboot}" = "lk" ]; then
     if [ "$prev" = "-bios" ]; then
@@ -145,6 +168,13 @@ for a in "$@"; do
     done
     a="$m"
   fi
+  if [ "$prev" = "-drive" ] && [[ "$a" == file=*,id=drive-virtio-disk[0-9]* ]]; then
+    f="${a#file=}"; disks+=("${f%%,*}")
+  fi
+  if [ "$prev" = "-device" ] && [ "$STORAGE" = "ufs" ] && [[ "$a" == virtio-blk-pci*,drive=drive-virtio-disk[0-9]* ]]; then
+    n="${a##*drive=drive-virtio-disk}"; n="${n%%,*}"
+    a="ufs-lu,bus=ufs-bus.0,drive=drive-virtio-disk$n,lun=$n"
+  fi
   if [ "$prev" = "-device" ] && [[ "$a" == vhost-vsock-pci-non-transitional,guest-cid=* ]] && [ ! -e /dev/vhost-vsock ]; then
     cid="${a##*guest-cid=}"; cid="${cid%%,*}"
     d="/tmp/cf_vhu_vsock_${cid}"
@@ -157,18 +187,46 @@ for a in "$@"; do
   args+=("$a")
   prev="$a"
 done
-# msoc: the boot ROM (-bios, flash0) reads the signed images from the boot storage (flash1)
+# msoc: the boot ROM (-bios, flash0) reads the signed images from the boot storage: the UFS
+# device's boot units, or flash1
 if [ "${MACHINE_SELECT:-virt}" = "msoc" ]; then
-  args+=("-drive" "if=pflash,unit=1,format=raw,readonly=on,file=$MSOC_BOOT0")
+  if [ "$BOOT_STORAGE" = "ufs" ]; then
+    args+=("-drive" "if=none,id=boot0a,format=raw,readonly=on,file=$MSOC_BOOT0"
+           "-device" "ufs-lu,bus=ufs-bus.0,drive=boot0a,lun=4,boot-lun-id=1"
+           "-drive" "if=none,id=boot0b,format=raw,readonly=on,file=$MSOC_BOOT0"
+           "-device" "ufs-lu,bus=ufs-bus.0,drive=boot0b,lun=5,boot-lun-id=2")
+  else
+    args+=("-drive" "if=pflash,unit=1,format=raw,readonly=on,file=$MSOC_BOOT0")
+  fi
 fi
 
-# RPMB mock: the last virtio device, so that the others keep their places
+# RPMB: the UFS device's unit, or the mock as the last virtio device, so that the others keep
+# their places
 rpmb_data=""
-if [ -n "$cid" ] && [ -n "$inst" ] && [ "${MACHINE_SELECT:-virt}" = "msoc" ] && [ "${RPMB_MOCK:-1}" = "1" ] && [ -x "$RPMBD" ]; then
+if [ -n "$inst" ] && [ "$STORAGE" = "ufs" ]; then
+  rpmb="$inst/msoc_rpmb/ufs_rpmb.img"
+  if [ ! -s "$rpmb" ]; then
+    mkdir -p "$(dirname "$rpmb")"
+    truncate -s $((16 * 1024 * 1024 + 4096)) "$rpmb"      # 4 KiB for the key and the counter
+    echo "$(date '+%F %T') new UFS RPMB $rpmb" >> "$LOG"
+  fi
+  args+=("-drive" "if=none,id=msoc-rpmb,format=raw,file=$rpmb"
+         "-device" "ufs-rpmb,bus=ufs-bus.0,drive=msoc-rpmb")
+elif [ -n "$cid" ] && [ -n "$inst" ] && [ "${MACHINE_SELECT:-virt}" = "msoc" ] && [ "${RPMB_MOCK:-1}" = "1" ] && [ -x "$RPMBD" ]; then
   rpmb_data="$inst/msoc_rpmb/RPMB_DATA"
   args+=("-chardev" "socket,id=rpmb0,path=$d/rpmb.sock"
          "-device" "virtio-serial-pci-non-transitional,id=msoc-rpmb,max_ports=2"
          "-device" "virtserialport,bus=msoc-rpmb.0,chardev=rpmb0,name=rpmb0")
+fi
+
+# The disks' partition tables for the sector size of the storage
+if [ "${MACHINE_SELECT:-virt}" = "msoc" ] && [ ${#disks[@]} -eq 3 ]; then
+  if [ "$STORAGE" = "ufs" ]; then sector=4096; else sector=512; fi
+  if ! out=$("$ROOT/scripts/disk_sector_size.py" --sector $sector --sdcard "${disks[2]}" "${disks[0]}" "${disks[1]}" 2>&1); then
+    echo "$(date '+%F %T') partition tables for $STORAGE failed: $out" | tee -a "$LOG" >&2
+    exit 1
+  fi
+  echo "$(date '+%F %T') storage $STORAGE: $(tr '\n' ';' <<< "$out")" >> "$LOG"
 fi
 
 # Sensor channels: remember Cuttlefish's FIFOs and point QEMU at the gate's.
@@ -258,6 +316,11 @@ while true; do
     [1-9][0-9][0-9][0-9]|[1-9][0-9][0-9][0-9][0-9]) run_args+=("-gdb" "tcp:127.0.0.1:$gdbp") ;;
     *) gdbp="" ;;
   esac
+  # properties of the UFS controller (UFS_OPTS=<name>=<value>[,...])
+  uopts=""
+  [ "$STORAGE" = "ufs" ] && uopts=$(. "$ROOT/scripts/qemu-wrap/config.sh" 2>/dev/null; echo "${UFS_OPTS:-}")
+  IFS=, read -ra uo <<< "$uopts"
+  for o in ${uo[@]+"${uo[@]}"}; do [ -n "$o" ] && run_args+=("-global" "msoc-ufs.$o"); done
   # TCG plugin (QEMU_PLUGIN=<file>[,<argument>...])
   plug=$(. "$ROOT/scripts/qemu-wrap/config.sh" 2>/dev/null; echo "${QEMU_PLUGIN:-}")
   [ -n "$plug" ] && [ -f "${plug%%,*}" ] && run_args+=("-plugin" "$plug" "-d" "plugin" "-D" "$ROOT/logs/qemu_plugin.log")
@@ -274,7 +337,7 @@ while true; do
   qpid=$!
   "$ROOT/scripts/qemu_reset_watch.py" --dir "$d" --qemu-pid "$qpid" --wrapper-pid $$ >> "$ROOT/logs/vhost_device_vsock.log" 2>&1 < /dev/null &
   wpid=$!
-  echo "$(date '+%F %T') run #$n: qemu pid=$qpid vsock daemon pid=$dpid cid=$cid dir=$d${smp:+ QEMU_SMP=$smp}${gdbp:+ gdb=127.0.0.1:$gdbp}${plug:+ plugin=${plug%%,*}}${rpid:+ rpmb_dev pid=$rpid}" >> "$LOG"
+  echo "$(date '+%F %T') run #$n: qemu pid=$qpid vsock daemon pid=$dpid cid=$cid dir=$d${smp:+ QEMU_SMP=$smp}${uopts:+ UFS_OPTS=$uopts}${gdbp:+ gdb=127.0.0.1:$gdbp}${plug:+ plugin=${plug%%,*}}${rpid:+ rpmb_dev pid=$rpid}" >> "$LOG"
   wait "$qpid"; rc=$?
   kill "$dpid" "$wpid" $rpid 2>/dev/null; wait "$dpid" "$wpid" $rpid 2>/dev/null
   if [ -f "$d/restart" ]; then

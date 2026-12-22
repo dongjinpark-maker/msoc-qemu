@@ -125,6 +125,9 @@
 
 /* Power management unit: software reset */
 #define MSOC_PMU_BASE			0x14860000
+/* boot storage, from the operating mode pins: 0 flash, 1 UFS */
+#define MSOC_PMU_OM_STAT		0x0
+#define MSOC_OM_STAT_UFS		U(1)
 #define MSOC_PMU_SYSTEM_CONFIGURATION	(MSOC_PMU_BASE + 0x3c00)
 #define MSOC_PMU_SWRESET_SYSTEM		(1U << 1)
 
@@ -241,7 +244,7 @@
 
 #define PLAT_PHY_ADDR_SPACE_SIZE	(1ULL << 32)
 #define PLAT_VIRT_ADDR_SPACE_SIZE	(1ULL << 32)
-#define MAX_MMAP_REGIONS		(13 + MAX_MMAP_REGIONS_SPMC)
+#define MAX_MMAP_REGIONS		(14 + MAX_MMAP_REGIONS_SPMC)
 #define MAX_XLAT_TABLES			(6 + MAX_XLAT_TABLES_SPMC)
 #define MAX_IO_DEVICES			4
 #define MAX_IO_HANDLES			4
@@ -277,6 +280,20 @@
 /* devices inherited from the virt machine: secure GPIO */
 #define DEVICE1_BASE			0x42000000
 #define DEVICE1_SIZE			0x00200000
+/* BLK_UFS: controller and D_TZPC_UFS */
+#define DEVICE2_BASE			0x38000000
+#define DEVICE2_SIZE			0x00200000
+
+/*
+ * UFS. D_TZPC_UFS, DECPROT0 bit 0: the TrustZone attribute of the controller, 0 secure (out
+ * of reset when the machine boots from UFS), 1 non-secure (machine/hw/arm/msoc_ufs.c).
+ */
+#define MSOC_UFS_HCI_BASE		0x38100000
+#define MSOC_D_TZPC_UFS_BASE		0x38010000
+#define MSOC_TZPC_DECPROT0SET		0x204
+#define MSOC_TZPC_UFS_NONSECURE		BIT_32(0)
+/* FMP: which keys the key slots take, 0 wrapped by hardware (out of reset), 1 raw */
+#define MSOC_UFS_FMP_KWMODE		0x381BA000
 
 /*
  * GIC related constants

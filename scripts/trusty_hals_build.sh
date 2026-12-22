@@ -45,6 +45,8 @@
 #   (androidboot.vendor.apex...:=none).
 #
 # Both:
+#   odm       the rules storageproxyd needs for RPMB on UFS (android/odm-trusty/storageproxyd.cil)
+#             in the odm policy, and the precompiled policy made again from it (step 2b)
 #   super     the stock super.img with odm_a (and system_ext_a) replaced
 #   vbmeta    the vbmeta of scripts/vendor_boot_build.sh with the hashtree of the new odm
 #
@@ -84,13 +86,13 @@ inputs() {   # <configuration>
   ( cd $ROOT && sha256sum scripts/trusty_hals_build.sh android/odm-trusty/* android/secretkeeper/* \
       ${AB#$ROOT/}/vbmeta.img ${KEY#$ROOT/} )
   stat -c '%s %Y %n' $CF/super.img
-  sha256sum $SPD $SKHAL
+  sha256sum $SPD $SKHAL $SECILC
   if [ "$1" = tee ]; then
     sha256sum $KMHAL $GKHAL
   else
     ( cd $ROOT && sha256sum android/odm-security-vm/* )
     sha256sum $LAUNCHER $VMKMHAL $HWCRYPTO $PAYLOAD/trusty_security_vm.elf $PAYLOAD/security_vm_instance_id \
-      $CF/vbmeta_system.img $SECILC
+      $CF/vbmeta_system.img
   fi
 }
 
@@ -238,6 +240,21 @@ odm/bin/storageproxyd                                                       tee_
 odm/etc/init                                                                vendor_configs_file          0 0    755
 odm/etc/ueventd.rc                                                          vendor_configs_file          0 0    644
 EOF
+# The stock fstab with one line more: vold's sdcard on UFS unit 2, next to the one for the
+# virtio-blk disk. fs_mgr looks in /odm/etc first. The stock file is the one of the vendor
+# ramdisk, the same as in /vendor/etc.
+FSTAB=fstab.cf.f2fs.hctr2
+cat >> $W/table <<EOF
+odm/etc/$FSTAB                                                      vendor_configs_file          0 0    644
+EOF
+mkdir -p $W/vb
+$CF/bin/unpack_bootimg --boot_img $CF/vendor_boot.img --out $W/vb > /dev/null
+$CF/bin/lz4 -dc $W/vb/vendor_ramdisk00 2>/dev/null | ( cd $W/vb && cpio -idu --quiet "*/etc/$FSTAB" )
+fstab=$(find $W/vb -name $FSTAB)
+sdline='/devices/*/block/vdc auto auto defaults voldmanaged=sdcard1:auto,encryptable=userdata'
+[ "$(grep -cxF "$sdline" "$fstab")" = 1 ] || die "the stock fstab has no line for the sdcard this script knows"
+awk -v old="$sdline" -v new="/devices/platform/38100000.ufs/*:2/block/sd* ${sdline#* }" \
+  '{ print } $0 == old { print new }' "$fstab" > $W/root/odm/etc/$FSTAB
 mkdir -p $W/root/odm/bin $W/root/odm/etc/init
 install -m 755 $SPD $W/root/odm/bin/storageproxyd
 cp $SRC/ueventd.rc $W/root/odm/etc/ueventd.rc
@@ -307,7 +324,9 @@ cp $ROOT/android/secretkeeper/android.hardware.security.secretkeeper.trusty.rc $
 cp $TT/system/core/trusty/secretkeeper/android.hardware.security.secretkeeper.trusty.xml \
    $W/root/odm/etc/vintf/manifest/
 
-# 2b. vm: the policy. The security VM needs rules that Cuttlefish's system_ext policy lacks: the
+# 2b. the policy. Both configurations: the storage proxy's rules for RPMB on UFS
+#     (android/odm-trusty/storageproxyd.cil) go into the odm part.
+#     vm: the security VM needs rules that Cuttlefish's system_ext policy lacks: the
 #     rules of Android 17's reference device (device/generic/trusty, sepolicy/system_ext/private:
 #     trusty_security_vm_launcher.te, gatekeeperd.te, keystore.te, hal_keymint_system.te): FF-A
 #     for the VM ("guest_ffa_tee_service") and IPC_OWNER for the launcher; the launcher
@@ -324,45 +343,46 @@ cp $TT/system/core/trusty/secretkeeper/android.hardware.security.secretkeeper.tr
 #     the hashes differ and init compiles the policy at every boot (6 s here). As the build
 #     does, compile it again: build/secilc/secilc with the arguments that give the stock policy
 #     byte for byte (checked first), and keep the new system_ext hash next to it.
-if [ $CFG = vm ]; then
-  [ -x $SECILC ] || die "no $SECILC: run scripts/secilc_build.sh"
-  SEP=$W/sepolicy
-  mkdir -p $SEP
-  for p in system system_ext product vendor; do
-    d=/etc/selinux; [ $p = system ] && d=/system/etc/selinux
-    fsck.erofs --offset=$(lp $CF/super.img ${p}_a offset) --extract=$SEP/$p --path=$d $CF/super.img \
-      > /dev/null 2>&1 || die "cannot read $d of $p from the super image"
-  done
-  vers=$(cat $SEP/vendor/plat_sepolicy_vers.txt) gvers=$(cat $SEP/vendor/genfs_labels_version.txt)
-  O=$W/root/odm/etc/selinux
-  pvers=$(python3 -I -c 'import struct, sys
+[ -x $SECILC ] || die "no $SECILC: run scripts/secilc_build.sh"
+SEP=$W/sepolicy
+mkdir -p $SEP
+for p in system system_ext product vendor; do
+  d=/etc/selinux; [ $p = system ] && d=/system/etc/selinux
+  fsck.erofs --offset=$(lp $CF/super.img ${p}_a offset) --extract=$SEP/$p --path=$d $CF/super.img \
+    > /dev/null 2>&1 || die "cannot read $d of $p from the super image"
+done
+vers=$(cat $SEP/vendor/plat_sepolicy_vers.txt) gvers=$(cat $SEP/vendor/genfs_labels_version.txt)
+O=$W/root/odm/etc/selinux
+pvers=$(python3 -I -c 'import struct, sys
 d = open(sys.argv[1], "rb").read()
 assert struct.unpack_from("<I", d, 0)[0] == 0xf97cff8c, "not a binary policy"
 n = struct.unpack_from("<I", d, 4)[0]
 print(struct.unpack_from("<I", d, 8 + n)[0])' $O/precompiled_sepolicy)
-  # the stock parts are those the stock policy was made from
-  for p in system:plat system_ext:system_ext product:product; do
-    [ "$(cat $SEP/${p%%:*}/${p##*:}_sepolicy_and_mapping.sha256)" = \
-      "$(cat $O/precompiled_sepolicy.${p##*:}_sepolicy_and_mapping.sha256)" ] \
-      || die "the stock precompiled policy was not made from the stock ${p%%:*} policy"
-  done
-  [ "$(cat $SEP/system_ext/system_ext_sepolicy.cil $SEP/system_ext/mapping/$vers.cil | sha256sum | cut -c1-64)" = \
-    "$(cat $SEP/system_ext/system_ext_sepolicy_and_mapping.sha256)" ] \
-    || die "cannot tell how system_ext_sepolicy_and_mapping.sha256 was made"
-  compile() {   # <output>: as init does it (system/core/init/selinux.cpp), plus -O as the build
-    local args=($SEP/system/plat_sepolicy.cil -m -M true -G -O -c $pvers
-                $SEP/system/mapping/$vers.cil -o $1 -f /dev/null)
-    [ -f $SEP/system/mapping/$vers.compat.cil ] && args+=($SEP/system/mapping/$vers.compat.cil)
-    args+=($SEP/system_ext/system_ext_sepolicy.cil $SEP/system_ext/mapping/$vers.cil)
-    [ -f $SEP/system_ext/mapping/$vers.compat.cil ] && args+=($SEP/system_ext/mapping/$vers.compat.cil)
-    args+=($SEP/product/product_sepolicy.cil $SEP/product/mapping/$vers.cil
-           $SEP/vendor/plat_pub_versioned.cil $SEP/vendor/vendor_sepolicy.cil $O/odm_sepolicy.cil)
-    [ -f $SEP/system/plat_sepolicy_genfs_$gvers.cil ] && args+=($SEP/system/plat_sepolicy_genfs_$gvers.cil)
-    $SECILC "${args[@]}"
-  }
-  compile $W/stock_policy > $W/secilc.log 2>&1 || { cat $W/secilc.log >&2; die "secilc failed on the stock policy"; }
-  cmp -s $W/stock_policy $O/precompiled_sepolicy \
-    || die "secilc does not give the stock precompiled policy from the stock parts"
+# the stock parts are those the stock policy was made from
+for p in system:plat system_ext:system_ext product:product; do
+  [ "$(cat $SEP/${p%%:*}/${p##*:}_sepolicy_and_mapping.sha256)" = \
+    "$(cat $O/precompiled_sepolicy.${p##*:}_sepolicy_and_mapping.sha256)" ] \
+    || die "the stock precompiled policy was not made from the stock ${p%%:*} policy"
+done
+[ "$(cat $SEP/system_ext/system_ext_sepolicy.cil $SEP/system_ext/mapping/$vers.cil | sha256sum | cut -c1-64)" = \
+  "$(cat $SEP/system_ext/system_ext_sepolicy_and_mapping.sha256)" ] \
+  || die "cannot tell how system_ext_sepolicy_and_mapping.sha256 was made"
+compile() {   # <output>: as init does it (system/core/init/selinux.cpp), plus -O as the build
+  local args=($SEP/system/plat_sepolicy.cil -m -M true -G -O -c $pvers
+              $SEP/system/mapping/$vers.cil -o $1 -f /dev/null)
+  [ -f $SEP/system/mapping/$vers.compat.cil ] && args+=($SEP/system/mapping/$vers.compat.cil)
+  args+=($SEP/system_ext/system_ext_sepolicy.cil $SEP/system_ext/mapping/$vers.cil)
+  [ -f $SEP/system_ext/mapping/$vers.compat.cil ] && args+=($SEP/system_ext/mapping/$vers.compat.cil)
+  args+=($SEP/product/product_sepolicy.cil $SEP/product/mapping/$vers.cil
+         $SEP/vendor/plat_pub_versioned.cil $SEP/vendor/vendor_sepolicy.cil $O/odm_sepolicy.cil)
+  [ -f $SEP/system/plat_sepolicy_genfs_$gvers.cil ] && args+=($SEP/system/plat_sepolicy_genfs_$gvers.cil)
+  $SECILC "${args[@]}"
+}
+compile $W/stock_policy > $W/secilc.log 2>&1 || { cat $W/secilc.log >&2; die "secilc failed on the stock policy"; }
+cmp -s $W/stock_policy $O/precompiled_sepolicy \
+  || die "secilc does not give the stock precompiled policy from the stock parts"
+cat $ROOT/android/odm-trusty/storageproxyd.cil >> $O/odm_sepolicy.cil
+if [ $CFG = vm ]; then
   cat >> $SEP/system_ext/system_ext_sepolicy.cil <<'EOF'
 (allow trusty_security_vm_launcher guest_ffa_tee_service (tee_service (use)))
 (allow trusty_security_vm_launcher self (capability (ipc_owner)))
@@ -399,9 +419,9 @@ print(struct.unpack_from("<I", d, 8 + n)[0])' $O/precompiled_sepolicy)
 EOF
   cat $SEP/system_ext/system_ext_sepolicy.cil $SEP/system_ext/mapping/$vers.cil | sha256sum | cut -c1-64 \
     > $SEP/system_ext/system_ext_sepolicy_and_mapping.sha256
-  compile $O/precompiled_sepolicy > $W/secilc.log 2>&1 || { cat $W/secilc.log >&2; die "secilc failed on the new policy"; }
   cp $SEP/system_ext/system_ext_sepolicy_and_mapping.sha256 $O/precompiled_sepolicy.system_ext_sepolicy_and_mapping.sha256
 fi
+compile $O/precompiled_sepolicy > $W/secilc.log 2>&1 || { cat $W/secilc.log >&2; die "secilc failed on the new policy"; }
 [ "$(cd $W/root && find odm | LC_ALL=C sort)" = "$(awk '{print $1}' $W/table | LC_ALL=C sort)" ] \
   || die "the new odm tree and the table differ"
 # e2fsdroid looks the root directory up as "" and everything else with the mount point

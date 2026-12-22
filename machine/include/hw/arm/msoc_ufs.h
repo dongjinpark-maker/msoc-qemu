@@ -40,18 +40,29 @@ OBJECT_DECLARE_SIMPLE_TYPE(MsocUfsState, MSOC_UFS)
  */
 #define MSOC_TZPC_UFS_EMBD_MASTER   (1U << 0)
 
+/*
+ * FMP: where the keys come from. Only secure software writes the register; EL3_Monitor does,
+ * when the driver asks for a mode (SMC_CMD_FMP, whose values these are). Modelled are raw keys
+ * in the key slots of the controller (x-CRYPTOCFG); in the other modes the slots take none.
+ */
+#define MSOC_UFS_FMP_KWMODE         0xA000
+#define MSOC_UFS_FMP_KW_WRAPPED     0       /* keys wrapped by hardware, out of reset */
+#define MSOC_UFS_FMP_KW_RAW         1
+
 struct MsocUfsState {
     SysBusDevice parent_obj;
 
     UfsHc ufs;                      /* the standard controller and the device */
     MemoryRegion *secure_memory;    /* what a secure controller sees; NULL = never secure */
     AddressSpace secure_as;
+    bool no_secure_world;           /* the machine has no EL3: secure=off */
 
     MemoryRegion iomem;             /* all of BLK_UFS */
     MemoryRegion regs;              /* the controller's own registers, from HCI to PCS */
     AddressSpace regs_as;
     MemoryRegion gate;              /* in front of them while the controller is secure */
-    MemoryRegion tzpc_mr, sysreg_mr, hci_mr, pma_mr, unipro_mr, cport_mr, fmp_mr, pcs_mr;
+    MemoryRegion tzpc_mr, sysreg_mr, hci_mr, cryptocfg_mr, pma_mr, unipro_mr, cport_mr;
+    MemoryRegion fmp_mr, pcs_mr;
     bool hibernated;                /* the link */
     uint32_t decprot0;
     uint32_t sysreg[0x1000 / 4];

@@ -1,8 +1,9 @@
 /*
  * Boot storage layout of the msoc machine.
  *
- * The boot storage is flash1 (16 MiB at 0x01000000). It stands in for the eMMC "boot0"
- * area a mobile SoC's boot ROM reads its first images from. The images sit at fixed
+ * The boot storage is a boot unit of the UFS device (A or B, 16 MiB each, both with this
+ * layout from their first block on) or flash1 (16 MiB at 0x01000000), which stands in for
+ * it; see msoc_io_storage.c. The images sit at fixed
  * offsets, counted in 512-byte blocks. The offsets are the ones of the public Exynos850
  * partition table (fwbl1, epbl, bl2, dram_train, bootloader, el3_mon); "tzsw" is added
  * here for the secure OS, which Exynos keeps in a GPT partition, and behind it the slots an
@@ -33,7 +34,7 @@
 #define MSOC_BOOT0_SIZE			0x01000000
 #define MSOC_BOOT0_BLOCK_SIZE		512
 
-/* first block and number of blocks of each slot */
+/* first block and number of blocks of each slot; multiples of 8, UFS has 4 KiB blocks */
 #define MSOC_SLOT_FWBL1_BLK		0x0000	/* BL1: a 4 KiB block that jumps to EPBL */
 #define MSOC_SLOT_FWBL1_BLKS		0x0008	/* 4 KiB of the 12 KiB (0x18 blocks) Exynos850 has here */
 #define MSOC_SLOT_EPBL_BLK		0x0018	/* EPBL: TF-A BL2 at EL3 */

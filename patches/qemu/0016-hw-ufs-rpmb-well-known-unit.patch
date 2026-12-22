@@ -1,0 +1,596 @@
+hw/ufs: the well-known unit RPMB
+
+A new device "ufs-rpmb" on the bus of the UFS controller takes a drive and serves the RPMB
+well-known unit (W-LUN 0xc4) from it: SECURITY PROTOCOL IN and OUT with protocol 0xec, region
+0, message data frames of 512 bytes. The requests are those of JESD220 for the basic RPMB:
+program the key, read the write counter, authenticated write and read, read the result.
+
+The drive holds a header of 4 KiB (magic, version, whether a key is set, the write counter,
+the key) and the data behind it, a multiple of 128 KiB up to 16 MiB. A drive of zeros is a
+unit without a key. The key and the counter are kept in clear text: the file stands for what
+is inside the device.
+
+Without the device the controller has no RPMB unit, as before: its unit descriptor says so
+and the unit answers INQUIRY and the like only.
+
+diff --git a/hw/ufs/lu.c b/hw/ufs/lu.c
+index 422da82..0dbb649 100644
+--- a/hw/ufs/lu.c
++++ b/hw/ufs/lu.c
+@@ -498,6 +498,54 @@ static UfsReqResult ufs_boot_wlu_scsi_cmd(UfsLu *lu, UfsRequest *req)
+     }
+ }
+ 
++#define UFS_SECURITY_PROTOCOL 0xEC
++#define UFS_RPMB_REGION_0 0x0001 /* SECURITY PROTOCOL SPECIFIC: region, protocol ID */
++
++static UfsReqResult ufs_rpmb_wlu_scsi_cmd(UfsLu *lu, UfsRequest *req)
++{
++    const uint8_t *cdb = req->req_upiu.sc.cdb;
++    UfsRpmb *rpmb = req->hc->rpmb;
++    uint32_t len = ldl_be_p(&cdb[6]);
++    uint8_t sense_buf[UFS_SENSE_SIZE] = {};
++    g_autofree uint8_t *buf = NULL;
++    MemTxResult ret;
++
++    if (!rpmb ||
++        (cdb[0] != SECURITY_PROTOCOL_IN && cdb[0] != SECURITY_PROTOCOL_OUT)) {
++        return ufs_emulate_scsi_cmd(lu, req);
++    }
++
++    /* bit 7 of byte 4 (INC_512) would make the length count in 512-byte units */
++    if (cdb[1] != UFS_SECURITY_PROTOCOL ||
++        lduw_be_p(&cdb[2]) != UFS_RPMB_REGION_0 || (cdb[4] & 0x80) ||
++        len == 0 || len % UFS_RPMB_FRAME_SIZE ||
++        len > UFS_RPMB_MAX_FRAMES * UFS_RPMB_FRAME_SIZE) {
++        scsi_build_sense(sense_buf, SENSE_CODE(INVALID_FIELD));
++        ufs_build_scsi_response_upiu(req, sense_buf, sizeof(sense_buf), 0,
++                                     CHECK_CONDITION);
++        return UFS_REQUEST_SUCCESS;
++    }
++    if (len > req->data_len) {
++        return UFS_REQUEST_MISMATCH_DATA_BUF;
++    }
++
++    buf = g_malloc(UFS_RPMB_MAX_FRAMES * UFS_RPMB_FRAME_SIZE);
++    if (cdb[0] == SECURITY_PROTOCOL_OUT) {
++        ret = dma_buf_write(buf, len, NULL, req->sg, MEMTXATTRS_UNSPECIFIED);
++        if (ret == MEMTX_OK) {
++            ufs_rpmb_request(rpmb, buf, len / UFS_RPMB_FRAME_SIZE);
++        }
++    } else {
++        len = MIN(len, ufs_rpmb_response(rpmb, buf) * UFS_RPMB_FRAME_SIZE);
++        ret = dma_buf_read(buf, len, NULL, req->sg, MEMTXATTRS_UNSPECIFIED);
++    }
++    if (ret != MEMTX_OK) {
++        return UFS_REQUEST_FAIL;
++    }
++    ufs_build_scsi_response_upiu(req, sense_buf, sizeof(sense_buf), len, GOOD);
++    return UFS_REQUEST_SUCCESS;
++}
++
+ static const Property ufs_lu_props[] = {
+     DEFINE_PROP_DRIVE("drive", UfsLu, conf.blk),
+     DEFINE_PROP_UINT8("lun", UfsLu, lun, 0),
+@@ -547,8 +595,17 @@ static bool ufs_add_lu(UfsHc *u, UfsLu *lu, Error **errp)
+ void ufs_init_wlu(UfsLu *wlu, uint8_t wlun)
+ {
+     wlu->lun = wlun;
+-    wlu->scsi_op = (wlun == UFS_UPIU_BOOT_WLUN) ? &ufs_boot_wlu_scsi_cmd :
+-                                                  &ufs_emulate_scsi_cmd;
++    switch (wlun) {
++    case UFS_UPIU_BOOT_WLUN:
++        wlu->scsi_op = &ufs_boot_wlu_scsi_cmd;
++        break;
++    case UFS_UPIU_RPMB_WLUN:
++        wlu->scsi_op = &ufs_rpmb_wlu_scsi_cmd;
++        break;
++    default:
++        wlu->scsi_op = &ufs_emulate_scsi_cmd;
++        break;
++    }
+ }
+ 
+ static void ufs_init_lu(UfsLu *lu)
+diff --git a/hw/ufs/meson.build b/hw/ufs/meson.build
+index a84627b..9e5e6ad 100644
+--- a/hw/ufs/meson.build
++++ b/hw/ufs/meson.build
+@@ -1,3 +1,3 @@
+-system_ss.add(when: 'CONFIG_UFS', if_true: files('ufs.c', 'lu.c'))
++system_ss.add(when: 'CONFIG_UFS', if_true: files('ufs.c', 'lu.c', 'rpmb.c'))
+ system_ss.add(when: 'CONFIG_UFS_PCI', if_true: files('ufs-pci.c'))
+ system_ss.add(when: 'CONFIG_UFS_SYSBUS', if_true: files('ufs-sysbus.c'))
+diff --git a/hw/ufs/rpmb.c b/hw/ufs/rpmb.c
+new file mode 100644
+index 0000000..39cba1b
+--- /dev/null
++++ b/hw/ufs/rpmb.c
+@@ -0,0 +1,378 @@
++/*
++ * The RPMB (Replay Protected Memory Block) of a UFS device
++ *
++ * RPMB is a small storage area whose writes the device accepts only with a message
++ * authentication code (HMAC-SHA-256 with a key that is programmed once) and in the order of
++ * a write counter, and whose answers carry such a code as well. A trusted OS keeps its
++ * rollback-protected data there, although the messages pass through an untrusted OS.
++ *
++ * The host reaches it through the well-known LU "RPMB" with SECURITY PROTOCOL OUT (requests)
++ * and SECURITY PROTOCOL IN (responses). Both move 512-byte message data frames. Reference:
++ * JEDEC Standard No. 220F, UFS 4.0, 12.4 "Replay Protected Memory Block". Modelled is the
++ * normal RPMB mode with region 0; not modelled are the other regions, the secure write
++ * protect configuration and the advanced RPMB mode (frames in the extra header segment).
++ *
++ * The device "ufs-rpmb" on the bus of the host controller supplies the storage: a drive with
++ * a 4 KiB header (key and write counter) in front of the data. A drive that starts with zeros
++ * is a device whose key has not been programmed.
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#include "qemu/osdep.h"
++#include "qapi/error.h"
++#include "qemu/cutils.h"
++#include "qemu/error-report.h"
++#include "qemu/iov.h"
++#include "qemu/module.h"
++#include "qemu/units.h"
++#include "crypto/hmac.h"
++#include "hw/core/qdev-properties.h"
++#include "hw/core/qdev-properties-system.h"
++#include "system/block-backend.h"
++#include "trace.h"
++#include "ufs.h"
++
++#define RPMB_KEY_MAC_LEN    32
++#define RPMB_BLOCK_SIZE     256
++#define RPMB_NONCE_LEN      16
++
++/* message data frame, all numbers in big endian */
++typedef struct RpmbFrame {
++    uint8_t stuff_bytes[196];
++    uint8_t key_mac[RPMB_KEY_MAC_LEN];
++    /* the code covers everything from here on */
++    uint8_t data[RPMB_BLOCK_SIZE];
++    uint8_t nonce[RPMB_NONCE_LEN];
++    uint32_t write_counter;
++    uint16_t address;
++    uint16_t block_count;
++    uint16_t result;
++    uint16_t req_resp;
++} RpmbFrame;
++
++QEMU_BUILD_BUG_ON(sizeof(RpmbFrame) != UFS_RPMB_FRAME_SIZE);
++
++#define RPMB_REQ_PROGRAM_KEY        0x0001
++#define RPMB_REQ_READ_COUNTER       0x0002
++#define RPMB_REQ_WRITE              0x0003
++#define RPMB_REQ_READ               0x0004
++#define RPMB_REQ_READ_RESULT        0x0005
++#define RPMB_RESP(req)              ((req) << 8)
++
++#define RPMB_RESULT_OK              0x0000
++#define RPMB_RESULT_GENERAL_FAILURE 0x0001
++#define RPMB_RESULT_AUTH_FAILURE    0x0002
++#define RPMB_RESULT_COUNTER_FAILURE 0x0003
++#define RPMB_RESULT_ADDRESS_FAILURE 0x0004
++#define RPMB_RESULT_WRITE_FAILURE   0x0005
++#define RPMB_RESULT_READ_FAILURE    0x0006
++#define RPMB_RESULT_NO_KEY          0x0007
++#define RPMB_RESULT_COUNTER_EXPIRED 0x0080
++
++/* the header of the drive, numbers in little endian */
++typedef struct RpmbHeader {
++    char magic[8];
++    uint32_t version;
++    uint32_t key_set;
++    uint32_t write_counter;
++    uint8_t key[RPMB_KEY_MAC_LEN];
++} RpmbHeader;
++
++#define RPMB_MAGIC          "UFSRPMB"
++#define RPMB_VERSION        1
++#define RPMB_HEADER_SIZE    (4 * KiB)
++/* the size of a region is given in this unit, and a block address has 16 bits */
++#define RPMB_SIZE_UNIT      (128 * KiB)
++#define RPMB_MAX_SIZE       (16 * MiB)
++
++struct UfsRpmb {
++    DeviceState qdev;
++    BlockConf conf;
++    uint32_t blocks;
++    RpmbHeader hdr;             /* numbers in host order */
++    RpmbFrame resp;             /* the response, or of a read what all its frames share */
++};
++
++OBJECT_DECLARE_SIMPLE_TYPE(UfsRpmb, UFS_RPMB)
++
++static bool ufs_rpmb_mac(UfsRpmb *s, const RpmbFrame *frames, unsigned n, uint8_t *mac)
++{
++    g_autoptr(QCryptoHmac) hmac = NULL;
++    g_autofree struct iovec *iov = g_new(struct iovec, n);
++    size_t mac_len = RPMB_KEY_MAC_LEN;
++    Error *err = NULL;
++
++    for (unsigned i = 0; i < n; i++) {
++        iov[i].iov_base = (void *)frames[i].data;
++        iov[i].iov_len = sizeof(RpmbFrame) - offsetof(RpmbFrame, data);
++    }
++    hmac = qcrypto_hmac_new(QCRYPTO_HASH_ALGO_SHA256, s->hdr.key, sizeof(s->hdr.key), &err);
++    if (!hmac || qcrypto_hmac_bytesv(hmac, iov, n, &mac, &mac_len, &err) < 0) {
++        error_report_err(err);
++        return false;
++    }
++    return true;
++}
++
++static bool ufs_rpmb_save_header(UfsRpmb *s)
++{
++    RpmbHeader hdr = s->hdr;
++
++    hdr.version = cpu_to_le32(hdr.version);
++    hdr.key_set = cpu_to_le32(hdr.key_set);
++    hdr.write_counter = cpu_to_le32(hdr.write_counter);
++    return blk_pwrite(s->conf.blk, 0, sizeof(hdr), &hdr, 0) >= 0;
++}
++
++static uint64_t ufs_rpmb_offset(uint16_t address)
++{
++    return RPMB_HEADER_SIZE + (uint64_t)address * RPMB_BLOCK_SIZE;
++}
++
++static uint16_t ufs_rpmb_program_key(UfsRpmb *s, const RpmbFrame *frame)
++{
++    if (s->hdr.key_set) {
++        return RPMB_RESULT_WRITE_FAILURE;
++    }
++    memcpy(s->hdr.key, frame->key_mac, sizeof(s->hdr.key));
++    s->hdr.key_set = 1;
++    if (!ufs_rpmb_save_header(s)) {
++        s->hdr.key_set = 0;
++        return RPMB_RESULT_WRITE_FAILURE;
++    }
++    return RPMB_RESULT_OK;
++}
++
++/* All frames belong to one write; the last one has the code over all of them. */
++static uint16_t ufs_rpmb_write(UfsRpmb *s, const RpmbFrame *frames, unsigned n)
++{
++    const uint16_t address = be16_to_cpu(frames[0].address);
++    g_autofree uint8_t *data = g_malloc(n * RPMB_BLOCK_SIZE);
++    uint8_t mac[RPMB_KEY_MAC_LEN];
++
++    if (be16_to_cpu(frames[0].block_count) != n) {
++        return RPMB_RESULT_GENERAL_FAILURE;
++    }
++    if (s->hdr.write_counter == UINT32_MAX) {
++        return RPMB_RESULT_WRITE_FAILURE;
++    }
++    if (address + n > s->blocks) {
++        return RPMB_RESULT_ADDRESS_FAILURE;
++    }
++    if (!ufs_rpmb_mac(s, frames, n, mac) ||
++        memcmp(mac, frames[n - 1].key_mac, sizeof(mac)) != 0) {
++        return RPMB_RESULT_AUTH_FAILURE;
++    }
++    if (be32_to_cpu(frames[0].write_counter) != s->hdr.write_counter) {
++        return RPMB_RESULT_COUNTER_FAILURE;
++    }
++
++    for (unsigned i = 0; i < n; i++) {
++        memcpy(data + i * RPMB_BLOCK_SIZE, frames[i].data, RPMB_BLOCK_SIZE);
++    }
++    if (blk_pwrite(s->conf.blk, ufs_rpmb_offset(address), n * RPMB_BLOCK_SIZE, data, 0) < 0) {
++        return RPMB_RESULT_WRITE_FAILURE;
++    }
++    s->hdr.write_counter++;
++    if (!ufs_rpmb_save_header(s)) {
++        s->hdr.write_counter--;
++        return RPMB_RESULT_WRITE_FAILURE;
++    }
++    return RPMB_RESULT_OK;
++}
++
++/* SECURITY PROTOCOL OUT: a request of @n frames. The outcome is only in the response. */
++void ufs_rpmb_request(UfsRpmb *s, const void *buf, unsigned n)
++{
++    const RpmbFrame *frames = buf;
++    const uint16_t req = be16_to_cpu(frames[0].req_resp);
++    uint16_t address = be16_to_cpu(frames[0].address);
++    uint16_t count = be16_to_cpu(frames[0].block_count);
++    uint16_t result = RPMB_RESULT_OK;
++
++    if (req == RPMB_REQ_READ_RESULT) {
++        return;         /* asks for the response of the write or key request before it */
++    }
++
++    memset(&s->resp, 0, sizeof(s->resp));
++    s->resp.req_resp = cpu_to_be16(RPMB_RESP(req));
++
++    if (req != RPMB_REQ_WRITE && n != 1) {
++        result = RPMB_RESULT_GENERAL_FAILURE;
++    } else if (req != RPMB_REQ_PROGRAM_KEY && !s->hdr.key_set) {
++        result = RPMB_RESULT_NO_KEY;
++    } else {
++        switch (req) {
++        case RPMB_REQ_PROGRAM_KEY:
++            result = ufs_rpmb_program_key(s, frames);
++            break;
++        case RPMB_REQ_READ_COUNTER:
++            memcpy(s->resp.nonce, frames[0].nonce, sizeof(s->resp.nonce));
++            s->resp.write_counter = cpu_to_be32(s->hdr.write_counter);
++            break;
++        case RPMB_REQ_WRITE:
++            result = ufs_rpmb_write(s, frames, n);
++            s->resp.address = frames[0].address;
++            s->resp.write_counter = cpu_to_be32(s->hdr.write_counter);
++            break;
++        case RPMB_REQ_READ:
++            memcpy(s->resp.nonce, frames[0].nonce, sizeof(s->resp.nonce));
++            s->resp.address = frames[0].address;
++            s->resp.block_count = frames[0].block_count;
++            if (count == 0 || count > UFS_RPMB_MAX_FRAMES) {
++                result = RPMB_RESULT_GENERAL_FAILURE;
++                s->resp.block_count = 0;
++            } else if (address + count > s->blocks) {
++                result = RPMB_RESULT_ADDRESS_FAILURE;
++            }
++            break;
++        default:
++            result = RPMB_RESULT_GENERAL_FAILURE;
++            break;
++        }
++    }
++    if (s->hdr.write_counter == UINT32_MAX) {
++        result |= RPMB_RESULT_COUNTER_EXPIRED;
++    }
++    s->resp.result = cpu_to_be16(result);
++    trace_ufs_rpmb_request(req, address, n, s->hdr.write_counter, result);
++}
++
++/*
++ * SECURITY PROTOCOL IN: writes the frames of the response to @buf, which has room for
++ * UFS_RPMB_MAX_FRAMES, and returns their number.
++ */
++unsigned ufs_rpmb_response(UfsRpmb *s, void *buf)
++{
++    const bool read = be16_to_cpu(s->resp.req_resp) == RPMB_RESP(RPMB_REQ_READ);
++    const unsigned n = read ? MAX(be16_to_cpu(s->resp.block_count), 1) : 1;
++    uint16_t result = be16_to_cpu(s->resp.result);
++    g_autofree uint8_t *data = g_malloc0(n * RPMB_BLOCK_SIZE);
++    RpmbFrame *frames = buf;
++
++    if (read && (result & ~RPMB_RESULT_COUNTER_EXPIRED) == RPMB_RESULT_OK &&
++        blk_pread(s->conf.blk, ufs_rpmb_offset(be16_to_cpu(s->resp.address)),
++                  n * RPMB_BLOCK_SIZE, data, 0) < 0) {
++        memset(data, 0, n * RPMB_BLOCK_SIZE);
++        result |= RPMB_RESULT_READ_FAILURE;
++    }
++    for (unsigned i = 0; i < n; i++) {
++        frames[i] = s->resp;
++        frames[i].result = cpu_to_be16(result);
++        memcpy(frames[i].data, data + i * RPMB_BLOCK_SIZE, RPMB_BLOCK_SIZE);
++    }
++    if (s->hdr.key_set) {
++        ufs_rpmb_mac(s, frames, n, frames[n - 1].key_mac);
++    }
++    return n;
++}
++
++/* Fills in what the unit descriptor of the RPMB LU says of its size. */
++void ufs_rpmb_unit_desc(UfsRpmb *s, RpmbUnitDescriptor *desc)
++{
++    desc->lu_enable = 1;
++    desc->lu_queue_depth = 1;
++    desc->memory_type = 0x0f;                       /* RPMB */
++    desc->logical_block_size = ctz32(RPMB_BLOCK_SIZE);
++    desc->logical_block_count = cpu_to_be64(s->blocks);
++    /* the bytes of this field are bRPMBRegion0Size to bRPMBRegion3Size */
++    desc->erase_block_size =
++        cpu_to_be32((s->blocks * RPMB_BLOCK_SIZE / RPMB_SIZE_UNIT) << 24);
++}
++
++static void ufs_rpmb_reset(DeviceState *dev)
++{
++    UfsRpmb *s = UFS_RPMB(dev);
++
++    memset(&s->resp, 0, sizeof(s->resp));
++}
++
++static bool ufs_rpmb_load_header(UfsRpmb *s, Error **errp)
++{
++    if (blk_pread(s->conf.blk, 0, sizeof(s->hdr), &s->hdr, 0) < 0) {
++        error_setg(errp, "cannot read the drive of ufs-rpmb");
++        return false;
++    }
++    if (buffer_is_zero(&s->hdr, sizeof(s->hdr))) {
++        memcpy(s->hdr.magic, RPMB_MAGIC, sizeof(RPMB_MAGIC));
++        s->hdr.version = RPMB_VERSION;
++        return true;
++    }
++    s->hdr.version = le32_to_cpu(s->hdr.version);
++    s->hdr.key_set = le32_to_cpu(s->hdr.key_set);
++    s->hdr.write_counter = le32_to_cpu(s->hdr.write_counter);
++    if (memcmp(s->hdr.magic, RPMB_MAGIC, sizeof(RPMB_MAGIC)) != 0 ||
++        s->hdr.version != RPMB_VERSION) {
++        error_setg(errp, "the drive of ufs-rpmb holds something else");
++        return false;
++    }
++    return true;
++}
++
++static void ufs_rpmb_realize(DeviceState *dev, Error **errp)
++{
++    UfsRpmb *s = UFS_RPMB(dev);
++    UfsHc *u = UFS_BUS(qdev_get_parent_bus(dev))->hc;
++    int64_t size;
++
++    if (!s->conf.blk) {
++        error_setg(errp, "drive property not set");
++        return;
++    }
++    if (u->rpmb) {
++        error_setg(errp, "the UFS device has an RPMB already");
++        return;
++    }
++    if (!blkconf_blocksizes(&s->conf, errp) ||
++        !blkconf_apply_backend_options(&s->conf, false, false, errp)) {
++        return;
++    }
++    size = blk_getlength(s->conf.blk) - RPMB_HEADER_SIZE;
++    if (size < RPMB_SIZE_UNIT || size > RPMB_MAX_SIZE || size % RPMB_SIZE_UNIT) {
++        error_setg(errp, "the drive of ufs-rpmb must have 4 KiB and a multiple of 128 KiB, "
++                   "at most 16 MiB");
++        return;
++    }
++    s->blocks = size / RPMB_BLOCK_SIZE;
++    if (!ufs_rpmb_load_header(s, errp)) {
++        return;
++    }
++    u->rpmb = s;
++}
++
++static void ufs_rpmb_unrealize(DeviceState *dev)
++{
++    UFS_BUS(qdev_get_parent_bus(dev))->hc->rpmb = NULL;
++}
++
++static const Property ufs_rpmb_props[] = {
++    DEFINE_BLOCK_PROPERTIES(UfsRpmb, conf),
++};
++
++static void ufs_rpmb_class_init(ObjectClass *oc, const void *data)
++{
++    DeviceClass *dc = DEVICE_CLASS(oc);
++
++    dc->realize = ufs_rpmb_realize;
++    dc->unrealize = ufs_rpmb_unrealize;
++    dc->bus_type = TYPE_UFS_BUS;
++    dc->desc = "RPMB of a UFS device";
++    dc->hotpluggable = false;
++    device_class_set_legacy_reset(dc, ufs_rpmb_reset);
++    device_class_set_props(dc, ufs_rpmb_props);
++}
++
++static const TypeInfo ufs_rpmb_info = {
++    .name = TYPE_UFS_RPMB,
++    .parent = TYPE_DEVICE,
++    .class_init = ufs_rpmb_class_init,
++    .instance_size = sizeof(UfsRpmb),
++};
++
++static void ufs_rpmb_register_types(void)
++{
++    type_register_static(&ufs_rpmb_info);
++}
++
++type_init(ufs_rpmb_register_types)
+diff --git a/hw/ufs/trace-events b/hw/ufs/trace-events
+index 17acbeb..52308b7 100644
+--- a/hw/ufs/trace-events
++++ b/hw/ufs/trace-events
+@@ -19,6 +19,7 @@ ufs_process_tmr(uint8_t func, uint32_t tag, uint8_t resp) "query_func 0x%"PRIx8"
+ ufs_fault_inject_hold_req(uint8_t tag, uint64_t lba) "held command tag %"PRIu8", lba %"PRIu64""
+ ufs_fault_inject_set_tag(uint32_t tag) "fault-inject-tag set to 0x%"PRIx32""
+ ufs_hce_reset(void) "HCE 1 -> 0 reset: cancelling BHs, resetting MCQ and request lists"
++ufs_rpmb_request(uint16_t req, uint16_t address, unsigned frames, uint32_t counter, uint16_t result) "request 0x%"PRIx16", block %"PRIu16", %u frames, write counter now %"PRIu32", result 0x%"PRIx16
+ 
+ # error condition
+ ufs_err_dma_read_utrd(uint32_t slot, uint64_t addr) "failed to read utrd. UTRLDBR slot %"PRIu32", UTRD dma addr %"PRIu64""
+diff --git a/hw/ufs/ufs.c b/hw/ufs/ufs.c
+index 136eb7f..38c085a 100644
+--- a/hw/ufs/ufs.c
++++ b/hw/ufs/ufs.c
+@@ -2417,7 +2417,12 @@ static QueryRespCode ufs_read_unit_desc(UfsRequest *req)
+     }
+ 
+     if (lun == UFS_UPIU_RPMB_WLUN) {
+-        memcpy(&req->rsp_upiu.qr.data, &rpmb_unit_desc, rpmb_unit_desc.length);
++        RpmbUnitDescriptor desc = rpmb_unit_desc;
++
++        if (u->rpmb) {
++            ufs_rpmb_unit_desc(u->rpmb, &desc);
++        }
++        memcpy(&req->rsp_upiu.qr.data, &desc, desc.length);
+     } else {
+         memcpy(&req->rsp_upiu.qr.data, &u->lus[lun]->unit_desc,
+                sizeof(u->lus[lun]->unit_desc));
+@@ -3263,7 +3268,7 @@ static void ufs_init_hc(UfsHc *u)
+     u->geometry_desc.min_addr_block_size = 0x8; /* 4KB */
+     u->geometry_desc.max_in_buffer_size = 0x8;
+     u->geometry_desc.max_out_buffer_size = 0x8;
+-    u->geometry_desc.rpmb_read_write_size = 0x40;
++    u->geometry_desc.rpmb_read_write_size = UFS_RPMB_MAX_FRAMES;
+     u->geometry_desc.data_ordering =
+         0x0; /* out-of-order data transfer is not supported */
+     u->geometry_desc.max_context_id_number = 0x5;
+@@ -3433,9 +3438,10 @@ void ufs_unrealize(UfsHc *u)
+ static bool ufs_bus_check_address(BusState *qbus, DeviceState *qdev,
+                                   Error **errp)
+ {
+-    if (strcmp(object_get_typename(OBJECT(qdev)), TYPE_UFS_LU) != 0) {
+-        error_setg(errp, "%s cannot be connected to ufs-bus",
+-                   object_get_typename(OBJECT(qdev)));
++    const char *type = object_get_typename(OBJECT(qdev));
++
++    if (strcmp(type, TYPE_UFS_LU) != 0 && strcmp(type, TYPE_UFS_RPMB) != 0) {
++        error_setg(errp, "%s cannot be connected to ufs-bus", type);
+         return false;
+     }
+ 
+diff --git a/hw/ufs/ufs.h b/hw/ufs/ufs.h
+index 9a5e5e1..e32e4dc 100644
+--- a/hw/ufs/ufs.h
++++ b/hw/ufs/ufs.h
+@@ -80,6 +80,8 @@ static inline bool ufs_mcq_req(UfsRequest *req)
+     return req->sq != NULL;
+ }
+ 
++typedef struct UfsRpmb UfsRpmb;
++
+ struct UfsLu;
+ typedef UfsReqResult (*UfsScsiOp)(struct UfsLu *, UfsRequest *);
+ 
+@@ -208,6 +210,7 @@ typedef struct UfsHc {
+     UfsLu dev_wlu;
+     UfsLu boot_wlu;
+     UfsLu rpmb_wlu;
++    UfsRpmb *rpmb; /* NULL: the RPMB LU is there, but not enabled */
+     DeviceDescriptor device_desc;
+     GeometryDescriptor geometry_desc;
+     Attributes attributes;
+@@ -359,6 +362,14 @@ bool ufs_fit_data_buffer(UfsRequest *req, uint64_t len);
+ void ufs_wb_update_avail_buffer(UfsHc *u);
+ void ufs_init_wlu(UfsLu *wlu, uint8_t wlun);
+ UfsLu *ufs_active_boot_lu(UfsHc *u);
++
++/* rpmb.c */
++#define TYPE_UFS_RPMB "ufs-rpmb"
++#define UFS_RPMB_FRAME_SIZE 512
++#define UFS_RPMB_MAX_FRAMES 64 /* bRPMB_ReadWriteSize */
++void ufs_rpmb_request(UfsRpmb *s, const void *buf, unsigned n);
++unsigned ufs_rpmb_response(UfsRpmb *s, void *buf);
++void ufs_rpmb_unit_desc(UfsRpmb *s, RpmbUnitDescriptor *desc);
+ /* Reset of the host controller by a means outside its own registers: as HCE = 0. */
+ void ufs_host_reset(UfsHc *u);
+ /* Reset of the device (RST_n): its volatile flags and attributes get their defaults. */
+diff --git a/include/scsi/constants.h b/include/scsi/constants.h
+index 717e470..b1f3bdf 100644
+--- a/include/scsi/constants.h
++++ b/include/scsi/constants.h
+@@ -127,6 +127,7 @@
+ #define WRITE_LONG_16         0x9f
+ #define REPORT_LUNS           0xa0
+ #define ATA_PASSTHROUGH_12    0xa1
++#define SECURITY_PROTOCOL_IN  0xa2
+ #define MAINTENANCE_IN        0xa3
+ #define MAINTENANCE_OUT       0xa4
+ #define MOVE_MEDIUM           0xa5
+@@ -142,6 +143,7 @@
+ #define SEARCH_HIGH_12        0xb0
+ #define SEARCH_EQUAL_12       0xb1
+ #define SEARCH_LOW_12         0xb2
++#define SECURITY_PROTOCOL_OUT 0xb5
+ #define READ_ELEMENT_STATUS   0xb8
+ #define SEND_VOLUME_TAG       0xb6
+ #define READ_DEFECT_DATA_12   0xb7

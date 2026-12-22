@@ -1,0 +1,923 @@
+hw/ufs: inline encryption of the host controller
+
+With the property crypto-slots=<n> the controller has n key slots (crypto configurations,
+UFSHCI 4.0) and the one capability Android uses: AES-256-XTS with data units of 4096 bytes and
+data unit numbers of 64 bits. The default is 0, no encryption, as before.
+
+The data of an encrypted request does not use the SG list of the block layer: it goes through
+the buffer of scsi-disk and is encrypted or decrypted there, so guest memory never holds
+encrypted data on writes and the image holds nothing else. The cipher is in hw/ufs/crypto.c, on
+the AES round functions QEMU has for its CPU emulation (with the AES instructions of the host
+when there are any), so it does not depend on a crypto library in the build.
+
+A request that names a slot without a key, or comes while encryption is off (HCE.CGE), ends
+with the status INVALID_CRYPTO_CONFIG. Keys cannot be read back, and a reset of the controller
+clears them. For a host controller model: ufs_crypto_valid_slots() and
+ufs_crypto_refuse_keys().
+
+Tests: tests/qtest/ufs-test.c (crypto, crypto-mcq) against data from OpenSSL.
+
+diff --git a/hw/ufs/crypto.c b/hw/ufs/crypto.c
+new file mode 100644
+index 0000000..a92894f
+--- /dev/null
++++ b/hw/ufs/crypto.c
+@@ -0,0 +1,398 @@
++/*
++ * Inline encryption of the UFS host controller
++ *
++ * The controller encrypts what it sends to the device and decrypts what it receives, with a
++ * key that software has put into one of its key slots (the crypto configurations). A transfer
++ * request says which slot (CE, CCI) and which data unit number (DUN) its first data unit has.
++ * Reference: JEDEC Standard No. 223E, UFSHCI 4.0, "Cryptography". Modelled is the one
++ * capability that Android uses: AES-256-XTS with data units of 4096 bytes. The DUN, 64 bits,
++ * is the tweak of a data unit, as a little-endian number.
++ *
++ * Only guest memory and the image see a difference: the data in guest memory stays as it is,
++ * the image holds the encrypted data. An encrypted request therefore does not use the SG list
++ * of the request for the block layer; its data goes through the buffer of scsi-disk, piece by
++ * piece (ufs_crypto_transfer).
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#include "qemu/osdep.h"
++#include "qapi/error.h"
++#include "qemu/log.h"
++#include "crypto/aes.h"
++#include "crypto/aes-round.h"
++#include "ufs.h"
++#include "trace.h"
++
++#define UFS_CRYPTO_UNIT         4096
++#define UFS_CRYPTO_KEY_BYTES    64      /* data key, then tweak key */
++#define AES256_ROUNDS           14
++#define XTS_BLOCKS              8       /* handled at once */
++
++/* dwords of a crypto configuration (x-CRYPTOCFG), 0 to 15 are the key */
++#define CFG_DWORDS              32
++#define CFG_ENABLE              16      /* DUSIZE, CAPIDX, CFGE */
++#define CFG_CFGE                (1U << 31)
++#define CFG_CAPIDX(v)           (((v) >> 8) & 0xff)
++#define CFG_DUSIZE(v)           ((v) & 0xff)
++
++/* CCAP, and the capability x-CRYPTOCAP number 0 */
++#define CCAP_VALUE(slots)       (1U | ((slots) - 1) << 8 | \
++                                 (uint32_t)(UFS_CRYPTO_CFG_OFFSET / 0x100) << 24)
++#define CRYPTOCAP_AES_XTS       0U
++#define CRYPTOCAP_KEY_256       3U
++#define CRYPTOCAP_VALUE         (CRYPTOCAP_AES_XTS | \
++                                 (UFS_CRYPTO_UNIT / 512) << 8 | CRYPTOCAP_KEY_256 << 16)
++
++/* dword 0 of a transfer request descriptor */
++#define UTRD_CE                 (1U << 23)
++#define UTRD_CCI(v)             ((v) & 0xff)
++
++/* The round keys of a slot, reference counted: a request keeps the ones it started with. */
++struct UfsCryptoKey {
++    AESState enc[AES256_ROUNDS + 1];
++    AESState dec[AES256_ROUNDS + 1];
++    AESState tweak[AES256_ROUNDS + 1];
++};
++
++struct UfsCrypto {
++    bool refuse_keys;
++    struct {
++        uint32_t cfg[CFG_DWORDS];
++        UfsCryptoKey *key;              /* NULL: the slot is not enabled */
++    } slot[UFS_CRYPTO_MAX_SLOTS];
++};
++
++/* AES-256-XTS, whole data units */
++
++static void expand_key(AESState *rk, const uint8_t *key, bool encrypt)
++{
++    AES_KEY k;
++
++    if (encrypt) {
++        AES_set_encrypt_key(key, 256, &k);
++    } else {
++        AES_set_decrypt_key(key, 256, &k);
++    }
++    for (int i = 0; i <= AES256_ROUNDS; i++) {
++        for (int j = 0; j < 4; j++) {
++            rk[i].w[j] = cpu_to_be32(k.rd_key[i * 4 + j]);
++        }
++    }
++    memset(&k, 0, sizeof(k));
++}
++
++/* One round on XTS_BLOCKS blocks, or on the first only. The last round is another one. */
++static inline QEMU_ALWAYS_INLINE void
++aes_round(AESState *b, int n, const AESState *rk, bool last, bool encrypt, bool accel)
++{
++    const bool be = HOST_BIG_ENDIAN;        /* bytes in memory order */
++
++    /* unrolled, the blocks stay in registers from round to round */
++#pragma GCC unroll 8
++    for (int i = 0; i < n; i++) {
++        if (accel) {
++            if (encrypt && last) {
++                aesenc_SB_SR_AK_accel(&b[i], &b[i], rk, be);
++            } else if (encrypt) {
++                aesenc_SB_SR_MC_AK_accel(&b[i], &b[i], rk, be);
++            } else if (last) {
++                aesdec_ISB_ISR_AK_accel(&b[i], &b[i], rk, be);
++            } else {
++                aesdec_ISB_ISR_IMC_AK_accel(&b[i], &b[i], rk, be);
++            }
++        } else {
++            if (encrypt && last) {
++                aesenc_SB_SR_AK_gen(&b[i], &b[i], rk);
++            } else if (encrypt) {
++                aesenc_SB_SR_MC_AK_gen(&b[i], &b[i], rk);
++            } else if (last) {
++                aesdec_ISB_ISR_AK_gen(&b[i], &b[i], rk);
++            } else {
++                aesdec_ISB_ISR_IMC_AK_gen(&b[i], &b[i], rk);
++            }
++        }
++    }
++}
++
++static inline QEMU_ALWAYS_INLINE void
++aes_rounds(AESState *b, int n, const AESState *rk, bool encrypt, bool accel)
++{
++#pragma GCC unroll 8
++    for (int i = 0; i < n; i++) {
++        b[i].v ^= rk[0].v;
++    }
++#pragma GCC unroll 16
++    for (int r = 1; r < AES256_ROUNDS; r++) {
++        aes_round(b, n, &rk[r], false, encrypt, accel);
++    }
++    aes_round(b, n, &rk[AES256_ROUNDS], true, encrypt, accel);
++}
++
++static inline QEMU_ALWAYS_INLINE void
++xts_units(const UfsCryptoKey *key, uint64_t dun, uint8_t *buf, size_t len, bool encrypt,
++          bool accel)
++{
++    for (; len; len -= UFS_CRYPTO_UNIT, dun++) {
++        AESState tweak = { .d = { cpu_to_le64(dun), 0 } };
++        uint64_t lo, hi;
++
++        aes_rounds(&tweak, 1, key->tweak, true, accel);
++        lo = le64_to_cpu(tweak.d[0]);
++        hi = le64_to_cpu(tweak.d[1]);
++
++        for (int off = 0; off < UFS_CRYPTO_UNIT; off += XTS_BLOCKS * sizeof(AESState)) {
++            AESState t[XTS_BLOCKS], b[XTS_BLOCKS];
++
++            memcpy(b, buf, sizeof(b));
++#pragma GCC unroll 8
++            for (int i = 0; i < XTS_BLOCKS; i++) {
++                uint64_t carry = hi >> 63;
++
++                t[i].d[0] = cpu_to_le64(lo);
++                t[i].d[1] = cpu_to_le64(hi);
++                hi = hi << 1 | lo >> 63;
++                lo = lo << 1 ^ carry * 0x87;
++                b[i].v ^= t[i].v;
++            }
++            aes_rounds(b, XTS_BLOCKS, encrypt ? key->enc : key->dec, encrypt, accel);
++#pragma GCC unroll 8
++            for (int i = 0; i < XTS_BLOCKS; i++) {
++                b[i].v ^= t[i].v;
++            }
++            memcpy(buf, b, sizeof(b));
++            buf += sizeof(b);
++        }
++    }
++}
++
++static void ATTR_AES_ACCEL
++xts_accel(const UfsCryptoKey *key, uint64_t dun, uint8_t *buf, size_t len, bool encrypt)
++{
++    if (encrypt) {
++        xts_units(key, dun, buf, len, true, true);
++    } else {
++        xts_units(key, dun, buf, len, false, true);
++    }
++}
++
++static void
++xts_gen(const UfsCryptoKey *key, uint64_t dun, uint8_t *buf, size_t len, bool encrypt)
++{
++    xts_units(key, dun, buf, len, encrypt, false);
++}
++
++static void xts(const UfsCryptoKey *key, uint64_t dun, uint8_t *buf, size_t len, bool encrypt)
++{
++    if (HAVE_AES_ACCEL) {
++        xts_accel(key, dun, buf, len, encrypt);
++    } else {
++        xts_gen(key, dun, buf, len, encrypt);
++    }
++}
++
++/* Key slots */
++
++static void key_clear(gpointer key)
++{
++    memset(key, 0, sizeof(UfsCryptoKey));
++}
++
++static void key_unref(UfsCryptoKey *key)
++{
++    if (key) {
++        g_rc_box_release_full(key, key_clear);
++    }
++}
++
++static void slot_update(UfsHc *u, int slot)
++{
++    UfsCrypto *c = u->crypto;
++    uint32_t *cfg = c->slot[slot].cfg;
++    uint32_t enable = cfg[CFG_ENABLE];
++    uint8_t bytes[UFS_CRYPTO_KEY_BYTES];
++    UfsCryptoKey *key;
++
++    key_unref(c->slot[slot].key);
++    c->slot[slot].key = NULL;
++    if (!(enable & CFG_CFGE)) {
++        return;
++    }
++    if (c->refuse_keys || CFG_CAPIDX(enable) != 0 ||
++        CFG_DUSIZE(enable) != UFS_CRYPTO_UNIT / 512) {
++        qemu_log_mask(LOG_GUEST_ERROR, "ufs: crypto configuration %d not accepted: 0x%08x%s\n",
++                      slot, enable, c->refuse_keys ? ", keys from software are refused" : "");
++        return;
++    }
++    for (int i = 0; i < UFS_CRYPTO_KEY_BYTES / 4; i++) {
++        stl_le_p(bytes + i * 4, cfg[i]);
++    }
++    key = g_rc_box_new(UfsCryptoKey);
++    expand_key(key->enc, bytes, true);
++    expand_key(key->dec, bytes, false);
++    expand_key(key->tweak, bytes + UFS_CRYPTO_KEY_BYTES / 2, true);
++    memset(bytes, 0, sizeof(bytes));
++    c->slot[slot].key = key;
++    trace_ufs_crypto_key(slot);
++}
++
++/* The key can be written, not read. */
++static uint64_t ufs_crypto_cfg_read(void *opaque, hwaddr addr, unsigned size)
++{
++    UfsHc *u = opaque;
++    int dword = addr % UFS_CRYPTO_CFG_SIZE / 4;
++
++    return dword < CFG_ENABLE ? 0 : u->crypto->slot[addr / UFS_CRYPTO_CFG_SIZE].cfg[dword];
++}
++
++static void ufs_crypto_cfg_write(void *opaque, hwaddr addr, uint64_t value, unsigned size)
++{
++    UfsHc *u = opaque;
++    int slot = addr / UFS_CRYPTO_CFG_SIZE;
++    int dword = addr % UFS_CRYPTO_CFG_SIZE / 4;
++    uint32_t *cfg = u->crypto->slot[slot].cfg;
++
++    if (dword != CFG_ENABLE && (cfg[CFG_ENABLE] & CFG_CFGE)) {
++        qemu_log_mask(LOG_GUEST_ERROR, "ufs: write to the enabled crypto configuration %d\n",
++                      slot);
++        return;
++    }
++    cfg[dword] = value;
++    if (dword == CFG_ENABLE) {
++        slot_update(u, slot);
++    }
++}
++
++static const MemoryRegionOps ufs_crypto_cfg_ops = {
++    .read = ufs_crypto_cfg_read,
++    .write = ufs_crypto_cfg_write,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid = { .min_access_size = 4, .max_access_size = 8 },
++    .impl = { .min_access_size = 4, .max_access_size = 4 },
++};
++
++/* The slots that hold a key, one bit each. */
++uint32_t ufs_crypto_valid_slots(UfsHc *u)
++{
++    uint32_t valid = 0;
++
++    for (int i = 0; u->crypto && i < u->params.crypto_slots; i++) {
++        valid |= u->crypto->slot[i].key ? 1U << i : 0;
++    }
++    return valid;
++}
++
++/* For a host controller whose slots take keys from software only in one of its modes. */
++void ufs_crypto_refuse_keys(UfsHc *u, bool refuse)
++{
++    if (u->crypto) {
++        u->crypto->refuse_keys = refuse;
++    }
++}
++
++/* A reset of the controller empties the slots. */
++void ufs_crypto_reset(UfsHc *u)
++{
++    for (int i = 0; u->crypto && i < UFS_CRYPTO_MAX_SLOTS; i++) {
++        key_unref(u->crypto->slot[i].key);
++        memset(&u->crypto->slot[i], 0, sizeof(u->crypto->slot[i]));
++    }
++}
++
++void ufs_crypto_init(UfsHc *u, Object *owner)
++{
++    if (!u->params.crypto_slots) {
++        return;
++    }
++    u->crypto = g_new0(UfsCrypto, 1);
++    u->reg.cap = FIELD_DP32(u->reg.cap, CAP, CS, 1);
++    u->reg.ccap = CCAP_VALUE(u->params.crypto_slots);
++    u->reg.cryptocap = CRYPTOCAP_VALUE;
++    memory_region_init_io(&u->crypto_iomem, owner, &ufs_crypto_cfg_ops, u, "ufs-crypto-cfg",
++                          u->params.crypto_slots * UFS_CRYPTO_CFG_SIZE);
++}
++
++void ufs_crypto_exit(UfsHc *u)
++{
++    ufs_crypto_reset(u);
++    g_free(u->crypto);
++    u->crypto = NULL;
++}
++
++/* Requests */
++
++/* Looks at the descriptor of a SCSI command: is its data to be encrypted, and with what? */
++UfsReqResult ufs_crypto_start_req(UfsRequest *req)
++{
++    UfsHc *u = req->hc;
++    uint32_t dword_0 = le32_to_cpu(req->utrd.header.dword_0);
++    int slot = UTRD_CCI(dword_0);
++
++    if (!(dword_0 & UTRD_CE)) {
++        return UFS_REQUEST_SUCCESS;
++    }
++    if (!u->crypto || !FIELD_EX32(u->reg.hce, HCE, CGE) || slot >= u->params.crypto_slots ||
++        !u->crypto->slot[slot].key) {
++        trace_ufs_err_crypto_config(req->slot, slot);
++        return UFS_REQUEST_INVALID_CRYPTO_CONFIG;
++    }
++    req->crypto_key = g_rc_box_acquire(u->crypto->slot[slot].key);
++    req->crypto_dun = (uint64_t)le32_to_cpu(req->utrd.header.dword_3) << 32 |
++                      le32_to_cpu(req->utrd.header.dword_1);
++    req->crypto_sg_index = 0;
++    req->crypto_sg_offset = 0;
++    return UFS_REQUEST_SUCCESS;
++}
++
++void ufs_crypto_end_req(UfsRequest *req)
++{
++    key_unref(req->crypto_key);
++    req->crypto_key = NULL;
++}
++
++/* An encrypted request moves whole data units. */
++bool ufs_crypto_check_len(UfsRequest *req, uint64_t len)
++{
++    return !req->crypto_key || len % UFS_CRYPTO_UNIT == 0;
++}
++
++/*
++ * The next len bytes of an encrypted request, between guest memory (where the last call
++ * stopped in the SG list) and buf, the buffer that is read from the image or written to it.
++ */
++bool ufs_crypto_transfer(UfsRequest *req, uint8_t *buf, uint32_t len, bool to_device)
++{
++    uint8_t *p = buf;
++
++    assert(len % UFS_CRYPTO_UNIT == 0);
++    if (!to_device) {
++        xts(req->crypto_key, req->crypto_dun, buf, len, false);
++    }
++    for (uint32_t left = len; left;) {
++        ScatterGatherEntry *e;
++        dma_addr_t n;
++
++        if (req->crypto_sg_index >= req->sg->nsg) {
++            return false;
++        }
++        e = &req->sg->sg[req->crypto_sg_index];
++        n = MIN(left, e->len - req->crypto_sg_offset);
++        if (dma_memory_rw(req->sg->as, e->base + req->crypto_sg_offset, p, n,
++                          to_device ? DMA_DIRECTION_TO_DEVICE : DMA_DIRECTION_FROM_DEVICE,
++                          MEMTXATTRS_UNSPECIFIED) != MEMTX_OK) {
++            return false;
++        }
++        p += n;
++        left -= n;
++        req->crypto_sg_offset += n;
++        if (req->crypto_sg_offset == e->len) {
++            req->crypto_sg_index++;
++            req->crypto_sg_offset = 0;
++        }
++    }
++    if (to_device) {
++        xts(req->crypto_key, req->crypto_dun, buf, len, true);
++    }
++    req->crypto_dun += len / UFS_CRYPTO_UNIT;
++    return true;
++}
+diff --git a/hw/ufs/lu.c b/hw/ufs/lu.c
+index 0dbb649..431f632 100644
+--- a/hw/ufs/lu.c
++++ b/hw/ufs/lu.c
+@@ -204,7 +204,23 @@ static void ufs_scsi_command_cancelled(SCSIRequest *scsi_req)
+ static QEMUSGList *ufs_get_sg_list(SCSIRequest *scsi_req)
+ {
+     UfsRequest *req = scsi_req->hba_private;
+-    return req->sg;
++
++    /* encrypted data does not go to guest memory directly: ufs_transfer_data */
++    return req->crypto_key ? NULL : req->sg;
++}
++
++/* A piece of an encrypted request is in the buffer of scsi_req, or is wanted there. */
++static void ufs_transfer_data(SCSIRequest *scsi_req, uint32_t len)
++{
++    UfsRequest *req = scsi_req->hba_private;
++
++    if (!ufs_crypto_transfer(req, scsi_req_get_buf(scsi_req), len,
++                             scsi_req->cmd.mode == SCSI_XFER_TO_DEV)) {
++        scsi_req_cancel(scsi_req);
++        ufs_complete_req(req, UFS_REQUEST_CRYPTO_ERROR);
++        return;
++    }
++    scsi_req_continue(scsi_req);
+ }
+ 
+ static const struct SCSIBusInfo ufs_scsi_info = {
+@@ -214,6 +230,7 @@ static const struct SCSIBusInfo ufs_scsi_info = {
+     .max_channel = 0,
+ 
+     .get_sg_list = ufs_get_sg_list,
++    .transfer_data = ufs_transfer_data,
+     .complete = ufs_scsi_command_complete,
+     .cancel = ufs_scsi_command_cancelled,
+ };
+@@ -436,9 +453,7 @@ static UfsReqResult ufs_process_scsi_cmd(UfsLu *lu, UfsRequest *req)
+                             req);
+ 
+     /*
+-     * scsi-hd moves as many bytes as the SG list holds, and without an SG
+-     * list it would call the transfer_data callback, which ufs-lu does not
+-     * set. A UFS device moves what the CDB asks for, so fit the PRDT to the
++     * scsi-hd moves as many bytes as the SG list holds. A UFS device moves what the CDB asks for, so fit the PRDT to the
+      * transfer length, and fail a request whose PRDT describes less, a
+      * missing PRDT included, with OCS MISMATCH DATA BUFFER SIZE, as
+      * virtio-scsi fails a buffer that does not match the command. The
+@@ -452,6 +467,10 @@ static UfsReqResult ufs_process_scsi_cmd(UfsLu *lu, UfsRequest *req)
+         scsi_req_unref(scsi_req);
+         return UFS_REQUEST_MISMATCH_DATA_BUF;
+     }
++    if (!ufs_crypto_check_len(req, scsi_req->cmd.xfer)) {
++        scsi_req_unref(scsi_req);
++        return UFS_REQUEST_CRYPTO_ERROR;
++    }
+ 
+     req->sreq = scsi_req;
+ 
+diff --git a/hw/ufs/meson.build b/hw/ufs/meson.build
+index 9e5e6ad..abba814 100644
+--- a/hw/ufs/meson.build
++++ b/hw/ufs/meson.build
+@@ -1,3 +1,3 @@
+-system_ss.add(when: 'CONFIG_UFS', if_true: files('ufs.c', 'lu.c', 'rpmb.c'))
++system_ss.add(when: 'CONFIG_UFS', if_true: files('ufs.c', 'lu.c', 'rpmb.c', 'crypto.c'))
+ system_ss.add(when: 'CONFIG_UFS_PCI', if_true: files('ufs-pci.c'))
+ system_ss.add(when: 'CONFIG_UFS_SYSBUS', if_true: files('ufs-sysbus.c'))
+diff --git a/hw/ufs/trace-events b/hw/ufs/trace-events
+index 52308b7..a6ab1db 100644
+--- a/hw/ufs/trace-events
++++ b/hw/ufs/trace-events
+@@ -59,6 +59,10 @@ ufs_err_mcq_delete_cq_invalid_cqid(uint8_t qid) "invalid mcq cqid %"PRIu8""
+ ufs_err_mcq_delete_cq_not_exists(uint8_t qid) "mcq cqid %"PRIu8 "not exists"
+ ufs_err_mcq_delete_cq_sq_not_deleted(uint8_t sqid, uint8_t cqid) "mcq sq %"PRIu8" still has cq %"PRIu8""
+ 
++# inline encryption
++ufs_crypto_key(int cci) "crypto configuration %d has a key"
++ufs_err_crypto_config(uint32_t slot, int cci) "slot %"PRIu32": encryption is off or crypto configuration %d has no key"
++
+ # HID (Host Initiated Defragmentation)
+ ufs_hid_defrag_operation(uint8_t op, uint8_t state) "HID defrag operation 0x%"PRIx8", new state 0x%"PRIx8""
+ ufs_hid_defrag_progress(uint32_t remaining, uint8_t progress) "HID defrag remaining %"PRIu32", progress %"PRIu8"%%"
+diff --git a/hw/ufs/ufs-pci.c b/hw/ufs/ufs-pci.c
+index 8a2268f..559c516 100644
+--- a/hw/ufs/ufs-pci.c
++++ b/hw/ufs/ufs-pci.c
+@@ -72,6 +72,7 @@ static const Property ufs_pci_props[] = {
+                        0x400),
+     DEFINE_PROP_UINT32("wb-min-size", UfsPciState, ufs.params.wb_min_size,
+                        0x100),
++    DEFINE_PROP_UINT8("crypto-slots", UfsPciState, ufs.params.crypto_slots, 0),
+     DEFINE_PROP_UNSIGNED("x-fault-inject-tag", UfsPciState,
+                          ufs.params.fault_inject_tag, UFS_FAULT_INJECT_TAG_NONE,
+                          ufs_prop_fault_inject_tag, uint32_t),
+diff --git a/hw/ufs/ufs-sysbus.c b/hw/ufs/ufs-sysbus.c
+index 7e85d8f..8a43e8e 100644
+--- a/hw/ufs/ufs-sysbus.c
++++ b/hw/ufs/ufs-sysbus.c
+@@ -45,6 +45,7 @@ static const Property ufs_sysbus_props[] = {
+                        0x400),
+     DEFINE_PROP_UINT32("wb-min-size", SysbusUfsState, ufs.params.wb_min_size,
+                        0x100),
++    DEFINE_PROP_UINT8("crypto-slots", SysbusUfsState, ufs.params.crypto_slots, 0),
+     DEFINE_PROP_UNSIGNED("x-fault-inject-tag", SysbusUfsState,
+                          ufs.params.fault_inject_tag, UFS_FAULT_INJECT_TAG_NONE,
+                          ufs_prop_fault_inject_tag, uint32_t),
+diff --git a/hw/ufs/ufs.c b/hw/ufs/ufs.c
+index 38c085a..28c17ca 100644
+--- a/hw/ufs/ufs.c
++++ b/hw/ufs/ufs.c
+@@ -57,6 +57,9 @@ static inline uint64_t ufs_mcq_op_reg_addr(UfsHc *u, int qid)
+ static inline uint64_t ufs_reg_size(UfsHc *u)
+ {
+     /* Total UFS HCI Register size in bytes */
++    if (u->params.crypto_slots) {
++        return UFS_CRYPTO_CFG_OFFSET + u->params.crypto_slots * UFS_CRYPTO_CFG_SIZE;
++    }
+     return ufs_mcq_op_reg_addr(u, 0) + sizeof(u->mcq_op_reg);
+ }
+ 
+@@ -999,6 +1002,7 @@ static void ufs_hce_reset(UfsHc *u)
+     u->reg.utrlrsr = 0;
+     u->reg.utmrlrsr = 0;
+     u->reg.is = 0;
++    ufs_crypto_reset(u);
+ 
+     /* 4. Free MCQ Queues and reset MCQ dynamic registers */
+     if (u->params.mcq) {
+@@ -1217,11 +1221,16 @@ static void ufs_write_reg(UfsHc *u, hwaddr offset, uint32_t data, unsigned size)
+         if (!FIELD_EX32(u->reg.hce, HCE, HCE) && FIELD_EX32(data, HCE, HCE)) {
+             u->reg.hcs = FIELD_DP32(u->reg.hcs, HCS, UCRDY, 1);
+             u->reg.hce = FIELD_DP32(u->reg.hce, HCE, HCE, 1);
++            u->reg.hce = FIELD_DP32(u->reg.hce, HCE, CGE,
++                                    u->crypto && FIELD_EX32(data, HCE, CGE));
+         } else if (FIELD_EX32(u->reg.hce, HCE, HCE) &&
+                    !FIELD_EX32(data, HCE, HCE)) {
+             ufs_hce_reset(u);
+             u->reg.hcs = 0;
+-            u->reg.hce = FIELD_DP32(u->reg.hce, HCE, HCE, 0);
++            u->reg.hce = 0;
++        } else if (FIELD_EX32(data, HCE, HCE)) {
++            u->reg.hce = FIELD_DP32(u->reg.hce, HCE, CGE,
++                                    u->crypto && FIELD_EX32(data, HCE, CGE));
+         }
+         break;
+     case A_UTRLBA:
+@@ -1675,8 +1684,18 @@ static UfsReqResult ufs_exec_scsi_cmd(UfsRequest *req)
+ 
+     UfsLu *lu = NULL;
+ 
++    UfsReqResult ret;
++
+     trace_ufs_exec_scsi_cmd(req->slot, lun, req->req_upiu.sc.cdb[0]);
+ 
++    ret = ufs_crypto_start_req(req);
++    if (ret != UFS_REQUEST_SUCCESS) {
++        return ret;
++    }
++    if (req->crypto_key && is_wlun(lun) && lun != UFS_UPIU_BOOT_WLUN) {
++        return UFS_REQUEST_CRYPTO_ERROR;    /* answered here, not from an image */
++    }
++
+     if (!is_wlun(lun) && (lun >= UFS_MAX_LUS || u->lus[lun] == NULL)) {
+         trace_ufs_err_scsi_cmd_invalid_lun(lun);
+         return UFS_REQUEST_FAIL;
+@@ -2742,6 +2761,12 @@ void ufs_complete_req(UfsRequest *req, UfsReqResult req_result)
+     case UFS_REQUEST_MISMATCH_DATA_BUF:
+         req->utrd.header.dword_2 = cpu_to_le32(UFS_OCS_MISMATCH_DATA_BUF_SIZE);
+         break;
++    case UFS_REQUEST_INVALID_CRYPTO_CONFIG:
++        req->utrd.header.dword_2 = cpu_to_le32(UFS_OCS_INVALID_CRYPTO_CONFIG);
++        break;
++    case UFS_REQUEST_CRYPTO_ERROR:
++        req->utrd.header.dword_2 = cpu_to_le32(UFS_OCS_GENERAL_CRYPTO_ERROR);
++        break;
+     default:
+         req->utrd.header.dword_2 = cpu_to_le32(UFS_OCS_INVALID_CMD_TABLE_ATTR);
+         break;
+@@ -2777,6 +2802,7 @@ static void ufs_clear_req(UfsRequest *req)
+         req->sg = NULL;
+         req->data_len = 0;
+     }
++    ufs_crypto_end_req(req);
+ 
+     memset(&req->utrd, 0, sizeof(req->utrd));
+     memset(&req->req_upiu, 0, sizeof(req->req_upiu));
+@@ -3113,6 +3139,12 @@ static bool ufs_check_constraints(UfsHc *u, Error **errp)
+         return false;
+     }
+ 
++    if (u->params.crypto_slots > UFS_CRYPTO_MAX_SLOTS) {
++        error_setg(errp, "crypto-slots must be less than or equal to %d",
++                   UFS_CRYPTO_MAX_SLOTS);
++        return false;
++    }
++
+     if (u->params.wb_min_size > u->params.wb_max_size) {
+         error_setg(errp, "wb-min-size must be less than or equal wb-max-size");
+         return false;
+@@ -3400,6 +3432,10 @@ bool ufs_realize(UfsHc *u, DeviceState *dev, AddressSpace *dma_as, Error **errp)
+     ufs_init_hc(u);
+     memory_region_init_io(&u->iomem, OBJECT(dev), &ufs_mmio_ops, u, "ufs",
+                           u->reg_size);
++    ufs_crypto_init(u, OBJECT(dev));
++    if (u->crypto) {
++        memory_region_add_subregion(&u->iomem, UFS_CRYPTO_CFG_OFFSET, &u->crypto_iomem);
++    }
+ 
+     ufs_init_wlu(&u->report_wlu, UFS_UPIU_REPORT_LUNS_WLUN);
+     ufs_init_wlu(&u->dev_wlu, UFS_UPIU_UFS_DEVICE_WLUN);
+@@ -3420,6 +3456,7 @@ void ufs_unrealize(UfsHc *u)
+         ufs_clear_req(&u->req_list[i]);
+     }
+     g_free(u->req_list);
++    ufs_crypto_exit(u);
+ 
+     for (int i = 0; i < ARRAY_SIZE(u->sq); i++) {
+         if (u->sq[i]) {
+diff --git a/hw/ufs/ufs.h b/hw/ufs/ufs.h
+index e32e4dc..b88f369 100644
+--- a/hw/ufs/ufs.h
++++ b/hw/ufs/ufs.h
+@@ -24,6 +24,10 @@
+ /* values of bBootLunID, and of bBootLunEn (where 0 = booting is off) */
+ #define UFS_BOOT_LUN_A 1
+ #define UFS_BOOT_LUN_B 2
++/* crypto configurations (key slots) and their place in the registers */
++#define UFS_CRYPTO_MAX_SLOTS 32
++#define UFS_CRYPTO_CFG_OFFSET 0x2000
++#define UFS_CRYPTO_CFG_SIZE 0x80
+ 
+ typedef struct UfsBusClass {
+     BusClass parent_class;
+@@ -52,8 +56,15 @@ typedef enum UfsReqResult {
+     UFS_REQUEST_NO_COMPLETE = 2,
+     /* The PRDT describes less data than the command moves */
+     UFS_REQUEST_MISMATCH_DATA_BUF = 3,
++    /* Encryption is asked for with a key slot that has no key, or is off */
++    UFS_REQUEST_INVALID_CRYPTO_CONFIG = 4,
++    /* An encrypted transfer failed in the controller */
++    UFS_REQUEST_CRYPTO_ERROR = 5,
+ } UfsReqResult;
+ 
++typedef struct UfsCrypto UfsCrypto;
++typedef struct UfsCryptoKey UfsCryptoKey;
++
+ #define UFS_INVALID_SLOT (-1)
+ typedef struct UfsRequest {
+     struct UfsHc *hc;
+@@ -69,6 +80,12 @@ typedef struct UfsRequest {
+     QEMUSGList *sg;
+     uint32_t data_len;
+ 
++    /* for an encrypted request: key, DUN and place in sg of the next data unit */
++    UfsCryptoKey *crypto_key;
++    uint64_t crypto_dun;
++    int crypto_sg_index;
++    dma_addr_t crypto_sg_offset;
++
+     /* for MCQ */
+     struct UfsSq *sq;
+     struct UfsCqEntry cqe;
+@@ -126,6 +143,7 @@ typedef struct UfsParams {
+     uint8_t mcq_maxq; /* MCQ Maximum number of Queues */
+     uint32_t wb_max_size; /* WB Maximum allocation units */
+     uint32_t wb_min_size; /* WB Minimum allocation units */
++    uint8_t crypto_slots; /* Key slots of the inline encryption, 0 = no encryption */
+     uint32_t fault_inject_tag;
+     UfsFaultInjectMode fault_inject_mode;
+ } UfsParams;
+@@ -204,6 +222,8 @@ typedef struct UfsHc {
+     UfsParams params;
+     uint32_t reg_size;
+     UfsRequest *req_list;
++    UfsCrypto *crypto; /* NULL: no inline encryption */
++    MemoryRegion crypto_iomem; /* the key slots, in iomem at UFS_CRYPTO_CFG_OFFSET */
+ 
+     UfsLu *lus[UFS_MAX_LUS];
+     UfsLu report_wlu;
+@@ -381,4 +401,14 @@ void ufs_unrealize(UfsHc *u);
+ extern const PropertyInfo ufs_prop_fault_inject_tag;
+ extern const PropertyInfo ufs_prop_fault_inject_mode;
+ 
++void ufs_crypto_init(UfsHc *u, Object *owner);
++void ufs_crypto_exit(UfsHc *u);
++void ufs_crypto_reset(UfsHc *u);
++uint32_t ufs_crypto_valid_slots(UfsHc *u);
++void ufs_crypto_refuse_keys(UfsHc *u, bool refuse);
++UfsReqResult ufs_crypto_start_req(UfsRequest *req);
++void ufs_crypto_end_req(UfsRequest *req);
++bool ufs_crypto_check_len(UfsRequest *req, uint64_t len);
++bool ufs_crypto_transfer(UfsRequest *req, uint8_t *buf, uint32_t len, bool to_device);
++
+ #endif /* HW_UFS_UFS_H */
+diff --git a/include/block/ufs.h b/include/block/ufs.h
+index f4a3371..be6aa99 100644
+--- a/include/block/ufs.h
++++ b/include/block/ufs.h
+@@ -46,7 +46,8 @@ typedef struct QEMU_PACKED UfsReg {
+     uint32_t rsvd7[4];
+     uint32_t rsvd8[16];
+     uint32_t ccap;
+-    uint32_t rsvd9[127];
++    uint32_t cryptocap; /* the first one: no more are modelled */
++    uint32_t rsvd9[126];
+     uint32_t config;
+     uint32_t rsvd10[3];
+     uint32_t rsvd11[28];
+diff --git a/tests/qtest/ufs-test.c b/tests/qtest/ufs-test.c
+index e649548..2e916a9 100644
+--- a/tests/qtest/ufs-test.c
++++ b/tests/qtest/ufs-test.c
+@@ -2863,6 +2863,163 @@ static void ufs_test_fault_injection_legacy(void *obj, void *data,
+     ufs_exit(ufs, alloc);
+ }
+ 
++/*
++ * Inline encryption: AES-256-XTS with data units of 4096 bytes. The expected
++ * data comes from another implementation (OpenSSL).
++ */
++#define CRYPT_LEN 8192
++#define CRYPT_LUN 1
++#define CRYPT_SLOT 5
++#define CRYPT_NO_SLOT (-1)
++#define CRYPT_DUN 0x1ffffffffULL /* the second data unit has a carry in it */
++#define CRYPT_SHA256 \
++    "4c78172f9dbb8e6a6632f45d2045e12d608399261d8226de720fb01d92b78adc"
++
++static enum UtpOcsCodes ufs_crypt_rw(QUfs *ufs, bool write, uint8_t *buf,
++                                     int crypt_slot, uint64_t dun)
++{
++    /* no piece of memory has the size of a data unit */
++    static const uint32_t piece[] = { 512, 4, 5000, 2676 };
++    const uint8_t cdb[UFS_CDB_SIZE] = { write ? WRITE_10 : READ_10, 0, 0, 0, 0,
++                                        8, 0, 0, CRYPT_LEN / 4096, 0 };
++    QTestState *qts = ufs->dev.bus->qts;
++    UfshcdSgEntry entries[ARRAY_SIZE(piece)] = { 0 };
++    uint64_t req_addr = ufs->cmd_desc_addr;
++    uint64_t data[ARRAY_SIZE(piece)], addr = ufs->data_buffer_addr;
++    UtpUpiuReq req_upiu = { 0 };
++    UtpTransferReqDesc utrd;
++    enum UtpOcsCodes ocs;
++    uint32_t off = 0;
++
++    for (int i = 0; i < ARRAY_SIZE(piece); i++) {
++        data[i] = addr;
++        addr += piece[i] + 256;
++        entries[i].addr = cpu_to_le64(data[i]);
++        entries[i].size = cpu_to_le32(piece[i] - 1);
++        if (write) {
++            qtest_memwrite(qts, data[i], buf + off, piece[i]);
++        }
++        off += piece[i];
++    }
++    g_assert_cmpuint(off, ==, CRYPT_LEN);
++    qtest_memwrite(qts, req_addr + UTP_PRDT_UPIU_OFFSET, entries,
++                   sizeof(entries));
++
++    req_upiu.header.trans_type = UFS_UPIU_TRANSACTION_COMMAND;
++    req_upiu.header.flags =
++        write ? UFS_UPIU_CMD_FLAGS_WRITE : UFS_UPIU_CMD_FLAGS_READ;
++    req_upiu.header.lun = CRYPT_LUN;
++    req_upiu.sc.exp_data_transfer_len = cpu_to_be32(CRYPT_LEN);
++    memcpy(req_upiu.sc.cdb, cdb, UFS_CDB_SIZE);
++    qtest_memwrite(qts, req_addr, &req_upiu, sizeof(req_upiu));
++
++    utrd = ufs_build_req_utrd(req_addr,
++                              write ? UFS_UTP_HOST_TO_DEVICE :
++                                      UFS_UTP_DEVICE_TO_HOST,
++                              ARRAY_SIZE(piece));
++    if (crypt_slot != CRYPT_NO_SLOT) {
++        utrd.header.dword_0 |= cpu_to_le32(1 << 23 | crypt_slot);
++        utrd.header.dword_1 = cpu_to_le32(dun & 0xffffffff);
++        utrd.header.dword_3 = cpu_to_le32(dun >> 32);
++    }
++    ocs = ufs_send_transfer_request_sync(ufs, CRYPT_LUN, &utrd);
++
++    for (int i = 0, o = 0; i < ARRAY_SIZE(piece); o += piece[i++]) {
++        uint8_t mem[5000];
++
++        qtest_memread(qts, data[i], mem, piece[i]);
++        if (write) {
++            /* encryption does not touch the data in guest memory */
++            g_assert_cmpint(memcmp(mem, buf + o, piece[i]), ==, 0);
++        } else {
++            memcpy(buf + o, mem, piece[i]);
++        }
++    }
++    return ocs;
++}
++
++static void ufs_crypt_set_key(QUfs *ufs, int slot, uint8_t first, bool enable)
++{
++    uint32_t cfg = (ufs_rreg(ufs, A_CCAP) >> 24) * 0x100 + slot * 0x80;
++
++    ufs_wreg(ufs, cfg + 16 * 4, 0);
++    for (int i = 0; i < 16; i++) {
++        uint8_t b = first + i * 4;
++
++        ufs_wreg(ufs, cfg + i * 4,
++                 b | (b + 1) << 8 | (b + 2) << 16 | (uint32_t)(b + 3) << 24);
++    }
++    ufs_wreg(ufs, cfg + 17 * 4, 0);
++    ufs_wreg(ufs, cfg + 16 * 4, enable ? 1U << 31 | 4096 / 512 : 0);
++    /* the key cannot be read back */
++    g_assert_cmphex(ufs_rreg(ufs, cfg + 4), ==, 0);
++}
++
++static void ufstest_crypto(void *obj, void *data, QGuestAllocator *alloc)
++{
++    QUfs *ufs = obj;
++    const uint8_t sense_cdb[UFS_CDB_SIZE] = { REQUEST_SENSE };
++    g_autofree uint8_t *plain = g_malloc(CRYPT_LEN);
++    g_autofree uint8_t *buf = g_malloc0(CRYPT_LEN);
++    g_autofree char *sum = NULL;
++    UtpUpiuRsp rsp_upiu;
++    uint32_t cap;
++
++    for (int i = 0; i < CRYPT_LEN; i++) {
++        plain[i] = i * 7 + (i >> 8);
++    }
++    ufs_init(ufs, alloc);
++    ufs_send_scsi_command(ufs, CRYPT_LUN, sense_cdb, NULL, 0, buf, 252,
++                          &rsp_upiu);
++
++    /* what the controller can do: 8 slots, AES-256-XTS, 4096 bytes */
++    g_assert_true(FIELD_EX32(ufs_rreg(ufs, A_CAP), CAP, CS));
++    cap = ufs_rreg(ufs, A_CCAP);
++    g_assert_cmpuint(cap & 0xff, ==, 1);
++    g_assert_cmpuint(((cap >> 8) & 0xff) + 1, ==, 8);
++    g_assert_cmphex(ufs_rreg(ufs, A_CCAP + 4), ==, 3 << 16 | 8 << 8);
++
++    /* encryption is off in the controller */
++    ufs_crypt_set_key(ufs, CRYPT_SLOT, 0, true);
++    g_assert_cmpuint(ufs_crypt_rw(ufs, true, plain, CRYPT_SLOT, CRYPT_DUN), ==,
++                     UFS_OCS_INVALID_CRYPTO_CONFIG);
++    ufs_wreg(ufs, A_HCE, 1 | 1 << 1);
++    g_assert_cmpuint(ufs_rreg(ufs, A_HCE), ==, 3);
++
++    /* what is written with a key reads back with it */
++    g_assert_cmpuint(ufs_crypt_rw(ufs, true, plain, CRYPT_SLOT, CRYPT_DUN), ==,
++                     UFS_OCS_SUCCESS);
++    g_assert_cmpuint(ufs_crypt_rw(ufs, false, buf, CRYPT_SLOT, CRYPT_DUN), ==,
++                     UFS_OCS_SUCCESS);
++    g_assert_cmpint(memcmp(buf, plain, CRYPT_LEN), ==, 0);
++
++    /* without it, the data is what AES-256-XTS makes of it */
++    g_assert_cmpuint(ufs_crypt_rw(ufs, false, buf, CRYPT_NO_SLOT, 0), ==,
++                     UFS_OCS_SUCCESS);
++    sum = g_compute_checksum_for_data(G_CHECKSUM_SHA256, buf, CRYPT_LEN);
++    g_assert_cmpstr(sum, ==, CRYPT_SHA256);
++
++    /* another data unit number, another key */
++    g_assert_cmpuint(ufs_crypt_rw(ufs, false, buf, CRYPT_SLOT, CRYPT_DUN + 1),
++                     ==, UFS_OCS_SUCCESS);
++    g_assert_cmpint(memcmp(buf, plain, 16), !=, 0);
++    ufs_crypt_set_key(ufs, 0, 1, true);
++    g_assert_cmpuint(ufs_crypt_rw(ufs, false, buf, 0, CRYPT_DUN), ==,
++                     UFS_OCS_SUCCESS);
++    g_assert_cmpint(memcmp(buf, plain, 16), !=, 0);
++
++    /* a slot without a key, one whose key was taken away, one too many */
++    g_assert_cmpuint(ufs_crypt_rw(ufs, false, buf, 3, CRYPT_DUN), ==,
++                     UFS_OCS_INVALID_CRYPTO_CONFIG);
++    ufs_crypt_set_key(ufs, 0, 1, false);
++    g_assert_cmpuint(ufs_crypt_rw(ufs, false, buf, 0, CRYPT_DUN), ==,
++                     UFS_OCS_INVALID_CRYPTO_CONFIG);
++    g_assert_cmpuint(ufs_crypt_rw(ufs, false, buf, 8, CRYPT_DUN), ==,
++                     UFS_OCS_INVALID_CRYPTO_CONFIG);
++
++    ufs_exit(ufs, alloc);
++}
++
+ static void ufs_register_nodes(void)
+ {
+     const char *arch;
+@@ -2885,6 +3042,13 @@ static void ufs_register_nodes(void)
+                                              "mcq=false,nutrs=32,nutmrs=8,"
+                                              "wb-max-size=1024,"
+                                              "wb-min-size=256" };
++    QOSGraphTestOptions crypto_test_opts = { .before = ufs_blk_test_setup,
++                                             .edge.extra_device_opts =
++                                                 "mcq=false,crypto-slots=8" };
++    QOSGraphTestOptions crypto_mcq_test_opts = {
++        .before = ufs_blk_test_setup,
++        .edge.extra_device_opts = "mcq=true,mcq-maxq=1,crypto-slots=8"
++    };
+     QOSGraphTestOptions acpi_eject_test_opts = { .subprocess = true };
+ 
+     add_qpci_address(&edge_opts, &(QPCIAddress){ .devfn = QPCI_DEVFN(4, 0) });
+@@ -2932,6 +3096,8 @@ static void ufs_register_nodes(void)
+     qos_add_test("wb-init", "ufs", ufstest_wb_init, &wb_test_opts);
+     qos_add_test("wb-read-write", "ufs", ufstest_wb_read_write, &wb_test_opts);
+     qos_add_test("hid", "ufs", ufstest_hid, &io_test_opts);
++    qos_add_test("crypto", "ufs", ufstest_crypto, &crypto_test_opts);
++    qos_add_test("crypto-mcq", "ufs", ufstest_crypto, &crypto_mcq_test_opts);
+ }
+ 
+ libqos_init(ufs_register_nodes);

@@ -1,7 +1,11 @@
 /*
- * Image sources of the msoc boot chain: fixed slots of the boot storage (flash1), read
- * through the memory-mapped I/O driver. Replaces plat/qemu/common/qemu_io_storage.c, which
- * takes the images from a FIP. Layout: include/msoc_boot0.h.
+ * Image sources of the msoc boot chain: fixed slots of the boot storage. Replaces
+ * plat/qemu/common/qemu_io_storage.c, which takes the images from a FIP. Layout:
+ * include/msoc_boot0.h.
+ *
+ * The boot storage is the flash at MSOC_BOOT0_BASE, read through the memory-mapped I/O
+ * driver, or the boot unit of the UFS device (msoc_ufs.c). The PMU shows which one the
+ * machine boots from, as the operating mode pins do on silicon. The firmware is the same.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -17,14 +21,16 @@
 #include <drivers/io/io_memmap.h>
 #include <common/desc_image_load.h>
 #include <drivers/io/io_storage.h>
+#include <lib/mmio.h>
 #include <plat/common/platform.h>
 
 #include <msoc_boot0.h>
+#include <msoc_ufs.h>
 #include "qemu_private.h"
 
-static const io_dev_connector_t *memmap_dev_con;
-static uintptr_t memmap_dev_handle;
+static uintptr_t boot_dev_handle;
 
+/* offset: the address of the slot in the flash; the UFS driver below takes the base off */
 #define SLOT_SPEC(name)	{ .offset = MSOC_SLOT_ADDR(name), .length = MSOC_SLOT_SIZE(name) }
 
 static const struct {
@@ -69,11 +75,11 @@ static int load_small_stage(const struct small_stage *stage, const char **name,
 	*base = stage->load_addr;
 	*size = length;
 
-	result = io_dev_init(memmap_dev_handle, (uintptr_t)NULL);
+	result = io_dev_init(boot_dev_handle, (uintptr_t)NULL);
 	if (result != 0) {
 		return result;
 	}
-	result = io_open(memmap_dev_handle, (uintptr_t)&stage->spec, &handle);
+	result = io_open(boot_dev_handle, (uintptr_t)&stage->spec, &handle);
 	if (result != 0) {
 		return result;
 	}
@@ -162,19 +168,134 @@ int qemu_io_register_sp_pkg(const char *name, const char *uuid, uintptr_t load_a
 }
 #endif
 
+/*
+ * I/O driver for the boot unit of the UFS device. One file is open at a time. The data goes
+ * straight to the caller's buffer, so what is read starts and ends at a 4 KiB block; every
+ * slot does (msoc_boot0.h).
+ */
+static struct {
+	bool in_use;
+	uint64_t offset;
+	size_t length;
+	size_t pos;
+} ufs_file;
+
+static io_type_t ufs_dev_type(void)
+{
+	return IO_TYPE_BLOCK;
+}
+
+static int ufs_open(io_dev_info_t *dev_info, const uintptr_t spec, io_entity_t *entity)
+{
+	const io_block_spec_t *slot = (const io_block_spec_t *)spec;
+
+	if (ufs_file.in_use) {
+		return -ENOMEM;
+	}
+	ufs_file.in_use = true;
+	ufs_file.offset = slot->offset - MSOC_BOOT0_BASE;
+	ufs_file.length = slot->length;
+	ufs_file.pos = 0U;
+	entity->info = (uintptr_t)&ufs_file;
+	return 0;
+}
+
+static int ufs_len(io_entity_t *entity, size_t *length)
+{
+	*length = ufs_file.length;
+	return 0;
+}
+
+static int ufs_read(io_entity_t *entity, uintptr_t buffer, size_t length, size_t *length_read)
+{
+	int result;
+
+	if (length > ufs_file.length - ufs_file.pos) {
+		return -EINVAL;
+	}
+	result = msoc_ufs_read_boot(ufs_file.offset + ufs_file.pos, buffer, length);
+	if (result != 0) {
+		return result;
+	}
+	ufs_file.pos += length;
+	*length_read = length;
+	return 0;
+}
+
+static int ufs_close(io_entity_t *entity)
+{
+	ufs_file.in_use = false;
+	entity->info = 0U;
+	return 0;
+}
+
+static int ufs_dev_close(io_dev_info_t *dev_info)
+{
+	return 0;
+}
+
+static const io_dev_funcs_t ufs_dev_funcs = {
+	.type = ufs_dev_type,
+	.open = ufs_open,
+	.size = ufs_len,
+	.read = ufs_read,
+	.close = ufs_close,
+	.dev_close = ufs_dev_close,
+};
+
+static const io_dev_info_t ufs_dev_info = { .funcs = &ufs_dev_funcs };
+
+static int ufs_dev_open(const uintptr_t dev_spec, io_dev_info_t **dev_info)
+{
+	*dev_info = (io_dev_info_t *)&ufs_dev_info;
+	return 0;
+}
+
+static const io_dev_connector_t ufs_dev_connector = { .dev_open = ufs_dev_open };
+
+static bool boots_from_ufs(void)
+{
+	return mmio_read_32(MSOC_PMU_BASE + MSOC_PMU_OM_STAT) == MSOC_OM_STAT_UFS;
+}
+
 void plat_qemu_io_setup(void)
 {
-	int io_result;
+	const io_dev_connector_t *con = &ufs_dev_connector;
+	int result;
 
-	io_result = register_io_dev_memmap(&memmap_dev_con);
-	assert(io_result == 0);
-
-	io_result = io_dev_open(memmap_dev_con, (uintptr_t)NULL, &memmap_dev_handle);
-	assert(io_result == 0);
-
-	/* Ignore improbable errors in release builds */
-	(void)io_result;
+	if (boots_from_ufs()) {
+#if defined(IMAGE_BL1)
+		result = msoc_ufs_init();
+#else
+		result = msoc_ufs_take_over();
+#endif
+		if (result == 0) {
+			result = io_register_device(&ufs_dev_info);
+		}
+	} else {
+		result = register_io_dev_memmap(&con);
+	}
+	if (result == 0) {
+		result = io_dev_open(con, (uintptr_t)NULL, &boot_dev_handle);
+	}
+	if (result != 0) {
+		ERROR("Boot storage: not usable (%d)\n", result);
+		plat_error_handler(result);
+	}
 }
+
+#if defined(IMAGE_BL2)
+/*
+ * EPBL has read everything and jumps to the EL3 monitor (TF-A calls this with the MMU off).
+ * The bootloader and Android use the UFS controller next, in the non-secure world.
+ */
+void bl2_el3_plat_prepare_exit(void)
+{
+	if (boots_from_ufs()) {
+		msoc_ufs_release();
+	}
+}
+#endif
 
 /* Name of the slot an image comes from, NULL if the image has none. */
 const char *msoc_image_slot_name(unsigned int image_id)
@@ -191,12 +312,12 @@ int plat_get_image_source(unsigned int image_id, uintptr_t *dev_handle, uintptr_
 {
 	for (unsigned int i = 0U; i < ARRAY_SIZE(slots); i++) {
 		if (slots[i].image_id == image_id) {
-			int result = io_dev_init(memmap_dev_handle, (uintptr_t)NULL);
+			int result = io_dev_init(boot_dev_handle, (uintptr_t)NULL);
 
 			if (result != 0) {
 				return result;
 			}
-			*dev_handle = memmap_dev_handle;
+			*dev_handle = boot_dev_handle;
 			*image_spec = (uintptr_t)&slots[i].spec;
 			return 0;
 		}

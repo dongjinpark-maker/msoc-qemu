@@ -113,10 +113,12 @@ int part_init(void) {
     }
     part_scanned = 1;
 
-    for (int i = 0; i < MAX_DISKS; i++) {
+    /* the first partition with a name wins: UFS before virtio */
+    for (int i = 0; i < 2 * MAX_DISKS; i++) {
         char devname[16];
 
-        snprintf(devname, sizeof(devname), "virtio%d", i);
+        snprintf(devname, sizeof(devname), "%s%d", i < MAX_DISKS ? "ufs" : "virtio",
+                 i % MAX_DISKS);
         scan_disk(devname);
     }
 
@@ -148,6 +150,10 @@ const char *part_get_name(void *part) {
 
 uint64_t part_get_size_in_bytes(void *part) {
     return ((struct part_entry *)part)->size;
+}
+
+const char *part_get_disk(void *part) {
+    return ((struct part_entry *)part)->dev->name;
 }
 
 const uint8_t *part_get_guid(void *part) {

@@ -25,6 +25,8 @@
 | `0013` | UFS 장치 모델을 v11.2.0의 것으로 (host reset, task management, sysbus 분리, fault injection) | v11.2.0 |
 | `0014` | `virt`에서 갈라진 머신이 GIC의 SPI 수를 정하게 하고 `msoc`에 UFS를 build에 추가 | |
 | `0015` | UFS: boot LU와 Boot W-LU, `UTRLCLR`, host controller 모델(`msoc_ufs.c`)을 위한 hook (`0013` 필요) | |
+| `0016` | UFS: RPMB well-known unit (`-device ufs-rpmb`, key·write counter·data를 drive에 보관) (`0015` 필요) | |
+| `0017` | UFS: controller의 inline encryption (`crypto-slots=<n>`, AES-256-XTS, key slot; FMP의 표준 부분) (`0016` 필요) | |
 | **`lk/`** | **upstream LK `40e76e4`** | |
 | `0001` | 블록 계층의 64비트 offset (4 GB 뒤를 잘못 읽음) | |
 | `0002` | PSCI를 SMC로 부를지 platform이 고름 | |

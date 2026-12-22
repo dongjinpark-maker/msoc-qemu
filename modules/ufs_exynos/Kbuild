@@ -1,7 +1,7 @@
 # ufs-exynos-core.ko: the UFS host driver of the Galaxy S26 kernel source (S5E9965), built for
 # the prebuilt GKI kernel. See module.conf.
 obj-m := ufs-exynos-core.o
-ufs-exynos-core-y := ufs-exynos.o ufs-exynos-dbg.o s5e9965/ufs-cal-if.o \
+ufs-exynos-core-y := ufs-exynos.o ufs-exynos-dbg.o ufs-exynos-fmp.o s5e9965/ufs-cal-if.o \
 	s5e9965/ufs-cal-snr-if.o msoc_compat.o
 # as in the vendor's build: no prototypes for functions only one file uses
 ccflags-y := -Wno-missing-prototypes -I$(src)/include -I$(src) -I$(src)/s5e9965

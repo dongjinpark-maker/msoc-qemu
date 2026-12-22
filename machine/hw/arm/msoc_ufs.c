@@ -10,14 +10,19 @@
  *   0x38104000  M-PHY PMA    stored, except the calibration done bits
  *   0x38180000  UniPro       the attributes of the DME commands as registers
  *   0x381a0000  CPORT        log memory, stored
- *   0x381b0000  FMP          UFS protector: inline encryption, self-test status
+ *   0x381b0000  FMP          UFS protector: key mode and key status of the inline encryption,
+ *                            self-test status. The encryption is that of the standard
+ *                            controller (hw/ufs/crypto.c)
  *   0x381d0000  M-PHY PCS    stored
  *
  * Sources: the device tree (s5e9965-ufs.dtsi) and the UFS driver of the Galaxy S26 kernel
  * source for the addresses and for every register that has an effect here. D_TZPC_UFS is not
  * in that source: its address follows the order of the blocks in other Exynos SoCs (CMU,
  * D_TZPC, SYSREG, 0x10000 apart), and the meaning of its bit is this model's: while the
- * controller's DMA is secure, its registers can only be reached by secure software.
+ * controller's DMA is secure, its registers can only be reached by secure software. The key
+ * mode of FMP is a register of the monitor's, which the source knows by name only ("Kwmode");
+ * its offset is this model's. The number of key slots is not in the source either: 32 is what
+ * the key status register has room for.
  *
  * The link is digital only: it always comes up with two lanes and high speed gear 5. What
  * drivers write to the PHY has no effect.
@@ -59,6 +64,7 @@
 #define FMP_SELFTESTSTAT0       0x0084
 #define FMP_SELFTESTSTAT1       0x0088
 #define FMP_SELFTEST_DONE       (1U << 0)
+#define FMP_KW_KEYVALID         0xa00c      /* one bit per key slot */
 
 /* UniPro attributes of the PHY adapter layer (MIPI UniPro 1.8 / 2.0) */
 #define PA_AVAILTXDATALANES     0x1520
@@ -203,7 +209,7 @@ static MemTxResult msoc_ufs_gate_read(void *opaque, hwaddr offset, uint64_t *dat
     MemTxResult ret = MEMTX_OK;
 
     if (attrs.secure) {
-        value = address_space_ldl_le(&s->regs_as, offset, attrs, &ret);
+        value = address_space_ldl_le(&s->regs_as, s->regs.addr + offset, attrs, &ret);
     } else {
         qemu_log_mask(LOG_GUEST_ERROR, "msoc-ufs: non-secure read at 0x%" HWADDR_PRIx
                       " while the controller is secure\n", MSOC_UFS_HCI_BASE + offset);
@@ -219,7 +225,7 @@ static MemTxResult msoc_ufs_gate_write(void *opaque, hwaddr offset, uint64_t val
     MemTxResult ret = MEMTX_OK;
 
     if (attrs.secure) {
-        address_space_stl_le(&s->regs_as, offset, value, attrs, &ret);
+        address_space_stl_le(&s->regs_as, s->regs.addr + offset, value, attrs, &ret);
     } else {
         qemu_log_mask(LOG_GUEST_ERROR, "msoc-ufs: non-secure write at 0x%" HWADDR_PRIx
                       " while the controller is secure\n", MSOC_UFS_HCI_BASE + offset);
@@ -347,18 +353,36 @@ static const MemoryRegionOps msoc_ufs_hci_ops = {
 
 /* FMP */
 
-static uint64_t msoc_ufs_fmp_read(void *opaque, hwaddr offset, unsigned size)
+static void msoc_ufs_fmp_set_mode(MsocUfsState *s, uint32_t mode)
+{
+    s->fmp[MSOC_UFS_FMP_KWMODE / 4] = mode;
+    ufs_crypto_refuse_keys(&s->ufs, mode != MSOC_UFS_FMP_KW_RAW);
+}
+
+static MemTxResult msoc_ufs_fmp_read(void *opaque, hwaddr offset, uint64_t *data,
+                                     unsigned size, MemTxAttrs attrs)
 {
     MsocUfsState *s = opaque;
 
-    return s->fmp[offset / 4];
+    *data = offset == FMP_KW_KEYVALID ? ufs_crypto_valid_slots(&s->ufs) : s->fmp[offset / 4];
+    return MEMTX_OK;
 }
 
-static void msoc_ufs_fmp_write(void *opaque, hwaddr offset, uint64_t value, unsigned size)
+static MemTxResult msoc_ufs_fmp_write(void *opaque, hwaddr offset, uint64_t value,
+                                      unsigned size, MemTxAttrs attrs)
 {
     MsocUfsState *s = opaque;
 
     switch (offset) {
+    case MSOC_UFS_FMP_KWMODE:
+        if (attrs.secure) {
+            msoc_ufs_fmp_set_mode(s, value);
+        } else {
+            qemu_log_mask(LOG_GUEST_ERROR, "msoc-ufs: non-secure write to the FMP key mode\n");
+        }
+        break;
+    case FMP_KW_KEYVALID:
+        break;
     case FMP_SELFTEST:
         if (value & 1) {
             msoc_ufs_selftest(s);
@@ -373,11 +397,12 @@ static void msoc_ufs_fmp_write(void *opaque, hwaddr offset, uint64_t value, unsi
         s->fmp[offset / 4] = value;
         break;
     }
+    return MEMTX_OK;
 }
 
 static const MemoryRegionOps msoc_ufs_fmp_ops = {
-    .read = msoc_ufs_fmp_read,
-    .write = msoc_ufs_fmp_write,
+    .read_with_attrs = msoc_ufs_fmp_read,
+    .write_with_attrs = msoc_ufs_fmp_write,
     .endianness = DEVICE_LITTLE_ENDIAN,
     .valid.min_access_size = 4,
     .valid.max_access_size = 4,
@@ -457,15 +482,26 @@ static void msoc_ufs_realize(DeviceState *dev, Error **errp)
 
     memory_region_init(&s->regs, OBJECT(s), "msoc-ufs.regs", MSOC_UFS_REGS_SIZE);
     memory_region_add_subregion(&s->iomem, MSOC_UFS_HCI_BASE - MSOC_BLK_UFS_BASE, &s->regs);
+    /* the root of an address space keeps its place in its container: regs.addr */
     address_space_init(&s->regs_as, &s->regs, "msoc-ufs-regs");
     memory_region_init_io(&s->gate, OBJECT(s), &msoc_ufs_gate_ops, s, "msoc-ufs.gate",
                           MSOC_UFS_REGS_SIZE);
+    /* the gate passes the access on to another region of the same device */
+    s->gate.disable_reentrancy_guard = true;
     memory_region_add_subregion_overlap(&s->iomem, MSOC_UFS_HCI_BASE - MSOC_BLK_UFS_BASE,
                                         &s->gate, 1);
 
     memory_region_add_subregion(&s->regs, 0, &s->ufs.iomem);
     msoc_ufs_add(s, &s->hci_mr, &msoc_ufs_hci_ops, s, "msoc-ufs.hci-vs",
                  MSOC_UFS_HCI_BASE + MSOC_UFS_HCI_VS_OFFSET, sizeof(s->hci));
+    if (s->ufs.crypto) {
+        /* the key slots: standard registers in the middle of the vendor's */
+        memory_region_init_alias(&s->cryptocfg_mr, OBJECT(s), "msoc-ufs.cryptocfg",
+                                 &s->ufs.crypto_iomem, 0,
+                                 memory_region_size(&s->ufs.crypto_iomem));
+        memory_region_add_subregion_overlap(&s->regs, UFS_CRYPTO_CFG_OFFSET,
+                                            &s->cryptocfg_mr, 2);
+    }
     msoc_ufs_add(s, &s->pma_mr, &msoc_ufs_pma_ops, s->pma, "msoc-ufs.pma",
                  MSOC_UFS_PHY_BASE, sizeof(s->pma));
     msoc_ufs_add(s, &s->unipro_mr, &msoc_ufs_store_ops, s->unipro, "msoc-ufs.unipro",
@@ -482,6 +518,8 @@ static void msoc_ufs_realize(DeviceState *dev, Error **errp)
 /*
  * Out of reset the controller is secure: the boot ROM reads into secure memory. Without a
  * secure view of memory (secure=off, or a boot ROM that does not use it) it is non-secure.
+ * On a machine without a secure world nobody could choose the key mode of FMP: it takes raw
+ * keys from the start there.
  */
 static void msoc_ufs_reset_hold(Object *obj, ResetType type)
 {
@@ -497,6 +535,7 @@ static void msoc_ufs_reset_hold(Object *obj, ResetType type)
     memset(s->fmp, 0, sizeof(s->fmp));
     memset(s->sysreg, 0, sizeof(s->sysreg));
     msoc_ufs_selftest(s);
+    msoc_ufs_fmp_set_mode(s, s->no_secure_world ? MSOC_UFS_FMP_KW_RAW : MSOC_UFS_FMP_KW_WRAPPED);
     s->decprot0 = s->secure_memory ? 0 : MSOC_TZPC_UFS_EMBD_MASTER;
     msoc_ufs_update_master(s);
 }
@@ -513,7 +552,9 @@ static void msoc_ufs_init(Object *obj)
 static const Property msoc_ufs_props[] = {
     DEFINE_PROP_LINK("secure-memory", MsocUfsState, secure_memory, TYPE_MEMORY_REGION,
                      MemoryRegion *),
+    DEFINE_PROP_BOOL("no-secure-world", MsocUfsState, no_secure_world, false),
     DEFINE_PROP_STRING("serial", MsocUfsState, ufs.params.serial),
+    DEFINE_PROP_UINT8("crypto-slots", MsocUfsState, ufs.params.crypto_slots, 32),
     DEFINE_PROP_UINT8("nutrs", MsocUfsState, ufs.params.nutrs, 32),
     DEFINE_PROP_UINT8("nutmrs", MsocUfsState, ufs.params.nutmrs, 8),
     DEFINE_PROP_BOOL("mcq", MsocUfsState, ufs.params.mcq, false),

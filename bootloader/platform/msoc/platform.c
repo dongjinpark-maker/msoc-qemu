@@ -22,9 +22,11 @@
 #include <dev/interrupt/arm_gic.h>
 #include <dev/power/psci.h>
 #include <dev/timer/arm_generic.h>
+#include <dev/ufs.h>
 #include <dev/virtio.h>
 #include <dev/virtio/net.h>
 #include <lib/fdtwalk.h>
+#include <libfdt.h>
 #include <lk/init.h>
 #include <kernel/vm.h>
 #include <kernel/spinlock.h>
@@ -162,6 +164,12 @@ void platform_init(void) {
     }
 
     virtio_mmio_detect((void *)VIRTIO_BASE, NUM_VIRTIO_TRANSPORTS, virtio_irqs, 0x200);
+
+    /* the machine has the UFS controller only when it is asked for one (msoc,ufs=on) */
+    if (!fdt_check_header(fdt) &&
+        fdt_node_offset_by_compatible(fdt, -1, "samsung,exynos-ufs") >= 0) {
+        ufs_init(UFS_HCI_BASE);
+    }
 }
 
 #if WITH_DEV_BUS_PCI
