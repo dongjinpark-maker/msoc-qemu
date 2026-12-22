@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FMP와 RPMB key 흐름</title>
+<meta name="claude:search" content="msoc QEMU 머신의 UFS에서 FMP(inline encryption) key와 RPMB key가 만들어지고, 이동하고, 쓰이는 과정을 단계별로 재생하는 페이지입니다. secure world, normal world, UFS hardware를 층으로 나눈 그림 위에서 key, 암호문, MAC, counter가 움직이고, 단계마다 평문 key가 어디에 있는지와 register, RPMB frame의 field 값을 보여 줍니다. sequence를 고르고 재생, 이전, 다음으로 넘깁니다. 빨간색이 평문 key인 기술 설명용 animation입니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
+<style>
+@font-face{font-family:"Pretendard Variable";font-weight:45 920;font-display:swap;
+  src:url("../vendor/PretendardVariable.woff2") format("woff2-variations"),
+      url("https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/woff2/PretendardVariable.woff2") format("woff2-variations")}
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#111418,#eef1f5);--mute:light-dark(#4d5562,#a6aebb);
+  --rule:light-dark(#d9dde3,#2b313b);--soft:light-dark(#f4f6f8,#161a21);
+  --key:#d41a14;--keyt:light-dark(#c01510,#ff7a72);--dat:#0a5cff;--datt:light-dark(#0a4fdc,#7fabff);--mac:#7a3ff0;--mact:light-dark(#6a2fe0,#b79bff);
+  --b-sec:light-dark(#ffd972,#4a3807);--b-ns:light-dark(#e3e7ec,#232932);--b-hw:light-dark(#2a3342,#39465a);--b-dev:light-dark(#55627a,#1c2430)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,"Pretendard Variable",Pretendard,"Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif;overflow-x:clip;word-break:keep-all;font-variant-ligatures:no-contextual}
+.wrap{max-width:1360px;margin:0 auto;padding-inline:max(16px,2.4vw)}
+header{padding-block:22px 12px}
+h1{font-size:clamp(26px,3.2vw,38px);line-height:1.1;font-weight:800;margin:0 0 6px;letter-spacing:-.01em}
+h2{font-size:clamp(21px,2.2vw,27px);line-height:1.2;font-weight:800;margin:0 0 14px}
+p{margin:0}
+code,.mono{font:.88em ui-monospace,SFMono-Regular,Consolas,Menlo,monospace,"Pretendard Variable";overflow-wrap:anywhere}
+.lead{color:var(--mute);max-width:64em}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:0;border-radius:8px;min-height:44px;padding:0 14px}
+:focus-visible{outline:3px solid var(--dat);outline-offset:2px}
+
+nav.wrap{margin-bottom:14px}
+nav>div{display:flex;flex-wrap:wrap;align-items:end;gap:0 26px;border-bottom:3px solid var(--ink)}
+.tabs{display:flex;gap:4px}
+.tabs button{font-weight:800;font-size:18px;border-radius:8px 8px 0 0;padding:0 18px}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+.seq{display:flex;flex-wrap:wrap;gap:6px;padding-block:6px}
+.seq button{border:1.5px solid var(--rule);font-size:15px}
+.seq button[aria-pressed=true]{border-color:var(--ink);background:var(--soft);font-weight:800}
+
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(330px,400px);gap:22px;align-items:start;padding-bottom:36px}
+.stage{position:relative;display:grid;gap:var(--g);--g:30px;padding-bottom:22px}
+.stage>svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+.zone{border-radius:12px;padding:6px 12px 11px}
+.zone>b{display:block;font-size:14px;line-height:1.3;margin-bottom:5px}
+.zone>b span{font-weight:400}
+.zone.hw>b,.zone.dev>b{color:#fff}
+.sec{background:var(--b-sec)}.ns{background:var(--b-ns)}.hw{background:var(--b-hw)}.dev{background:var(--b-dev)}
+.row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px}
+.pl{position:relative;z-index:2;background:var(--bg);color:var(--ink);border-radius:8px;padding:6px 10px 9px;container-type:inline-size;transition:box-shadow .2s}
+.pl.on{box-shadow:0 0 0 3px var(--ink)}
+.hw .pl.on,.dev .pl.on{box-shadow:0 0 0 3px #fff,0 0 0 5px var(--ink)}
+.pl h3{margin:0;font-size:15px;line-height:1.25;font-weight:800}
+.pl small{display:block;font-size:13px;line-height:1.3;color:var(--mute)}
+.its{display:grid;gap:5px;align-content:start;margin-top:5px;min-height:calc(var(--n)*31px - 5px)}
+
+.ch{display:flex;align-items:center;gap:6px;min-height:26px;padding:2px 7px;border-radius:6px;border:2px solid transparent;font-size:13.5px;line-height:1.25;font-weight:600;overflow-wrap:anywhere}
+.ch svg{flex:none;width:15px;height:15px}
+.ch i{font:12.5px/1.25 ui-monospace,SFMono-Regular,Consolas,monospace;margin-left:auto;white-space:nowrap;opacity:.9}
+.k-key{background:var(--key);color:#fff}
+.k-wkey{background:var(--bg);color:var(--keyt);border:2px dashed var(--keyt)}
+.k-data{background:var(--dat);color:#fff}
+.k-enc{color:var(--ink);border-color:var(--dat);background:repeating-linear-gradient(135deg,light-dark(#cfe0ff,#17336e) 0 5px,light-dark(#eaf1ff,#0f2350) 5px 10px)}
+.k-mac{background:var(--bg);color:var(--mact);border-color:var(--mact)}
+.k-ctl{background:var(--soft);color:var(--ink);border-color:var(--rule)}
+.k-no{background:var(--ink);color:var(--bg)}
+.k-nil{color:var(--mute);font-weight:400;border:2px dotted var(--rule)}
+.its .new{animation:pop .5s}
+@keyframes pop{0%{transform:scale(.8);opacity:.2}60%{transform:scale(1.05)}100%{transform:none;opacity:1}}
+@container (max-width:200px){.ch i{display:none}}
+@container (max-width:130px){.ch{font-size:13px;padding:2px 5px;gap:4px}.ch svg{width:13px;height:13px}}
+.fly{position:absolute;left:0;top:0;z-index:5;white-space:nowrap;box-shadow:0 0 0 3px var(--bg),0 8px 20px #0006;font-size:14.5px;min-height:32px;padding:3px 10px}
+
+.where{display:grid;grid-template-columns:auto repeat(3,minmax(0,1fr));gap:0 18px;border-top:3px solid var(--ink);padding-top:8px;font-size:14.5px;line-height:1.35}
+.where>b{align-self:start}
+.where div b{display:block;font-weight:600;color:var(--mute);font-size:13px}
+.where .hot{color:var(--keyt);font-weight:800}
+.leg{display:flex;flex-wrap:wrap;gap:6px 8px;margin-top:14px}
+.leg .ch{font-size:13px}
+
+aside{display:grid;gap:12px}
+.ctl{display:flex;align-items:center;gap:6px;background:var(--bg);padding-block:6px;z-index:6}
+.ctl button{border:1.5px solid var(--rule);white-space:nowrap}
+.ctl .go{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:800;min-width:84px}
+.ctl{flex-wrap:wrap}#now{display:none;flex:1 0 100%;font-size:14.5px;line-height:1.4}#now b{display:block;font-size:16px}
+.ctl output{margin-left:auto;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+ol{margin:0;padding:0;list-style:none;border-top:1px solid var(--rule)}
+ol li{border-bottom:1px solid var(--rule)}
+ol li>button{display:grid;grid-template-columns:1.7em minmax(0,1fr);width:100%;text-align:left;padding:8px 4px;border-radius:0;align-items:baseline;line-height:1.35;color:var(--mute)}
+ol li.done>button{color:var(--ink)}
+ol li.cur>button{color:var(--ink);font-weight:800;font-size:18px}
+.body{padding:0 4px 14px 1.7em;margin-left:4px;display:grid;gap:9px}
+.body .how{color:var(--mute);font-size:14.5px}
+.fld{border-collapse:collapse;width:100%;font-size:14px}
+.fld caption{text-align:left;font-weight:800;padding-bottom:3px}
+.fld td{border-top:1px solid var(--rule);padding:4px 8px 4px 0;vertical-align:top}
+.fld td:first-child{color:var(--mute);width:42%}
+.fld td:last-child{font-family:ui-monospace,SFMono-Regular,Consolas,Menlo,monospace,"Pretendard Variable";font-size:13px;overflow-wrap:anywhere}
+.fld .h-key{color:var(--keyt);font-weight:700}.fld .h-mac{color:var(--mact);font-weight:700}.fld .h-data{color:var(--datt);font-weight:700}
+
+.facts{background:var(--soft);padding-block:32px 40px}
+dl{margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:18px 34px}
+dt{font-weight:800;margin-bottom:2px}dd{margin:0;color:var(--mute)}
+.note{margin-top:22px;font-size:14px;color:var(--mute);max-width:76em}
+@media(max-width:980px){main{display:block}aside{display:contents}.ctl{position:sticky;bottom:0;border-top:3px solid var(--ink);margin-top:14px}#now{display:block}}
+@media(max-width:600px){.stage{--g:30px}.row{gap:14px}.zone{padding:6px 6px 8px;border-radius:10px}.zone>b span{display:none}.pl{padding:6px 6px 7px}.pl h3{font-size:14px}
+  .where{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 10px}.where>b{grid-column:1/-1}.seq button{padding:0 11px}.ctl button{padding:0 11px}.pl small{display:none}header .lead{font-size:15px}}
+@media(prefers-reduced-motion:reduce){.its .new{animation:none}.pl{transition:none}}
+</style>
+</head>
+<body>
+<header class="wrap">
+  <h1>FMP와 RPMB key 흐름</h1>
+  <p class="lead">msoc 머신의 UFS에서 key와 data가 어디에서 어디로 이동하는지 단계별로 재생합니다. 빨간색으로 채운 것이 평문 key입니다.</p>
+</header>
+<nav class="wrap" aria-label="sequence 선택"><div>
+  <div class="tabs" role="tablist" id="tabs"></div>
+  <div class="seq" id="seq"></div>
+</div></nav>
+<main class="wrap">
+  <section aria-label="key와 data의 위치">
+    <div class="stage" id="stage"></div>
+    <div class="where" id="where" aria-live="off"></div>
+    <div class="leg" id="leg"></div>
+  </section>
+  <aside>
+    <div class="ctl" id="ctl">
+      <p id="now"></p>
+      <button id="prev" type="button">이전</button>
+      <button id="play" type="button" class="go">재생</button>
+      <button id="next" type="button">다음</button>
+      <button id="slow" type="button" aria-pressed="false">느리게</button>
+      <output id="cnt"></output>
+    </div>
+    <ol id="steps"></ol>
+  </aside>
+</main>
+<section class="facts"><div class="wrap">
+  <h2>실제 제품과 다른 점</h2>
+  <dl>
+    <div><dt>FMP는 raw key mode</dt><dd>key 원본이 kernel memory에 있습니다. kernel에도 key를 보이지 않게 하는 HW-wrapped key는 구현하지 않았습니다.</dd></div>
+    <div><dt>device key가 고정값</dt><dd>Trusty의 hwkey가 AOSP의 fake 구현이라 source에 적힌 값을 씁니다. OTP나 RoT 모델이 생기면 바꿀 부분입니다.</dd></div>
+    <div><dt>RPMB key를 Android 첫 부팅 때 기록</dt><dd>PROGRAM_KEY frame에는 key가 평문으로 들어갑니다. 제품에서는 보통 공장 단계에서 기록합니다.</dd></div>
+    <div><dt>RPMB 상태가 host 파일</dt><dd>key와 write counter가 <code>ufs_rpmb.img</code> 앞 4 KiB에 평문으로 있습니다. 기기를 새로 만들면 key도 새로 정해집니다.</dd></div>
+    <div><dt>FMP mode register의 offset</dt><dd>공개 source에는 이름만 있고 주소가 없습니다. <code>0xA000</code>은 모델이 정한 값입니다.</dd></div>
+  </dl>
+  <p class="note">순서, register, SMC 번호, frame 형식은 저장소의 코드(QEMU 모델, EL3_Monitor, kernel driver, Trusty storage app) 기준입니다. key, nonce, counter 값은 예시이고, 암호문과 MAC은 그 예시 key로 AES-256-XTS와 HMAC-SHA-256을 실제로 계산한 앞 6 byte입니다.</p>
+</div></section>
+
+<script>
+{
+/* ---- example values: ciphertext and MACs are computed from the sample keys ---- */
+const V={mk:"51 b6 09 4d 58 cd …",fk:"b2 26 83 90 a0 2f …",pt:"ec 95 88 eb 85 95 …",ct:"d1 b1 f1 72 46 02 …",dun:"0x2c4100000000",
+seed:"4f d6 80 0b 5d df …",rk:"fe a4 78 75 c1 ee …",m_seedw:"b7 ed 47 d2 2b 49 …",n1:"3e 9c c8 74 c4 3c …",m_seedr:"c4 3e 1c 0d af 3b …",
+plain:"50 49 4e 20 ec 83 …",enc:"93 1e e8 25 5c 5a …",m_w:"0a 7f df 51 f8 8d …",m_wr:"51 5b de 92 69 b7 …",enc_t:"6c 1e e8 25 5c 5a …",
+m_t:"3b 7d 4f f1 91 a8 …",n2:"7e 42 2b a9 d3 96 …",n3:"e1 29 f2 51 71 99 …",m_r:"cd 5b 8e a0 19 6c …"};
+
+/* ---- places: [id, name, sub, column span] by zone ---- */
+const MAPS={
+fmp:[["sec","Secure world","",[["el3","EL3_Monitor","SiP service (EL3)",1],["km","KeyMint","TEE 구성은 Trusty의 TA, VM 구성은 security VM 안",2]]],
+ ["ns","Normal world","",[["drv","UFS driver","ufs-exynos, ufshcd",1],["kern","Kernel memory","f2fs, dm-default-key, blk-crypto",1],["vold","vold","user space",1]]],
+ ["hw","UFS block"," · SoC 안",[["mode","FMP key mode","register 0x381BA000",1],["slot","Key slot 32개","HCI + 0x2000, 0x80씩",1],["xts","AES-256-XTS engine","4096 byte 단위",1]]],
+ ["dev","UFS device"," · SoC 밖",[["meta","/metadata partition","암호화하지 않음",1],["data","/data partition","userdata",2]]]],
+rpmb:[["sec","Secure world"," · Trusty",[["hwk","hwkey service","device key 보관",1],["app","storage app","RPMB frame을 만들고 검증",1],["cli","Gatekeeper, KeyMint","저장을 요청하는 app",1]]],
+ ["ns","Normal world","",[["via","storageproxyd","/dev/sg1, UFS driver. frame을 전달만 함",2],["copy","남겨 둔 사본","normal world가 볼 수 있던 frame",1]]],
+ ["dev","UFS device"," · RPMB unit",[["kreg","Key 영역","한 번만 쓸 수 있음",1],["chk","RPMB logic","HMAC, counter 검사",1],["blk","RPMB block","256 byte 단위, 16 MiB",1]]]]};
+
+/* items: [kind, label, value]. step: t title, d text, h how (function, command), mv moves, s changed places, f fields */
+const K=(l,v)=>["key",l,v],W=(l,v)=>["wkey",l,v],D=(l,v)=>["data",l,v],E=(l,v)=>["enc",l,v],M=(l,v)=>["mac",l,v],C=(l,v)=>["ctl",l,v],X=(l,v)=>["no",l,v],N=l=>["nil",l];
+const mkS=K("metadata key",V.mk),fkS=K("파일 key",V.fk),RAW=C("raw key mode","1"),FULL={mode:[RAW],slot:[mkS,fkS],kern:[mkS,fkS],data:[E("/data block")],meta:[W("암호화된 key")]};
+const DK=K("device key"),SK=K("storage 암호화 key"),RK=K("RPMB key",V.rk),dn=["app","via","chk"],up=["chk","via","app"];
+const frame=(t,o)=>[t,[["key / MAC (32)",o.m||"0",o.mk],["data (256)",o.d||"0",o.dk],["nonce (16)",o.n||"0"],["write counter (4)",o.c||"0"],["address (2)",o.a||"0"],["block count (2)",o.b||"0"],["result (2)",o.r||"0"],["request / response (2)",o.q]].filter(x=>x[1]!=="0")];
+
+const SEQ=[
+{id:"fmp-mode",m:"fmp",n:"key mode 선택",i:{mode:[C("HW-wrapped","0")],slot:[N("비어 있음")],meta:[W("암호화된 key")],data:[E("/data block")]},s:[
+ {t:"reset 직후 상태",d:"FMP의 key mode는 reset 값이 HW-wrapped입니다. 이 mode의 slot은 software가 쓰는 key를 받지 않습니다.",h:"mode register reset 값 0",s:{}},
+ {t:"driver가 EL3_Monitor에 raw key mode 요청",d:"UFS driver가 초기화하면서 SMC를 호출합니다. 넘기는 것은 mode 번호뿐이고 key는 없습니다.",h:"exynos_ufs_fmp_init() → SMC",mv:[["drv","el3",C("mode = 1")]],s:{el3:[C("요청","mode 1")]},
+  f:["SMC 인자",[["function","SMC_CMD_FMP 0x820018F1"],["x1","0"],["x2","0 (FMP_EMBEDDED)"],["x3","1 (KEYS_IN_KEYSLOT)"]]]},
+ {t:"EL3_Monitor가 mode register 기록",d:"mode register는 secure 접근만 받습니다. EL3_Monitor가 1을 쓰고 다시 읽어 확인합니다.",h:"mmio_write_32(0x381BA000, 1), mmio_read_32()",mv:[["el3","mode",C("1")]],s:{mode:[RAW],el3:[C("확인","1")]}},
+ {t:"slot이 key를 받는 상태로 변경",d:"이제 kernel이 slot에 raw key를 쓸 수 있습니다. slot은 아직 비어 있습니다.",h:"FMP mode → key slot",mv:[["mode","slot",C("software key 허용")]],s:{slot:[C("software key 허용"),N("비어 있음")],el3:[]}},
+ {t:"driver가 self-test를 확인하고 기능 등록",d:"FMP의 self-test 결과를 읽고, key slot 32개와 AES-256-XTS를 block layer에 알립니다.",h:"FMP_SELFTESTSTAT0 → UFSHCD_CAP_CRYPTO",mv:[["xts","drv",C("self-test 완료")]],s:{drv:[C("slot 32개 등록")]}}]},
+
+{id:"fmp-key",m:"fmp",n:"key를 slot까지",i:{mode:[RAW],slot:[N("비어 있음")],meta:[W("암호화된 key","92 byte"),W("KeyMint key blob")],data:[E("/data block")]},s:[
+ {t:"저장된 상태",d:"/data의 metadata key는 암호화된 채 /metadata에 있습니다. 이 key를 푸는 key도 KeyMint만 열 수 있는 blob입니다.",h:"/metadata/vold/metadata_encryption/key/",s:{},f:["저장된 파일",[["encrypted_key","nonce 12 + key 64 + tag 16 = 92 byte"],["keymaster_key_blob","KeyMint가 감싼 AES-256-GCM key"],["secdiscardable","16 KiB. hash가 key 사용 조건"]]]},
+ {t:"vold가 암호화된 key를 읽음",d:"아직 평문 key는 어디에도 없습니다.",h:"KeyStorage::retrieveKey()",mv:[["meta","vold",W("암호화된 key, blob")]],s:{vold:[W("암호화된 key"),W("KeyMint key blob")]}},
+ {t:"KeyMint에 복호화 요청",d:"keystore2를 거쳐 KeyMint로 blob과 암호문을 보냅니다. KeyMint(TEE 구성은 Trusty, VM 구성은 security VM)가 blob을 풀어 AES-GCM key를 얻고, 그 key로 암호문을 풉니다.",h:"IKeyMintDevice begin → finish (AES-256-GCM)",mv:[["vold","km",W("암호화된 key, blob")]],s:{km:[K("GCM key (blob에서)"),K("metadata key",V.mk)]}},
+ {t:"평문 metadata key가 vold로",d:"이 시점부터 평문 key가 normal world에 있습니다. raw key mode에서는 피할 수 없는 구간입니다.",h:"64 byte = AES-256-XTS key 2개",mv:[["km","vold",mkS]],s:{km:[],vold:[mkS]}},
+ {t:"vold가 kernel에 넘기고 사본 삭제",d:"dm-default-key table에 key를 실어 kernel에 넘깁니다. vold의 사본은 buffer를 해제할 때 지워집니다.",h:"DM_TABLE_LOAD: default-key, aes-xts-plain64, sector_size 4096",mv:[["vold","kern",mkS]],s:{kern:[mkS],vold:[]}},
+ {t:"driver가 key를 slot에 기록",d:"첫 I/O 때 blk-crypto가 빈 slot을 고르고 driver가 register에 key를 씁니다. 활성화 bit가 있는 dword 16을 마지막에 씁니다.",h:"ufshcd_program_key()",mv:[["kern","drv",mkS],["drv","slot",mkS]],s:{slot:[mkS],drv:[C("slot 0 사용")]},
+  f:["x-CRYPTOCFG, slot 0 (HCI + 0x2000)",[["dword 16","0 (먼저 비활성화)"],["dword 0 ~ 15",V.mk,"key"],["dword 17","0"],["dword 16","CFGE = 1, CAPIDX = 0, data unit 4096"]]]},
+ {t:"slot의 key는 다시 읽히지 않음",d:"slot을 읽으면 0이 나옵니다. software가 볼 수 있는 것은 key가 들어 있는지 여부(KEYVALID)뿐입니다.",h:"read HCI + 0x2000 → 0, KEYVALID (0x381BA00C) bit 0 = 1",mv:[["slot","drv",C("0x00000000")]],s:{drv:[C("읽은 값","0")]}},
+ {t:"파일 내용의 key도 같은 길로",d:"vold가 DE, CE key를 같은 방식으로 풀어 넘기면 fscrypt가 파일 key를 유도해 다른 slot에 넣습니다. CE key는 PIN 입력 뒤에만 풀립니다.",h:"FS_IOC_ADD_ENCRYPTION_KEY → HKDF-SHA512 → slot 1",mv:[["vold","kern",K("CE / DE key")],["kern","drv",fkS],["drv","slot",fkS]],s:{kern:[mkS,K("CE / DE key"),fkS],slot:[mkS,fkS],drv:[C("slot 1 사용")]}}]},
+
+{id:"fmp-write",m:"fmp",n:"/data에 쓰기",i:FULL,s:[
+ {t:"app이 파일을 씀",d:"page cache에는 평문이 있습니다. f2fs가 I/O에 파일 key와 data unit number(DUN)를 붙입니다.",h:"DUN = (inode 번호 << 32) | 파일 안의 block 번호",s:{kern:[mkS,fkS,D("파일 data",V.pt)]}},
+ {t:"driver가 descriptor 작성",d:"key가 들어 있는 slot 번호와 DUN을 descriptor에 적습니다. descriptor에 key는 없습니다.",h:"ufshcd_prepare_req_desc_hdr_crypto()",mv:[["kern","drv",C("slot 1, DUN")]],s:{drv:[C("descriptor","slot 1")]},
+  f:["UTP transfer request descriptor",[["CE (crypto enable)","1"],["CCI (slot 번호)","1"],["DUN",V.dun],["PRDT","평문이 있는 page의 주소"]]]},
+ {t:"doorbell",d:"engine이 descriptor를 가져가 slot 번호와 DUN을 읽습니다.",h:"UTRLDBR",mv:[["drv","xts",C("slot 1, DUN")]],s:{xts:[C("slot 1, DUN")]}},
+ {t:"평문 data를 DMA로 읽음",d:"memory에서 UFS block까지는 평문으로 옵니다. page cache의 원본은 그대로입니다.",h:"PRDT가 가리키는 page, 4096 byte",mv:[["kern","xts",D("파일 data",V.pt)]],s:{xts:[C("slot 1, DUN"),D("파일 data",V.pt)]}},
+ {t:"slot의 key로 암호화",d:"key는 UFS block 안에서만 이동합니다. 같은 평문이라도 DUN이 다르면 암호문이 달라집니다.",h:"AES-256-XTS, tweak = DUN",mv:[["slot","xts",fkS]],s:{xts:[C("slot 1, DUN"),fkS,E("암호문",V.ct)]},f:["4096 byte block 하나",[["평문",V.pt,"data"],["tweak (DUN)",V.dun],["암호문",V.ct,"data"]]]},
+ {t:"암호문만 flash로",d:"flash를 떼어 읽어도 암호문만 나옵니다. 이 모델에서는 host의 disk 이미지가 여기에 해당합니다.",h:"SCSI WRITE",mv:[["xts","data",E("암호문",V.ct)]],s:{xts:[],data:[E("/data block"),E("새 파일",V.ct)],drv:[C("완료","OCS 0")]}}]},
+
+{id:"fmp-read",m:"fmp",n:"/data에서 읽기",i:{...FULL,data:[E("/data block"),E("파일",V.ct)]},s:[
+ {t:"driver가 같은 slot과 DUN으로 요청",d:"쓸 때와 같은 key와 DUN이어야 원래 data가 나옵니다.",h:"SCSI READ + CCI 1 + DUN",mv:[["drv","xts",C("slot 1, DUN")]],s:{drv:[C("descriptor","slot 1")],xts:[C("slot 1, DUN")]},f:["UTP transfer request descriptor",[["CE (crypto enable)","1"],["CCI (slot 번호)","1"],["DUN",V.dun],["PRDT","평문을 받을 page의 주소"]]]},
+ {t:"flash에서 암호문이 올라옴",d:"device에서 host controller까지는 암호문입니다.",h:"4096 byte",mv:[["data","xts",E("암호문",V.ct)]],s:{xts:[C("slot 1, DUN"),E("암호문",V.ct)]}},
+ {t:"slot의 key로 복호화",d:"engine이 slot 1의 key로 풉니다. CPU는 관여하지 않습니다.",h:"AES-256-XTS, tweak = DUN",mv:[["slot","xts",fkS]],s:{xts:[C("slot 1, DUN"),fkS,D("파일 data",V.pt)]},f:["4096 byte block 하나",[["암호문",V.ct,"data"],["tweak (DUN)",V.dun],["평문",V.pt,"data"]]]},
+ {t:"평문을 DMA로 memory에",d:"page cache에 평문이 놓이고 app이 읽습니다.",h:"PRDT가 가리키는 page",mv:[["xts","kern",D("파일 data",V.pt)]],s:{xts:[],kern:[mkS,fkS,D("파일 data",V.pt)],drv:[C("완료","OCS 0")]}}]},
+
+{id:"fmp-refuse",m:"fmp",n:"거부와 reset",i:{mode:[C("HW-wrapped","0")],slot:[N("비어 있음")],kern:[mkS],data:[E("/data block")],meta:[W("암호화된 key")]},s:[
+ {t:"normal world가 mode를 직접 바꾸려 함",d:"non-secure 쓰기는 무시되고 mode는 그대로입니다.",h:"non-secure write 0x381BA000 → 무시",mv:[["drv","mode",C("mode = 1")]],s:{mode:[C("HW-wrapped","0"),X("쓰기 무시")]}},
+ {t:"SMC 없이 slot에 key를 씀",d:"HW-wrapped mode에서는 software가 쓴 key를 받지 않습니다. KEYVALID는 0입니다.",h:"KEYVALID bit 0 = 0",mv:[["drv","slot",mkS]],s:{slot:[X("key 거부"),N("비어 있음")],mode:[C("HW-wrapped","0")]}},
+ {t:"빈 slot을 가리킨 I/O는 실패",d:"평문이 그대로 나가지 않고 오류로 끝납니다. 실제 driver는 SMC가 실패하면 FMP를 쓰지 않고, kernel이 software로 암호화합니다.",h:"OCS = INVALID_CRYPTO_CONFIG",mv:[["drv","xts",C("slot 0, DUN")],["xts","drv",X("INVALID_CRYPTO_CONFIG")]],s:{drv:[X("I/O 오류")]}},
+ {t:"정상 상태에서 controller reset",d:"raw key mode로 동작하던 중에 reset이 일어난 경우입니다. HCE가 1에서 0이 되면 slot의 key가 모두 지워집니다.",h:"HCE 1 → 0",mv:[["drv","slot",C("reset")]],s:{mode:[RAW],slot:[N("모두 지워짐")],drv:[C("controller reset")]}},
+ {t:"kernel이 key를 다시 기록",d:"kernel memory의 key로 slot을 다시 채웁니다. key 원본이 kernel에 남아 있어야 하는 이유입니다.",h:"blk_crypto_reprogram_all_keys()",mv:[["kern","drv",mkS],["drv","slot",mkS]],s:{slot:[mkS],drv:[C("slot 0 복구")]}}]},
+
+{id:"rpmb-first",m:"rpmb",n:"첫 부팅: key 만들기",i:{hwk:[DK],kreg:[N("key 없음")],chk:[C("write counter","0")],blk:[N("block 0 비어 있음")]},s:[
+ {t:"storage app이 block 0을 읽음",d:"block 0은 RPMB key의 seed를 두는 자리입니다. 이 읽기로 key가 이미 있는지 알 수 있습니다.",h:"rpmb_read_no_mac(block 0)",mv:[[...dn,C("READ block 0")]],s:{chk:[C("write counter","0"),C("READ 요청")]},f:frame("요청 frame",{n:V.n1,b:"1",q:"0x0004 READ"})},
+ {t:"장치가 key 없음으로 응답",d:"key를 쓴 적이 없는 장치이므로 읽기가 실패합니다. storage app은 key를 새로 만듭니다.",h:"result 0x0007",mv:[[...up,X("0x0007 key 없음")]],s:{app:[X("0x0007 key 없음")],chk:[C("write counter","0")]},f:frame("응답 frame",{n:V.n1,b:"1",r:"0x0007 NO_KEY",q:"0x0400"})},
+ {t:"난수 seed 생성",d:"seed는 비밀이 아닙니다. 나중에 RPMB에 그대로 저장합니다.",h:"RAND_bytes(32)",s:{app:[C("seed",V.seed)]}},
+ {t:"hwkey가 RPMB key를 유도",d:"device key와 seed가 모두 있어야 같은 key가 나옵니다. device key는 hwkey service 밖으로 나가지 않습니다.",h:"hwkey_derive(): HKDF-SHA256",mv:[["app","hwk",C("seed",V.seed)],["hwk","app",RK]],s:{app:[C("seed",V.seed),RK]},f:["HKDF-SHA256",[["입력 key","device key","key"],["salt","storage app의 UUID"],["info","고정 prefix 32 byte + block 0 내용(seed)"],["출력의 앞 32 byte",V.rk,"key"]]]},
+ {t:"PROGRAM_KEY frame 전송",d:"이 frame에는 key가 평문으로 들어 있고 normal world를 지나갑니다. 장치마다 한 번뿐인 구간이고, 제품에서는 보통 공장에서 처리합니다.",h:"SECURITY PROTOCOL OUT (0xB5), 512 byte",mv:[[...dn,RK]],s:{via:[RK],chk:[C("write counter","0"),RK]},f:frame("요청 frame",{m:V.rk,mk:"key",q:"0x0001 PROGRAM_KEY"})},
+ {t:"장치가 key를 저장",d:"key 영역은 한 번만 쓸 수 있고 읽는 명령은 없습니다. 이후로 양쪽이 같은 key를 가집니다.",h:"result 0x0000",mv:[["chk","kreg",RK],[...up,C("0x0000 성공")]],s:{kreg:[RK],via:[],chk:[C("write counter","0")]},f:frame("응답 frame (RESULT_READ 뒤)",{r:"0x0000 OK",q:"0x0100"})},
+ {t:"seed를 block 0에 기록",d:"counter를 읽은 뒤, 새 key로 MAC을 붙여 씁니다. 저장하는 것은 RPMB key가 아니라 seed입니다.",h:"WRITE, 한 block",mv:[[...dn,C("seed + MAC")],["chk","blk",C("seed",V.seed)]],s:{blk:[C("block 0: seed",V.seed)],chk:[C("write counter","1")]},f:frame("요청 frame",{m:V.m_seedw,mk:"mac",d:V.seed,c:"0",b:"1",q:"0x0003 WRITE"})}]},
+
+{id:"rpmb-boot",m:"rpmb",n:"다음 부팅: key 다시 유도",i:{hwk:[DK],kreg:[RK],chk:[C("write counter","41")],blk:[C("block 0: seed",V.seed)]},s:[
+ {t:"부팅 직후 상태",d:"storage app에는 RPMB key가 없습니다. 장치의 key도 읽어 올 수 없습니다.",h:"key는 어느 파일에도 저장하지 않음",s:{app:[N("key 없음")]}},
+ {t:"seed를 읽음",d:"아직 key가 없어서 이 응답의 MAC은 확인할 수 없습니다. 일단 seed로 씁니다.",h:"rpmb_read_no_mac(block 0)",mv:[[...dn,C("READ block 0")],["blk","chk",C("seed",V.seed)],[...up,C("seed",V.seed)]],s:{app:[C("seed (미확인)",V.seed)]}},
+ {t:"같은 key를 다시 유도",d:"device key와 seed가 첫 부팅과 같으므로 같은 RPMB key가 나옵니다.",h:"hwkey_derive(): HKDF-SHA256",mv:[["app","hwk",C("seed",V.seed)],["hwk","app",RK]],s:{app:[C("seed (미확인)",V.seed),RK]}},
+ {t:"새 nonce로 다시 읽음",d:"이번에는 난수 nonce를 보내고, 장치가 자기 key로 MAC을 계산해 붙입니다.",h:"rpmb_verify(block 0)",mv:[[...dn,C("READ + nonce",V.n1)],["kreg","chk",RK]],s:{chk:[C("write counter","41"),RK,M("MAC",V.m_seedr)],app:[C("nonce",V.n1),C("seed (미확인)",V.seed),RK]},f:frame("요청 frame",{n:V.n1,b:"1",q:"0x0004 READ"})},
+ {t:"MAC이 맞으면 key 확정",d:"MAC, nonce, seed 내용이 모두 맞으면 유도한 key가 장치의 key와 같다는 뜻입니다. normal world가 seed를 바꿨다면 여기서 드러납니다.",h:"HMAC-SHA-256 비교",mv:[[...up,M("seed + MAC",V.m_seedr)]],s:{app:[RK,C("write counter","41"),C("seed 확인됨")],chk:[C("write counter","41")]},f:frame("응답 frame",{m:V.m_seedr,mk:"mac",d:V.seed,n:V.n1,b:"1",r:"0x0000 OK",q:"0x0400"})}]},
+
+{id:"rpmb-write",m:"rpmb",n:"쓰기",i:{hwk:[DK],app:[RK,SK,C("write counter","41")],kreg:[RK],chk:[C("write counter","41")],blk:[C("block 0: seed"),E("block 6: 이전 값")]},s:[
+ {t:"app이 저장 요청",d:"예: PIN 입력 실패 횟수. storage app까지는 평문입니다.",h:"storage TIPC",mv:[["cli","app",D("PIN 실패 횟수",V.plain)]],s:{cli:[D("PIN 실패 횟수",V.plain)],app:[RK,SK,C("write counter","41"),D("PIN 실패 횟수",V.plain)]}},
+ {t:"storage app이 먼저 암호화",d:"RPMB는 위조를 막을 뿐 내용을 숨기지 않습니다. 내용을 숨기는 것은 storage app의 별도 key입니다.",h:"AES-128-CTR, block 512 byte = frame 2개",s:{app:[RK,SK,C("write counter","41"),E("암호문",V.enc)]}},
+ {t:"counter를 넣고 MAC 계산",d:"RPMB key로 data, counter, address를 함께 묶습니다. MAC은 마지막 frame에 하나만 들어갑니다.",h:"HMAC-SHA-256(RPMB key, frame당 284 byte)",s:{app:[RK,SK,C("write counter","41"),E("암호문",V.enc),M("MAC",V.m_w)]},f:frame("요청 frame (2개 중 마지막)",{m:V.m_w,mk:"mac",d:V.enc,dk:"data",c:"41",a:"6",b:"2",q:"0x0003 WRITE"})},
+ {t:"frame 전송",d:"normal world를 지나는 것은 암호문과 MAC입니다. key가 없는 storageproxyd는 MAC을 만들 수 없습니다.",h:"SECURITY PROTOCOL OUT (0xB5), 1024 byte",mv:[[...dn,E("암호문 + MAC")]],s:{via:[E("암호문"),M("MAC",V.m_w)],chk:[C("write counter","41"),E("암호문",V.enc),M("받은 MAC",V.m_w)]}},
+ {t:"장치가 MAC과 counter 검사",d:"자기 key로 MAC을 다시 계산해 비교하고, frame의 counter가 현재 값과 같은지 봅니다.",h:"MAC 일치, 41 = 41",mv:[["kreg","chk",RK]],s:{chk:[C("write counter","41"),RK,M("계산한 MAC",V.m_w),C("일치")]}},
+ {t:"기록하고 counter 증가",d:"counter가 42가 되므로 같은 frame을 다시 보내면 거부됩니다.",h:"write counter 41 → 42",mv:[["chk","blk",E("암호문",V.enc)]],s:{blk:[C("block 0: seed"),E("block 6",V.enc)],chk:[C("write counter","42")],via:[]}},
+ {t:"결과도 MAC으로 확인",d:"응답의 counter가 42이고 MAC이 맞아야 기록된 것으로 봅니다. normal world는 성공 응답을 위조할 수 없습니다.",h:"RESULT_READ 요청 → SECURITY PROTOCOL IN (0xA2)",mv:[[...up,M("성공 + MAC",V.m_wr)]],s:{app:[RK,SK,C("write counter","42"),C("기록 확인")],cli:[]},f:frame("응답 frame",{m:V.m_wr,mk:"mac",c:"42",a:"6",r:"0x0000 OK",q:"0x0300"})}]},
+
+{id:"rpmb-read",m:"rpmb",n:"읽기",i:{hwk:[DK],app:[RK,SK],kreg:[RK],chk:[C("write counter","42")],blk:[C("block 0: seed"),E("block 6",V.enc)]},s:[
+ {t:"nonce를 만들어 요청",d:"읽기 요청에는 MAC이 없습니다. 대신 매번 새 난수 nonce를 넣습니다.",h:"SECURITY PROTOCOL OUT (0xB5), 512 byte",mv:[[...dn,C("READ + nonce",V.n2)]],s:{app:[RK,SK,C("nonce",V.n2)],chk:[C("write counter","42"),C("nonce",V.n2)]},f:frame("요청 frame",{n:V.n2,a:"6",b:"2",q:"0x0004 READ"})},
+ {t:"장치가 data와 nonce에 MAC 계산",d:"block 6의 내용과 받은 nonce를 함께 묶어 MAC을 만듭니다.",h:"HMAC-SHA-256",mv:[["blk","chk",E("암호문",V.enc)],["kreg","chk",RK]],s:{chk:[C("write counter","42"),C("nonce",V.n2),E("암호문",V.enc),M("MAC",V.m_r)]}},
+ {t:"응답 전달",d:"normal world가 보는 것은 암호문, nonce, MAC입니다.",h:"SECURITY PROTOCOL IN (0xA2), 1024 byte",mv:[[...up,E("암호문 + MAC")]],s:{via:[E("암호문"),M("MAC",V.m_r)],app:[RK,SK,C("nonce",V.n2),E("암호문",V.enc),M("받은 MAC",V.m_r)],chk:[C("write counter","42")]},f:frame("응답 frame (2개 중 마지막)",{m:V.m_r,mk:"mac",d:V.enc,dk:"data",n:V.n2,a:"6",b:"2",r:"0x0000 OK",q:"0x0400"})},
+ {t:"MAC과 nonce를 확인하고 복호화",d:"MAC이 맞으면 장치가 보낸 것이고, nonce가 맞으면 이번 요청의 응답입니다. 그 뒤에 풀어서 app에 줍니다.",h:"HMAC 비교 → nonce 비교 → AES-128-CTR",mv:[["app","cli",D("PIN 실패 횟수",V.plain)]],s:{app:[RK,SK],cli:[D("PIN 실패 횟수",V.plain)],via:[]}}]},
+
+{id:"rpmb-attack",m:"rpmb",n:"변조와 재전송",i:{hwk:[DK],app:[RK,SK],kreg:[RK],chk:[C("write counter","42")],blk:[C("block 0: seed"),E("block 6",V.enc)],copy:[E("쓰기 frame, counter 41"),E("읽기 응답, 이전 nonce")]},s:[
+ {t:"normal world가 frame을 남겨 둠",d:"frame은 normal world를 지나므로 복사할 수 있습니다. 이 사본으로 할 수 있는 일을 봅니다.",h:"사본: counter 41의 쓰기 frame, 이전 읽기 응답",s:{}},
+ {t:"내용을 바꿔서 보냄",d:"data를 1 byte만 바꿔도 장치가 계산한 MAC이 달라집니다. key가 없으면 맞는 MAC을 만들 수 없습니다.",h:"result 0x0002 AUTH_FAILURE",mv:[["copy","via","chk",E("바꾼 frame")],["kreg","chk",RK]],s:{chk:[C("write counter","42"),M("받은 MAC",V.m_w),M("계산한 MAC",V.m_t),X("0x0002 MAC 불일치")]},f:["MAC 비교",[["바꾼 data",V.enc_t,"data"],["frame의 MAC",V.m_w,"mac"],["계산한 MAC",V.m_t,"mac"],["result","0x0002"]]]},
+ {t:"예전 frame을 그대로 보냄",d:"MAC은 맞지만 frame의 counter는 41이고 장치는 42입니다. 옛 상태로 되돌릴 수 없습니다.",h:"result 0x0003 COUNTER_FAILURE",mv:[["copy","via","chk",E("쓰기 frame, counter 41")]],s:{chk:[C("write counter","42"),M("MAC 일치",V.m_w),X("0x0003 counter 불일치")]},f:["counter 비교",[["frame의 MAC","일치","mac"],["frame의 counter","41"],["장치의 counter","42"],["result","0x0003"]]]},
+ {t:"자기 key를 새로 쓰려고 함",d:"key 영역은 한 번만 쓸 수 있으므로 두 번째 PROGRAM_KEY는 거부됩니다.",h:"result 0x0005 WRITE_FAILURE",mv:[["copy","via","chk",K("다른 key")]],s:{chk:[C("write counter","42"),X("0x0005 쓰기 실패")]},f:["PROGRAM_KEY",[["key 영역","이미 기록됨"],["result","0x0005"]]]},
+ {t:"예전 읽기 응답을 돌려줌",d:"storage app이 새 nonce로 읽을 때 옛 응답을 주면, MAC은 맞아도 nonce가 달라 버립니다.",h:"nonce 불일치 → storage app이 거부",mv:[["app","via",C("READ + nonce",V.n3)],["copy","via","app",E("이전 응답")]],s:{chk:[C("write counter","42")],app:[RK,SK,C("보낸 nonce",V.n3),X("nonce 불일치")]},f:["nonce 비교",[["보낸 nonce",V.n3],["응답의 nonce",V.n2],["응답의 MAC","일치","mac"]]]}]}];
+
+/* ---- drawing ---- */
+const $=i=>document.getElementById(i),G={
+ key:'<path d="M5.5 10.5a3.6 3.6 0 1 1 3.3-5h5.7v3h-1.6v2h-2.6v-2H8.800a3.600 3.600 0 0 1-3.300 2z" fill="currentColor"/>',
+ wkey:'<path d="M4 7V5a4 4 0 0 1 8 0v2h1v7H3V7zm2 0h4V5a2 2 0 0 0-4 0z" fill="currentColor"/>',
+ data:'<path d="M3 1.500h7l3 3v10H3zM5 7h6M5 9.500h6M5 12h4" fill="none" stroke="currentColor" stroke-width="1.500"/>',
+ enc:'<path d="M3 1.500h10v13H3zM5 5l1.500 1.500L5 8M8 8h3M5 11h1.500M8.500 11H11" fill="none" stroke="currentColor" stroke-width="1.500"/>',
+ mac:'<path d="M8 1.500l5.500 2v4.500c0 3.500-2.500 5.500-5.500 6.500-3-1-5.500-3-5.500-6.500V3.500zM5.500 8l2 2 3.500-4" fill="none" stroke="currentColor" stroke-width="1.600"/>',
+ ctl:'<circle cx="8" cy="8" r="3.500" fill="none" stroke="currentColor" stroke-width="1.800"/>',
+ no:'<path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="2.400"/>',nil:''};
+const chip=([k,l,v],c="")=>`<span class="ch k-${k} ${c}">${G[k]?`<svg viewBox="0 0 16 16" aria-hidden="true">${G[k]}</svg>`:""}<span>${l}</span>${v?`<i>${v.replace(/^((?:[0-9a-f]{2} ){3}).*…$/,"$1…")}</i>`:""}</span>`;
+const COL={key:"var(--keyt)",wkey:"var(--keyt)",data:"var(--dat)",enc:"var(--dat)",mac:"var(--mact)",ctl:"var(--ink)",no:"var(--ink)"};
+const calm=matchMedia("(prefers-reduced-motion:reduce)");
+let q=SEQ[0],n=0,playing=false,slow=false,run=0,shown={};
+const stage=$("stage"),el=i=>$("p-"+i);
+const zones=()=>MAPS[q.m],places=()=>zones().flatMap(z=>z[3]);
+const stateAt=k=>{const s={...q.i};for(let i=0;i<=k;i++)Object.assign(s,q.s[i].s);return s};
+
+function build(){
+  const most={};q.s.forEach((_,k)=>{const s=stateAt(k);for(const p in s)most[p]=Math.max(most[p]||0,s[p].length)});
+  stage.innerHTML=zones().map(z=>{const m=Math.max(1,...z[3].map(p=>most[p[0]]||0));
+    return `<div class="zone ${z[0]}" data-z><b>${z[1]}<span>${z[2]}</span></b><div class="row">${z[3].map(p=>`<div class="pl" id="p-${p[0]}" style="grid-column:span ${p[3]};--n:${m}"><h3>${p[1]}</h3><small>${p[2]}</small><div class="its"></div></div>`).join("")}</div></div>`}).join("")+'<svg id="wire" aria-hidden="true"></svg>';
+  shown={};
+}
+function fill(s,mark){
+  for(const p of places()){const id=p[0],now=s[id]||[],old=(shown[id]||[]).map(x=>x.join("|"));
+    el(id).querySelector(".its").innerHTML=now.map(x=>chip(x,mark&&!old.includes(x.join("|"))?"new":"")).join("")}
+  shown=s;
+  const cells=[["Normal world",["ns"]],["Secure world",["sec"]],["UFS",["hw","dev"]]].map(([t,zs])=>{
+    const a=zones().filter(z=>zs.includes(z[0])).flatMap(z=>z[3]).filter(p=>(s[p[0]]||[]).some(x=>x[0]==="key")).map(p=>p[1].replace(/ 32개/,""));
+    return `<div><b>${t}</b><span class="${a.length&&t[0]==="N"?"hot":""}">${a.join(", ")||"없음"}</span></div>`});
+  $("where").innerHTML="<b>평문 key가 있는 곳</b>"+cells.join("");
+}
+/* the way between two places: down to the gap between the zones, along it, and through the gutters past other zones */
+function way(a,b){
+  const o=stage.getBoundingClientRect(),box=e=>{const r=e.getBoundingClientRect();return{l:r.left-o.left,r:r.right-o.left,t:r.top-o.top,b:r.bottom-o.top,x:(r.left+r.right)/2-o.left,y:(r.top+r.bottom)/2-o.top}};
+  const A=box(el(a)),B=box(el(b)),Z=[...stage.querySelectorAll("[data-z]")],za=Z.indexOf(el(a).closest(".zone")),zb=Z.indexOf(el(b).closest(".zone")),z=Z.map(box);
+  const port=(P,Q,top)=>Q.x>P.l+14&&Q.x<P.r-14&&P.r-P.l>(Q.r-Q.l)*1.2?Q.x:top&&P.l<30&&P.r<o.width*.5?P.l+(P.r-P.l)*.82:P.x;
+  if(za===zb){const right=B.l>=A.r,gap=right?B.l-A.r:A.l-B.r;
+    if(gap<60)return right?[[A.x,A.y],[A.r,A.y],[B.l,A.y],[B.x,A.y]]:[[A.x,A.y],[A.l,A.y],[B.r,A.y],[B.x,A.y]];
+    const y=z[za].b+13;return[[A.x,A.y],[A.x,A.b],[A.x,y],[B.x,y],[B.x,B.b],[B.x,B.y]]}
+  const d=zb>za?1:-1,mid=i=>d>0?(z[i].b+z[i+1].t)/2:(z[i].t+z[i-1].b)/2,ax=port(A,B,d<0),bx=port(B,A,d>0);
+  const pts=[[ax,A.y],[ax,d>0?A.b:A.t],[ax,mid(za)]];
+  if(Math.abs(zb-za)>1){const cols=[...el(b).parentNode.children].map(box),w=(o.width-0)/3,gx=B.l>w*.5?B.l-(cols[1].l-cols[0].r)/2:B.r+(cols[1].l-cols[0].r)/2;pts.push([gx,mid(za)],[gx,mid(zb-d)])}
+  pts.push([bx,mid(zb-d)],[bx,d>0?B.t:B.b],[bx,B.y]);return pts}
+const chain=p=>p.slice(1).flatMap((b,i)=>way(p[i],b));
+function wires(mv){
+  const w=$("wire");w.innerHTML=(mv||[]).map(m=>{const it=m[m.length-1],c=COL[it[0]];
+    return m.slice(0,-1).slice(1).map((b,i)=>{const P=way(m[i],b).slice(1,-1).filter((p,k,a)=>!k||p[0]!==a[k-1][0]||p[1]!==a[k-1][1]),e=P[P.length-1],f=P[P.length-2],an=Math.atan2(e[1]-f[1],e[0]-f[0])*180/Math.PI,s=P.map(p=>p.map(v=>v.toFixed(1)).join()).join(" ");
+      return `<polyline points="${s}" fill="none" stroke="var(--bg)" stroke-width="8" stroke-linejoin="round"/><polyline points="${s}" fill="none" style="stroke:${c}" stroke-width="3.500" stroke-linejoin="round"/><path d="M0 0L-12 -7V7z" style="fill:${c}" stroke="var(--bg)" stroke-width="1.500" transform="translate(${e}) rotate(${an})"/>`}).join("")}).join("");
+}
+async function fly(m,id){
+  const P=chain(m.slice(0,-1)),t=document.createElement("div");t.innerHTML=chip(m[m.length-1],"fly");const c=t.firstChild;stage.append(c);
+  const w=c.offsetWidth,h=c.offsetHeight,W=stage.clientWidth,L=[0];for(let i=1;i<P.length;i++)L.push(L[i-1]+Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1]));
+  const T=L[L.length-1]||1,ms=(650+T*1.9)*(slow?2.2:1);
+  const a=c.animate(P.map((p,i)=>({transform:`translate(${Math.max(0,Math.min(W-w,p[0]-w/2))}px,${p[1]-h/2}px)`,offset:L[i]/T})),{duration:ms,easing:"linear",fill:"forwards"});
+  c.anim=a;try{await a.finished}catch{}c.remove();return id===run}
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+
+async function show(k,move=true){
+  const id=++run;stage.querySelectorAll(".fly").forEach(e=>e.remove());n=k;
+  const st=q.s[k],mv=st.mv||[];
+  panel();if(seen)view(mv);seen=true;
+  if(move&&mv.length&&!calm.matches){fill(k?stateAt(k-1):q.i,false);wires(mv);light(mv);
+    for(const m of mv){if(!await fly(m,id))return}}
+  else{wires(mv);light(mv)}
+  if(id!==run)return;fill(stateAt(k),true);
+  if(playing){await wait((1500+(st.d.length+st.t.length)*38)*(slow?1.6:1));if(id!==run||!playing)return;
+    if(k<q.s.length-1)show(k+1);else{playing=false;buttons()}}
+}
+let seen=false;
+function view(mv){const ids=[...new Set(mv.flatMap(m=>m.slice(0,-1)))];if(!ids.length)return;
+  const R=ids.map(i=>el(i).getBoundingClientRect()),t=Math.min(...R.map(r=>r.top))-34,b=Math.max(...R.map(r=>r.bottom))+16,low=innerHeight-(getComputedStyle($("ctl")).position==="sticky"?$("ctl").offsetHeight:0);
+  const by=t<0||b-t>low?t:b>low?b-low:0;if(by)scrollBy({top:by,behavior:calm.matches?"auto":"smooth"})}
+function light(mv){const on=new Set(mv.flatMap(m=>m.slice(0,-1)));for(const p of places())el(p[0]).classList.toggle("on",on.has(p[0]))}
+function panel(){
+  $("steps").innerHTML=q.s.map((s,i)=>`<li class="${i===n?"cur":i<n?"done":""}"><button type="button" data-k="${i}" ${i===n?'aria-current="step"':""}><span>${i+1}</span><span>${s.t}</span></button>${i===n?`<div class="body"><p>${s.d}</p><p class="how mono">${s.h}</p>${s.f?`<table class="fld"><caption>${s.f[0]}</caption>${s.f[1].map(r=>`<tr><td>${r[0]}</td><td class="${r[2]?"h-"+r[2]:""}">${r[1]}</td></tr>`).join("")}</table>`:""}</div>`:""}</li>`).join("");
+  $("now").innerHTML=`<b>${q.s[n].t}</b>${q.s[n].d}`;$("cnt").textContent=`${n+1} / ${q.s.length}`;buttons()}
+function buttons(){const last=n===q.s.length-1,i=SEQ.indexOf(q);
+  $("play").textContent=playing?"정지":"재생";$("prev").disabled=!n;$("prev").style.opacity=n?1:.4;
+  $("next").textContent=last&&i<SEQ.length-1?"다음 sequence":"다음";const end=last&&i===SEQ.length-1;$("next").disabled=end;$("next").style.opacity=end?.4:1}
+function menus(){
+  $("tabs").innerHTML=[["fmp","FMP"],["rpmb","RPMB"]].map(([m,t])=>`<button type="button" role="tab" id="tab-${m}" data-m="${m}" aria-selected="${q.m===m}">${t}</button>`).join("");
+  $("seq").innerHTML=SEQ.filter(s=>s.m===q.m).map(s=>`<button type="button" id="${"b-"+s.id}" data-s="${s.id}" aria-pressed="${s===q}">${s.n}</button>`).join("")}
+function open(id,k=0,move=true){++run;q=SEQ.find(s=>s.id===id)||SEQ[0];menus();build();fill(q.i,false);try{history.replaceState(null,"","#"+q.id)}catch{}show(k,move)}
+
+$("leg").innerHTML=[K("평문 key"),W("암호화된 key"),D("평문 data"),E("암호문"),M("MAC"),C("제어 값, 공개 값"),X("거부, 오류")].map(x=>chip(x)).join("");
+$("tabs").onclick=e=>{const b=e.target.closest("[data-m]");if(b&&b.dataset.m!==q.m)open(SEQ.find(s=>s.m===b.dataset.m).id)};
+$("seq").onclick=e=>{const b=e.target.closest("[data-s]");if(b)open(b.dataset.s)};
+$("steps").onclick=e=>{const b=e.target.closest("[data-k]");if(b){playing=false;show(+b.dataset.k)}};
+const fwd=()=>{playing=false;if(n<q.s.length-1)show(n+1);else{const i=SEQ.indexOf(q);if(i<SEQ.length-1)open(SEQ[i+1].id)}},back=()=>{playing=false;if(n)show(n-1,false)};
+$("next").onclick=fwd;$("prev").onclick=back;
+$("play").onclick=()=>{playing=!playing;if(playing)show(n===q.s.length-1?0:n);else buttons()};
+$("slow").onclick=e=>{slow=!slow;e.currentTarget.setAttribute("aria-pressed",slow);e.currentTarget.style.background=slow?"var(--soft)":"";e.currentTarget.style.borderColor=slow?"var(--ink)":""};
+addEventListener("keydown",e=>{if(e.metaKey||e.ctrlKey||e.altKey)return;if(e.key==="ArrowRight"){e.preventDefault();fwd()}else if(e.key==="ArrowLeft"){e.preventDefault();back()}});
+addEventListener("hashchange",()=>{const id=location.hash.slice(1);if(id!==q.id&&SEQ.some(s=>s.id===id))open(id)});
+let wd=0;const ro=new ResizeObserver(()=>{if(stage.clientWidth!==wd){wd=stage.clientWidth;wires(q.s[n].mv)}});ro.observe(stage);
+document.fonts?.ready.then(()=>wires(q.s[n].mv));
+const h=self.claude?.hot,start=d=>{slow=false;const id=SEQ.some(s=>s.id===d?.q)?d.q:location.hash.slice(1);open(id,d?.q?Math.min(d.n|0,99,(SEQ.find(s=>s.id===d.q)?.s.length||1)-1):0,!d?.q)};
+h?.snapshot?.(()=>({q:q.id,n}));h?.ready?h.ready(start):start(h?.data);
+self.KF={SEQ,open,show,stateAt,get run(){return run}};
+}
+</script>
+</body>
+</html>
