@@ -9,7 +9,9 @@
  * Where the offsets come from:
  *  - SYSIP_DAT0 (reboot mode), SYSTEM_CONFIGURATION with the software reset bit, INFORM3: the
  *    Exynos 2600 kernel source and device tree (exynos-reboot node, s2se912_rtc.c);
- *  - RST_STAT, INFORM0: the offsets Exynos PMUs have shared for years (0x0404, 0x0800);
+ *  - OM_STAT, RST_STAT, INFORM0: the offsets Exynos PMUs have shared for years (0x0000,
+ *    0x0404, 0x0800). OM_STAT shows the operating mode pins, by which the boot ROM knows
+ *    the storage to boot from; its values here are this model's;
  *  - the set and clear aliases: exynos-pmu-if.c and pmucal_rae.c of that source. Writing a
  *    bit number to (offset | 0xC000) sets that bit of the register below 0x4000, writing it to
  *    (offset | 0x8000) clears it;
@@ -97,6 +99,7 @@ static void msoc_pmu_reg_write(MsocPmuState *s, hwaddr offset, uint32_t value)
         }
     }
     switch (offset) {
+    case MSOC_PMU_OM_STAT:
     case MSOC_PMU_RST_STAT:
         /* read only */
         break;

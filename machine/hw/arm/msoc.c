@@ -20,7 +20,10 @@
  *    Their cores run at the speed step called 512 MHz, an eighth of full speed (machine
  *    option subsys-speed-shift).
  *    "-smp" counts the CPUs of the AP only. The machine option subsys=off leaves the
- *    sub-systems out.
+ *    sub-systems out;
+ *  - with the machine option ufs=on it has the SoC's UFS host controller (msoc_ufs.c), and
+ *    logical units are added with "-device ufs-lu". boot-storage=ufs makes the boot ROM read
+ *    the first boot stages from the boot LU instead of from flash1.
  *
  * A second machine type, "msoc-subsys-test", has the always-on sub-systems without the AP,
  * for tests that play the AP through the qtest protocol (scripts/subsys_test.sh).
@@ -38,6 +41,7 @@
 #include "qapi/error.h"
 #include "hw/arm/virt.h"
 #include "hw/arm/msoc.h"
+#include "hw/arm/msoc_ufs.h"
 #include "hw/arm/machines-qom.h"
 #include "hw/arm/fdt.h"
 #include "system/device_tree.h"
@@ -71,7 +75,10 @@ struct MsocMachineState {
     MemoryRegion chipid;
     MsocPmuState pmu;
     MsocAlive alive;
+    MsocUfsState ufs_dev;
     bool subsys;
+    bool ufs;
+    char *boot_storage;
 };
 
 /*
@@ -135,6 +142,8 @@ static const MemMapEntry msoc_memmap[VIRT_LOWMEMMAP_LAST] = {
  * ones that sat on numbers the SoC's own blocks use: the SPIs behind the GICv2m frame and
  * the SMMU move up, which leaves 48..175 to the SoC's interrupt numbers.
  */
+#define MSOC_NUM_SPIS   928     /* the SoC's interrupt numbers go up to there */
+
 static const int msoc_irqmap[] = {
     [VIRT_UART0] = 1,
     [VIRT_RTC] = 2,
@@ -277,6 +286,100 @@ static void msoc_fdt_add_esca(MachineState *machine)
                             MSOC_ASM_SRAM_BASE, MSOC_ASM_SRAM_SIZE);
 }
 
+/*
+ * UFS host controller, after s5e9965-ufs.dtsi of the Galaxy S26 kernel source. Left out of the
+ * node: what names pins (always-on), the ITS (support-esi), auto-hibernate and the memory
+ * bus governor (devfreq, ufs-pm-qos). The two clocks are fixed ones.
+ */
+static uint32_t msoc_fdt_add_fixed_clock(void *fdt, const char *name, uint32_t hz)
+{
+    g_autofree char *node = g_strdup_printf("/%s", name);
+    uint32_t phandle = qemu_fdt_alloc_phandle(fdt);
+
+    qemu_fdt_add_subnode(fdt, node);
+    qemu_fdt_setprop_string(fdt, node, "compatible", "fixed-clock");
+    qemu_fdt_setprop_cell(fdt, node, "#clock-cells", 0);
+    qemu_fdt_setprop_cell(fdt, node, "clock-frequency", hz);
+    qemu_fdt_setprop_string(fdt, node, "clock-output-names", name);
+    qemu_fdt_setprop_cell(fdt, node, "phandle", phandle);
+    return phandle;
+}
+
+#define MSOC_UFS_ACLK_HZ    200000000
+#define MSOC_UFS_UNIPRO_HZ  332000000
+
+static void msoc_fdt_add_ufs(void *fdt)
+{
+    static const char node[] = "/ufs@38100000";
+    static const char sysreg[] = "/sysreg_ufs@38020000";
+    static const char sysreg_compat[] = "samsung,s5e9965-sysreg-ufs\0syscon";
+    static const char reg_names[] =
+        "ufs_mem\0unipro\0fmp\0phy\0cport\0pcs\0mcq\0mcq_sqd";
+    static const char clock_names[] = "GATE_UFS_EMBD\0UFS_EMBD";
+    uint32_t irqs[(1 + MSOC_UFS_NUM_MCQ_IRQ) * 3];
+    uint8_t board = 2, lane = 2, gear = 5;
+    uint32_t aclk = msoc_fdt_add_fixed_clock(fdt, "ufs-aclk", MSOC_UFS_ACLK_HZ);
+    uint32_t unipro = msoc_fdt_add_fixed_clock(fdt, "ufs-unipro", MSOC_UFS_UNIPRO_HZ);
+    uint32_t sysreg_phandle = qemu_fdt_alloc_phandle(fdt);
+
+    qemu_fdt_add_subnode(fdt, sysreg);
+    qemu_fdt_setprop(fdt, sysreg, "compatible", sysreg_compat, sizeof(sysreg_compat));
+    qemu_fdt_setprop_sized_cells(fdt, sysreg, "reg", 2, MSOC_UFS_SYSREG_BASE, 2, 0x1000);
+    qemu_fdt_setprop_cell(fdt, sysreg, "phandle", sysreg_phandle);
+
+    for (int i = 0; i <= MSOC_UFS_NUM_MCQ_IRQ; i++) {
+        /* the controller's own interrupt, then those of the queues, which follow it */
+        irqs[i * 3] = cpu_to_be32(GIC_FDT_IRQ_TYPE_SPI);
+        irqs[i * 3 + 1] = cpu_to_be32(MSOC_SPI_UFS_EMBD + i);
+        irqs[i * 3 + 2] = cpu_to_be32(GIC_FDT_IRQ_FLAGS_LEVEL_HI);
+    }
+    qemu_fdt_add_subnode(fdt, node);
+    qemu_fdt_setprop_string(fdt, node, "compatible", "samsung,exynos-ufs");
+    /* the driver takes the first six by their position, the last two by name */
+    qemu_fdt_setprop_sized_cells(fdt, node, "reg",
+                                 2, MSOC_UFS_HCI_BASE, 2, 0x3000,
+                                 2, MSOC_UFS_UNIPRO_BASE, 2, 0x8000,
+                                 2, MSOC_UFS_FMP_BASE, 2, 0xA014,
+                                 2, MSOC_UFS_PHY_BASE, 2, 0x4000,
+                                 2, MSOC_UFS_CPORT_BASE, 2, 0x9000,
+                                 2, MSOC_UFS_PCS_BASE, 2, 0x9400,
+                                 2, MSOC_UFS_HCI_BASE + 0x400, 2, 0x600,
+                                 2, MSOC_UFS_SQD_BASE, 2, 0x15100);
+    qemu_fdt_setprop(fdt, node, "reg-names", reg_names, sizeof(reg_names));
+    qemu_fdt_setprop(fdt, node, "interrupts", irqs, sizeof(irqs));
+    qemu_fdt_setprop_cells(fdt, node, "clocks", aclk, unipro);
+    qemu_fdt_setprop(fdt, node, "clock-names", clock_names, sizeof(clock_names));
+    qemu_fdt_setprop_cells(fdt, node, "freq-table-hz", 0, 0, 0, 0);
+    qemu_fdt_setprop(fdt, node, "brd-for-cal", &board, sizeof(board));
+    qemu_fdt_setprop(fdt, node, "ufs,pmd-attr-lane", &lane, sizeof(lane));
+    qemu_fdt_setprop(fdt, node, "ufs,pmd-attr-gear", &gear, sizeof(gear));
+    qemu_fdt_setprop_cell(fdt, node, "gear-max-frequency", MSOC_UFS_UNIPRO_HZ);
+    qemu_fdt_setprop(fdt, node, "dma-coherent", NULL, 0);
+    qemu_fdt_setprop_cell(fdt, node, "samsung,sysreg-phandle", sysreg_phandle);
+    qemu_fdt_setprop_cells(fdt, node, "ufs,phy_iso", 0x618, 0x1, 0x1);
+    qemu_fdt_setprop_cells(fdt, node, "ufs,iocc", 0x700, 0x300000, 0x300000);
+    /* one doorbell and one interrupt, not the queues of UFSHCI 4.0 */
+    qemu_fdt_setprop(fdt, node, "samsung,mcq-not-supported", NULL, 0);
+}
+
+static void msoc_create_ufs(MsocMachineState *s, MemoryRegion *sysmem)
+{
+    VirtMachineState *vms = VIRT_MACHINE(s);
+    SysBusDevice *sbd;
+
+    object_initialize_child(OBJECT(s), "blk-ufs", &s->ufs_dev, TYPE_MSOC_UFS);
+    sbd = SYS_BUS_DEVICE(&s->ufs_dev);
+    /* booting from flash, no secure software uses the controller or would hand it over */
+    if (vms->secure_sysmem && !g_strcmp0(s->boot_storage, "ufs")) {
+        object_property_set_link(OBJECT(sbd), "secure-memory",
+                                 OBJECT(vms->secure_sysmem), &error_fatal);
+    }
+    sysbus_realize(sbd, &error_fatal);
+    memory_region_add_subregion(sysmem, MSOC_BLK_UFS_BASE, sysbus_mmio_get_region(sbd, 0));
+    sysbus_connect_irq(sbd, 0, qdev_get_gpio_in(vms->gic, MSOC_SPI_UFS_EMBD));
+    msoc_fdt_add_ufs(MACHINE(s)->fdt);
+}
+
 static void msoc_init(MachineState *machine)
 {
     MsocMachineState *s = MSOC_MACHINE(machine);
@@ -306,6 +409,44 @@ static void msoc_init(MachineState *machine)
                           qdev_get_gpio_in(vms->gic, MSOC_SPI_MAILBOX_ASM2AP));
         msoc_fdt_add_esca(machine);
     }
+
+    if (s->ufs) {
+        msoc_create_ufs(s, sysmem);
+    }
+    if (!g_strcmp0(s->boot_storage, "ufs")) {
+        if (!s->ufs) {
+            error_report("msoc: boot-storage=ufs needs ufs=on");
+            exit(EXIT_FAILURE);
+        }
+        s->pmu.regs[MSOC_PMU_OM_STAT / 4] = MSOC_OM_STAT_UFS;
+    }
+}
+
+static bool msoc_get_ufs(Object *obj, Error **errp)
+{
+    return MSOC_MACHINE(obj)->ufs;
+}
+
+static void msoc_set_ufs(Object *obj, bool value, Error **errp)
+{
+    MSOC_MACHINE(obj)->ufs = value;
+}
+
+static char *msoc_get_boot_storage(Object *obj, Error **errp)
+{
+    return g_strdup(MSOC_MACHINE(obj)->boot_storage);
+}
+
+static void msoc_set_boot_storage(Object *obj, const char *value, Error **errp)
+{
+    MsocMachineState *s = MSOC_MACHINE(obj);
+
+    if (strcmp(value, "flash") && strcmp(value, "ufs")) {
+        error_setg(errp, "boot-storage must be flash or ufs");
+        return;
+    }
+    g_free(s->boot_storage);
+    s->boot_storage = g_strdup(value);
 }
 
 static bool msoc_get_subsys(Object *obj, Error **errp)
@@ -339,6 +480,7 @@ static void msoc_instance_init(Object *obj)
     vms->virt = true;
 
     vms->irqmap = msoc_irqmap;
+    vms->num_spis = MSOC_NUM_SPIS;
 
     /*
      * MSIs of the PCIe host as SPIs through a GICv2m frame, also with a GICv3. With the ITS
@@ -348,6 +490,7 @@ static void msoc_instance_init(Object *obj)
     vms->msi_controller = VIRT_MSI_CTRL_GICV2M;
 
     s->subsys = true;
+    s->boot_storage = g_strdup("flash");
     msoc_add_speed_property(obj, &s->alive);
 }
 
@@ -367,6 +510,13 @@ static void msoc_class_init(ObjectClass *oc, const void *data)
     object_class_property_set_description(oc, "subsys",
         "Set on/off to have the always-on sub-systems (power management cores) or not "
         "(default: on)");
+    object_class_property_add_bool(oc, "ufs", msoc_get_ufs, msoc_set_ufs);
+    object_class_property_set_description(oc, "ufs",
+        "Set on/off to have the UFS host controller or not (default: off)");
+    object_class_property_add_str(oc, "boot-storage", msoc_get_boot_storage,
+                                  msoc_set_boot_storage);
+    object_class_property_set_description(oc, "boot-storage",
+        "Storage the boot ROM reads from: flash or ufs (default: flash)");
 }
 
 /*

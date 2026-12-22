@@ -1,0 +1,2729 @@
+hw/ufs: the device as of QEMU v11.2.0
+
+Backport for v11.1.4: hw/ufs, include/block/ufs.h and tests/qtest/ufs-test.c as they are in
+the upstream release v11.2.0 (commit 88504569ca0b), which adds to v11.1.4 a sysbus variant of
+the host controller, task management (abort and reset of commands), write booster, host
+controller reset with commands in flight, UTRLCLR and fault injection for tests.
+
+Different from v11.2.0, because v11.1.4 does not have the type information of QAPI types
+(qapi-type-infos-common.h): the property of the fault injection mode names its enum table, and
+the property of the tag has no type entry.
+
+diff --git a/hw/ufs/Kconfig b/hw/ufs/Kconfig
+index b7b3392..0e40f08 100644
+--- a/hw/ufs/Kconfig
++++ b/hw/ufs/Kconfig
+@@ -1,4 +1,13 @@
++config UFS
++    bool
++    select SCSI
++
+ config UFS_PCI
+     bool
+     default y if PCI_DEVICES
+     depends on PCI
++    select UFS
++
++config UFS_SYSBUS
++    bool
++    select UFS
+diff --git a/hw/ufs/lu.c b/hw/ufs/lu.c
+index 49a6430..bbb0554 100644
+--- a/hw/ufs/lu.c
++++ b/hw/ufs/lu.c
+@@ -173,6 +173,9 @@ static void ufs_scsi_command_complete(SCSIRequest *scsi_req, size_t resid)
+     int16_t status = scsi_req->status;
+     uint32_t transfered_len = scsi_req->cmd.xfer - resid;
+ 
++    assert(req != NULL);
++    req->sreq = NULL;
++
+     /* WB / HID accounting should only happen for successful commands */
+     if (status == GOOD) {
+         ufs_wb_process_write_req(req, transfered_len);
+@@ -188,6 +191,16 @@ static void ufs_scsi_command_complete(SCSIRequest *scsi_req, size_t resid)
+     scsi_req_unref(scsi_req);
+ }
+ 
++static void ufs_scsi_command_cancelled(SCSIRequest *scsi_req)
++{
++    UfsRequest *req = scsi_req->hba_private;
++
++    assert(req != NULL);
++    req->sreq = NULL;
++    scsi_req->hba_private = NULL;
++    scsi_req_unref(scsi_req);
++}
++
+ static QEMUSGList *ufs_get_sg_list(SCSIRequest *scsi_req)
+ {
+     UfsRequest *req = scsi_req->hba_private;
+@@ -202,35 +215,60 @@ static const struct SCSIBusInfo ufs_scsi_info = {
+ 
+     .get_sg_list = ufs_get_sg_list,
+     .complete = ufs_scsi_command_complete,
++    .cancel = ufs_scsi_command_cancelled,
+ };
+ 
++static bool ufs_append_lun(uint8_t *outbuf, uint32_t outbuf_len, int *len,
++                           uint8_t lun, uint8_t lun_msb)
++{
++    if (*len + 8 > outbuf_len) {
++        return false;
++    }
++
++    memset(outbuf + *len, 0, 8);
++    outbuf[*len] = lun_msb;
++    outbuf[*len + 1] = lun;
++    *len += 8;
++
++    return true;
++}
++
+ static int ufs_emulate_report_luns(UfsRequest *req, uint8_t *outbuf,
+                                    uint32_t outbuf_len)
+ {
+     UfsHc *u = req->hc;
+     int len = 0;
+ 
+-    /* TODO: Support for cases where SELECT REPORT is 1 and 2 */
+-    if (req->req_upiu.sc.cdb[2] != 0) {
++    uint8_t report_lun_cmd = req->req_upiu.sc.cdb[2];
++
++    if (report_lun_cmd > 2) {
+         return SCSI_COMMAND_FAIL;
+     }
+ 
+     if (outbuf_len < 8) {
+         return SCSI_COMMAND_FAIL;
+     }
++
+     memset(outbuf, 0, 8);
+     len += 8;
+ 
+-    for (uint8_t lun = 0; lun < UFS_MAX_LUS; ++lun) {
+-        if (u->lus[lun]) {
+-            if (len + 8 > outbuf_len) {
++    if (report_lun_cmd == 2 || report_lun_cmd == 1) {
++        ufs_append_lun(outbuf, outbuf_len, &len, u->report_wlu.lun & 0x7F,
++                       UFS_WLUN_MSB);
++        ufs_append_lun(outbuf, outbuf_len, &len, u->dev_wlu.lun & 0x7F,
++                       UFS_WLUN_MSB);
++        ufs_append_lun(outbuf, outbuf_len, &len, u->boot_wlu.lun & 0x7F,
++                       UFS_WLUN_MSB);
++        ufs_append_lun(outbuf, outbuf_len, &len, u->rpmb_wlu.lun & 0x7F,
++                       UFS_WLUN_MSB);
++    }
++
++    if (report_lun_cmd == 0 || report_lun_cmd == 2) {
++        for (uint8_t lun = 0; lun < UFS_MAX_LUS; ++lun) {
++            if (u->lus[lun] &&
++                !ufs_append_lun(outbuf, outbuf_len, &len, lun, 0)) {
+                 break;
+             }
+-
+-            memset(outbuf + len, 0, 8);
+-            outbuf[len] = 0;
+-            outbuf[len + 1] = lun;
+-            len += 8;
+         }
+     }
+ 
+@@ -415,6 +453,8 @@ static UfsReqResult ufs_process_scsi_cmd(UfsLu *lu, UfsRequest *req)
+         return UFS_REQUEST_MISMATCH_DATA_BUF;
+     }
+ 
++    req->sreq = scsi_req;
++
+     len = scsi_req_enqueue(scsi_req);
+     if (len) {
+         scsi_req_continue(scsi_req);
+@@ -529,7 +569,7 @@ static void ufs_lu_realize(DeviceState *dev, Error **errp)
+ {
+     UfsLu *lu = DO_UPCAST(UfsLu, qdev, dev);
+     BusState *s = qdev_get_parent_bus(dev);
+-    UfsHc *u = UFS(s->parent);
++    UfsHc *u = UFS_BUS(s)->hc;
+     BlockBackend *blk = lu->conf.blk;
+ 
+     if (!ufs_lu_check_constraints(lu, errp)) {
+diff --git a/hw/ufs/meson.build b/hw/ufs/meson.build
+index 6e68328..a84627b 100644
+--- a/hw/ufs/meson.build
++++ b/hw/ufs/meson.build
+@@ -1 +1,3 @@
+-system_ss.add(when: 'CONFIG_UFS_PCI', if_true: files('ufs.c', 'lu.c'))
++system_ss.add(when: 'CONFIG_UFS', if_true: files('ufs.c', 'lu.c'))
++system_ss.add(when: 'CONFIG_UFS_PCI', if_true: files('ufs-pci.c'))
++system_ss.add(when: 'CONFIG_UFS_SYSBUS', if_true: files('ufs-sysbus.c'))
+diff --git a/hw/ufs/trace-events b/hw/ufs/trace-events
+index d6a6fb9..17acbeb 100644
+--- a/hw/ufs/trace-events
++++ b/hw/ufs/trace-events
+@@ -1,6 +1,6 @@
+ # ufs.c
+-ufs_irq_raise(void) "INTx"
+-ufs_irq_lower(void) "INTx"
++ufs_irq_raise(void) "IRQ"
++ufs_irq_lower(void) "IRQ"
+ ufs_mmio_read(uint64_t addr, uint64_t data, unsigned size) "addr 0x%"PRIx64" data 0x%"PRIx64" size %d"
+ ufs_mmio_write(uint64_t addr, uint64_t data, unsigned size) "addr 0x%"PRIx64" data 0x%"PRIx64" size %d"
+ ufs_process_db(uint32_t slot) "UTRLDBR slot %"PRIu32""
+@@ -14,6 +14,11 @@ ufs_process_uiccmd(uint32_t uiccmd, uint32_t ucmdarg1, uint32_t ucmdarg2, uint32
+ ufs_mcq_complete_req(uint8_t qid) "sqid %"PRIu8""
+ ufs_mcq_create_sq(uint8_t sqid, uint8_t cqid, uint64_t addr, uint16_t size) "mcq create sq sqid %"PRIu8", cqid %"PRIu8", addr 0x%"PRIx64", size %"PRIu16""
+ ufs_mcq_create_cq(uint8_t cqid, uint64_t addr, uint16_t size) "mcq create cq cqid %"PRIu8", addr 0x%"PRIx64", size %"PRIu16""
++ufs_write_mcq_op_reg(uint8_t qid, uint32_t offset, uint32_t data) "qid %"PRIu8", offset 0x%"PRIx32", data 0x%"PRIx32""
++ufs_process_tmr(uint8_t func, uint32_t tag, uint8_t resp) "query_func 0x%"PRIx8", task_tag %"PRIu32", tm_resp 0x%"PRIx8""
++ufs_fault_inject_hold_req(uint8_t tag, uint64_t lba) "held command tag %"PRIu8", lba %"PRIu64""
++ufs_fault_inject_set_tag(uint32_t tag) "fault-inject-tag set to 0x%"PRIx32""
++ufs_hce_reset(void) "HCE 1 -> 0 reset: cancelling BHs, resetting MCQ and request lists"
+ 
+ # error condition
+ ufs_err_dma_read_utrd(uint32_t slot, uint64_t addr) "failed to read utrd. UTRLDBR slot %"PRIu32", UTRD dma addr %"PRIu64""
+diff --git a/hw/ufs/ufs-pci.c b/hw/ufs/ufs-pci.c
+new file mode 100644
+index 0000000..8a2268f
+--- /dev/null
++++ b/hw/ufs/ufs-pci.c
+@@ -0,0 +1,119 @@
++/*
++ * QEMU Universal Flash Storage (UFS) PCI Controller
++ *
++ * Copyright (c) 2023 Samsung Electronics Co., Ltd. All rights reserved.
++ *
++ * Written by Jeuk Kim <jeuk20.kim@samsung.com>
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++/**
++ * Usage
++ * -----
++ *
++ * Add options:
++ *      -drive file=<file>,if=none,id=<drive_id>
++ *      -device ufs,serial=<serial>,id=<bus_name>, \
++ *              nutrs=<N[optional]>,nutmrs=<N[optional]>
++ *      -device ufs-lu,drive=<drive_id>,bus=<bus_name>
++ */
++
++#include "qemu/osdep.h"
++#include "hw/core/irq.h"
++#include "hw/core/qdev-properties.h"
++#include "hw/pci/pci.h"
++#include "hw/pci/pci_device.h"
++#include "migration/vmstate.h"
++#include "ufs.h"
++
++#define TYPE_UFS_PCI "ufs"
++OBJECT_DECLARE_SIMPLE_TYPE(UfsPciState, UFS_PCI)
++
++struct UfsPciState {
++    PCIDevice parent_obj;
++    UfsHc ufs;
++};
++
++static void ufs_pci_realize(PCIDevice *pci_dev, Error **errp)
++{
++    UfsPciState *s = UFS_PCI(pci_dev);
++    UfsHc *u = &s->ufs;
++    uint8_t *pci_conf = pci_dev->config;
++
++    pci_conf[PCI_INTERRUPT_PIN] = 1;
++    pci_config_set_prog_interface(pci_conf, 0x1);
++    u->irq = pci_allocate_irq(pci_dev);
++    if (!ufs_realize(u, DEVICE(pci_dev), pci_get_address_space(pci_dev),
++                     errp)) {
++        qemu_free_irq(u->irq);
++        u->irq = NULL;
++        return;
++    }
++
++    pci_register_bar(pci_dev, 0, PCI_BASE_ADDRESS_SPACE_MEMORY, &u->iomem);
++}
++
++static void ufs_pci_exit(PCIDevice *pci_dev)
++{
++    UfsPciState *s = UFS_PCI(pci_dev);
++
++    ufs_unrealize(&s->ufs);
++    qemu_free_irq(s->ufs.irq);
++}
++
++static const Property ufs_pci_props[] = {
++    DEFINE_PROP_STRING("serial", UfsPciState, ufs.params.serial),
++    DEFINE_PROP_UINT8("nutrs", UfsPciState, ufs.params.nutrs, 32),
++    DEFINE_PROP_UINT8("nutmrs", UfsPciState, ufs.params.nutmrs, 8),
++    DEFINE_PROP_BOOL("mcq", UfsPciState, ufs.params.mcq, false),
++    DEFINE_PROP_UINT8("mcq-maxq", UfsPciState, ufs.params.mcq_maxq, 2),
++    DEFINE_PROP_UINT32("wb-max-size", UfsPciState, ufs.params.wb_max_size,
++                       0x400),
++    DEFINE_PROP_UINT32("wb-min-size", UfsPciState, ufs.params.wb_min_size,
++                       0x100),
++    DEFINE_PROP_UNSIGNED("x-fault-inject-tag", UfsPciState,
++                         ufs.params.fault_inject_tag, UFS_FAULT_INJECT_TAG_NONE,
++                         ufs_prop_fault_inject_tag, uint32_t),
++    DEFINE_PROP_SIGNED("x-fault-inject-mode", UfsPciState,
++                       ufs.params.fault_inject_mode,
++                       UFS_FAULT_INJECT_ABORT_SUCCESS,
++                       ufs_prop_fault_inject_mode, UfsFaultInjectMode),
++};
++
++static const VMStateDescription ufs_pci_vmstate = {
++    .name = "ufs",
++    .unmigratable = 1,
++};
++
++static void ufs_pci_class_init(ObjectClass *oc, const void *data)
++{
++    DeviceClass *dc = DEVICE_CLASS(oc);
++    PCIDeviceClass *pc = PCI_DEVICE_CLASS(oc);
++
++    pc->realize = ufs_pci_realize;
++    pc->exit = ufs_pci_exit;
++    pc->vendor_id = PCI_VENDOR_ID_REDHAT;
++    pc->device_id = PCI_DEVICE_ID_REDHAT_UFS;
++    pc->class_id = PCI_CLASS_STORAGE_UFS;
++
++    set_bit(DEVICE_CATEGORY_STORAGE, dc->categories);
++    dc->desc = "Universal Flash Storage";
++    device_class_set_props(dc, ufs_pci_props);
++    dc->vmsd = &ufs_pci_vmstate;
++}
++
++static const TypeInfo ufs_pci_info = {
++    .name = TYPE_UFS_PCI,
++    .parent = TYPE_PCI_DEVICE,
++    .class_init = ufs_pci_class_init,
++    .instance_size = sizeof(UfsPciState),
++    .interfaces = (const InterfaceInfo[]){ { INTERFACE_PCIE_DEVICE }, {} },
++};
++
++static void ufs_pci_register_types(void)
++{
++    type_register_static(&ufs_pci_info);
++}
++
++type_init(ufs_pci_register_types)
+diff --git a/hw/ufs/ufs-sysbus.c b/hw/ufs/ufs-sysbus.c
+new file mode 100644
+index 0000000..7e85d8f
+--- /dev/null
++++ b/hw/ufs/ufs-sysbus.c
+@@ -0,0 +1,87 @@
++/*
++ * QEMU Universal Flash Storage (UFS) sysbus controller
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#include "qemu/osdep.h"
++#include "hw/core/qdev-properties.h"
++#include "ufs-sysbus.h"
++#include "migration/vmstate.h"
++#include "system/address-spaces.h"
++
++static void ufs_sysbus_realize(DeviceState *dev, Error **errp)
++{
++    SysbusUfsState *s = SYSBUS_UFS(dev);
++
++    if (!ufs_realize(&s->ufs, dev, &address_space_memory, errp)) {
++        return;
++    }
++
++    sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->ufs.iomem);
++}
++
++static void ufs_sysbus_unrealize(DeviceState *dev)
++{
++    SysbusUfsState *s = SYSBUS_UFS(dev);
++
++    ufs_unrealize(&s->ufs);
++}
++
++static void ufs_sysbus_init(Object *obj)
++{
++    SysbusUfsState *s = SYSBUS_UFS(obj);
++
++    sysbus_init_irq(SYS_BUS_DEVICE(obj), &s->ufs.irq);
++}
++
++static const Property ufs_sysbus_props[] = {
++    DEFINE_PROP_STRING("serial", SysbusUfsState, ufs.params.serial),
++    DEFINE_PROP_UINT8("nutrs", SysbusUfsState, ufs.params.nutrs, 32),
++    DEFINE_PROP_UINT8("nutmrs", SysbusUfsState, ufs.params.nutmrs, 8),
++    DEFINE_PROP_BOOL("mcq", SysbusUfsState, ufs.params.mcq, false),
++    DEFINE_PROP_UINT8("mcq-maxq", SysbusUfsState, ufs.params.mcq_maxq, 2),
++    DEFINE_PROP_UINT32("wb-max-size", SysbusUfsState, ufs.params.wb_max_size,
++                       0x400),
++    DEFINE_PROP_UINT32("wb-min-size", SysbusUfsState, ufs.params.wb_min_size,
++                       0x100),
++    DEFINE_PROP_UNSIGNED("x-fault-inject-tag", SysbusUfsState,
++                         ufs.params.fault_inject_tag, UFS_FAULT_INJECT_TAG_NONE,
++                         ufs_prop_fault_inject_tag, uint32_t),
++    DEFINE_PROP_SIGNED("x-fault-inject-mode", SysbusUfsState,
++                       ufs.params.fault_inject_mode,
++                       UFS_FAULT_INJECT_ABORT_SUCCESS,
++                       ufs_prop_fault_inject_mode, UfsFaultInjectMode),
++};
++
++static const VMStateDescription ufs_sysbus_vmstate = {
++    .name = TYPE_SYSBUS_UFS,
++    .unmigratable = 1,
++};
++
++static void ufs_sysbus_class_init(ObjectClass *oc, const void *data)
++{
++    DeviceClass *dc = DEVICE_CLASS(oc);
++
++    dc->realize = ufs_sysbus_realize;
++    dc->unrealize = ufs_sysbus_unrealize;
++    dc->vmsd = &ufs_sysbus_vmstate;
++    dc->desc = "Universal Flash Storage";
++    device_class_set_props(dc, ufs_sysbus_props);
++    set_bit(DEVICE_CATEGORY_STORAGE, dc->categories);
++}
++
++static const TypeInfo ufs_sysbus_info = {
++    .name = TYPE_SYSBUS_UFS,
++    .parent = TYPE_SYS_BUS_DEVICE,
++    .instance_size = sizeof(SysbusUfsState),
++    .instance_init = ufs_sysbus_init,
++    .class_init = ufs_sysbus_class_init,
++};
++
++static void ufs_sysbus_register_types(void)
++{
++    type_register_static(&ufs_sysbus_info);
++}
++
++type_init(ufs_sysbus_register_types)
+diff --git a/hw/ufs/ufs-sysbus.h b/hw/ufs/ufs-sysbus.h
+new file mode 100644
+index 0000000..71b6787
+--- /dev/null
++++ b/hw/ufs/ufs-sysbus.h
+@@ -0,0 +1,22 @@
++/*
++ * QEMU Universal Flash Storage (UFS) sysbus controller
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#ifndef HW_UFS_UFS_SYSBUS_H
++#define HW_UFS_UFS_SYSBUS_H
++
++#include "hw/core/sysbus.h"
++#include "ufs.h"
++
++#define TYPE_SYSBUS_UFS "sysbus-ufs"
++OBJECT_DECLARE_SIMPLE_TYPE(SysbusUfsState, SYSBUS_UFS)
++
++struct SysbusUfsState {
++    SysBusDevice parent_obj;
++
++    UfsHc ufs;
++};
++
++#endif /* HW_UFS_UFS_SYSBUS_H */
+diff --git a/hw/ufs/ufs.c b/hw/ufs/ufs.c
+index ded8298..30837c7 100644
+--- a/hw/ufs/ufs.c
++++ b/hw/ufs/ufs.c
+@@ -11,21 +11,15 @@
+ /**
+  * Reference Specs: https://www.jedec.org/, 4.1
+  *
+- * Usage
+- * -----
+- *
+- * Add options:
+- *      -drive file=<file>,if=none,id=<drive_id>
+- *      -device ufs,serial=<serial>,id=<bus_name>, \
+- *              nutrs=<N[optional]>,nutmrs=<N[optional]>
+- *      -device ufs-lu,drive=<drive_id>,bus=<bus_name>
+  */
+ 
+ #include "qemu/osdep.h"
+ #include "qapi/error.h"
+-#include "migration/vmstate.h"
++#include "qapi/qapi-types-common.h"
++#include "qapi/visitor.h"
+ #include "scsi/constants.h"
+ #include "hw/core/irq.h"
++#include "hw/core/qdev-prop-internal.h"
+ #include "trace.h"
+ #include "ufs.h"
+ 
+@@ -44,7 +38,9 @@
+ #define UFS_HID_PROGRESS_COMPLETE 100
+ 
+ static void ufs_exec_req(UfsRequest *req);
++static void ufs_fault_inject_execute_held_req(UfsRequest *hreq);
+ static void ufs_clear_req(UfsRequest *req);
++static void ufs_mcq_process_cq(void *opaque);
+ 
+ static inline uint64_t ufs_mcq_reg_addr(UfsHc *u, int qid)
+ {
+@@ -102,7 +98,7 @@ static MemTxResult ufs_addr_read(UfsHc *u, hwaddr addr, void *buf, int size)
+         return MEMTX_DECODE_ERROR;
+     }
+ 
+-    return pci_dma_read(PCI_DEVICE(u), addr, buf, size);
++    return dma_memory_read(u->dma_as, addr, buf, size, MEMTXATTRS_UNSPECIFIED);
+ }
+ 
+ static MemTxResult ufs_addr_write(UfsHc *u, hwaddr addr, const void *buf,
+@@ -117,7 +113,7 @@ static MemTxResult ufs_addr_write(UfsHc *u, hwaddr addr, const void *buf,
+         return MEMTX_DECODE_ERROR;
+     }
+ 
+-    return pci_dma_write(PCI_DEVICE(u), addr, buf, size);
++    return dma_memory_write(u->dma_as, addr, buf, size, MEMTXATTRS_UNSPECIFIED);
+ }
+ 
+ static inline hwaddr ufs_get_utrd_addr(UfsHc *u, uint32_t slot)
+@@ -222,7 +218,7 @@ static MemTxResult ufs_dma_read_prdt(UfsRequest *req)
+     }
+ 
+     req->sg = g_malloc0(sizeof(QEMUSGList));
+-    pci_dma_sglist_init(req->sg, PCI_DEVICE(u), prdt_len);
++    qemu_sglist_init(req->sg, u->dev, prdt_len, u->dma_as);
+     req->data_len = 0;
+ 
+     for (uint16_t i = 0; i < prdt_len; ++i) {
+@@ -352,14 +348,12 @@ static MemTxResult ufs_dma_write_upiu(UfsRequest *req)
+ 
+ static void ufs_irq_check(UfsHc *u)
+ {
+-    PCIDevice *pci = PCI_DEVICE(u);
+-
+     if ((u->reg.is & UFS_INTR_MASK) & u->reg.ie) {
+         trace_ufs_irq_raise();
+-        pci_irq_assert(pci);
++        qemu_irq_raise(u->irq);
+     } else {
+         trace_ufs_irq_lower();
+-        pci_irq_deassert(pci);
++        qemu_irq_lower(u->irq);
+     }
+ }
+ 
+@@ -492,12 +486,17 @@ static void ufs_mcq_process_sq(void *opaque)
+ {
+     UfsSq *sq = opaque;
+     UfsHc *u = sq->u;
++    UfsMcqOpReg *opr = &u->mcq_op_reg[sq->sqid];
+     UfsSqEntry sqe;
+     UfsRequest *req;
+     hwaddr addr;
+     uint16_t head = ufs_mcq_sq_head(u, sq->sqid);
+     int err;
+ 
++    if (u->resetting || FIELD_EX32(opr->sq.rts, SQRTS, STS)) {
++        return;
++    }
++
+     while (!(ufs_mcq_sq_empty(u, sq->sqid) || QTAILQ_EMPTY(&sq->req_list))) {
+         addr = sq->addr + head;
+         err = ufs_addr_read(sq->u, addr, (void *)&sqe, sizeof(sqe));
+@@ -515,6 +514,17 @@ static void ufs_mcq_process_sq(void *opaque)
+         ufs_mcq_init_req(sq->u, req, sq);
+         memcpy(&req->utrd, &sqe, sizeof(req->utrd));
+ 
++        if ((le32_to_cpu(sqe.header.dword_0) >> 28) == UFS_UTP_CMD_TYPE_NULL) {
++            ufs_dma_read_req_upiu(req);
++            req->utrd.header.dword_2 = cpu_to_le32(
++                (le32_to_cpu(req->utrd.header.dword_2) & ~UFS_MASK_OCS) |
++                UFS_OCS_ABORTED);
++            req->state = UFS_REQUEST_COMPLETE;
++            QTAILQ_INSERT_TAIL(&sq->cq->req_list, req, entry);
++            ufs_mcq_process_cq(sq->cq);
++            continue;
++        }
++
+         req->state = UFS_REQUEST_RUNNING;
+         ufs_exec_req(req);
+     }
+@@ -534,7 +544,10 @@ static void ufs_mcq_process_cq(void *opaque)
+             break;
+         }
+ 
+-        ufs_dma_write_rsp_upiu(req);
++        if ((le32_to_cpu(req->utrd.header.dword_0) >> 28) !=
++            UFS_UTP_CMD_TYPE_NULL) {
++            ufs_dma_write_rsp_upiu(req);
++        }
+ 
+         /* UTRD/CQE are LE; round-trip through host to keep BE correct. */
+         uint64_t ucdba =
+@@ -571,13 +584,14 @@ static void ufs_mcq_process_cq(void *opaque)
+         tail = (tail + sizeof(req->cqe)) % (cq->size * sizeof(req->cqe));
+         ufs_mcq_update_cq_tail(u, cq->cqid, tail);
+ 
+-        if (QTAILQ_EMPTY(&req->sq->req_list) &&
++        if (!u->resetting && QTAILQ_EMPTY(&req->sq->req_list) &&
+             !ufs_mcq_sq_empty(u, req->sq->sqid)) {
+             /* Dequeueing from SQ was blocked due to lack of free requests */
+             qemu_bh_schedule(req->sq->bh);
+         }
+ 
+         ufs_clear_req(req);
++        req->state = UFS_REQUEST_IDLE;
+         QTAILQ_INSERT_TAIL(&req->sq->req_list, req, entry);
+     }
+ 
+@@ -631,7 +645,7 @@ static bool ufs_mcq_create_sq(UfsHc *u, uint8_t qid, uint32_t attr)
+     sq->size = qsize;
+ 
+     sq->bh = qemu_bh_new_guarded(ufs_mcq_process_sq, sq,
+-                                 &DEVICE(u)->mem_reentrancy_guard);
++                                 &u->dev->mem_reentrancy_guard);
+     sq->req = g_new0(UfsRequest, sq->size);
+     QTAILQ_INIT(&sq->req_list);
+     for (int i = 0; i < sq->size; i++) {
+@@ -725,7 +739,7 @@ static bool ufs_mcq_create_cq(UfsHc *u, uint8_t qid, uint32_t attr)
+     cq->size = qsize;
+ 
+     cq->bh = qemu_bh_new_guarded(ufs_mcq_process_cq, cq,
+-                                 &DEVICE(u)->mem_reentrancy_guard);
++                                 &u->dev->mem_reentrancy_guard);
+     QTAILQ_INIT(&cq->req_list);
+ 
+     u->cq[qid] = cq;
+@@ -768,6 +782,362 @@ static bool ufs_mcq_delete_cq(UfsHc *u, uint8_t qid)
+     return true;
+ }
+ 
++static void ufs_fault_inject_init(UfsHc *u)
++{
++    u->active_fault_inject_tag = u->params.fault_inject_tag;
++    u->held_req = NULL;
++}
++
++static void ufs_fault_inject_hce_reset(UfsHc *u)
++{
++    if (u->held_req) {
++        u->held_req = NULL;
++        u->active_fault_inject_tag = UFS_FAULT_INJECT_TAG_NONE;
++        u->params.fault_inject_tag = UFS_FAULT_INJECT_TAG_NONE;
++    } else {
++        u->active_fault_inject_tag = u->params.fault_inject_tag;
++    }
++}
++
++static bool ufs_fault_inject_tmr(UfsHc *u, uint8_t tm_func, uint8_t lun,
++                                 uint32_t task_tag, uint8_t *tm_resp,
++                                 bool *skip_completion)
++{
++    UfsRequest *hreq = u->held_req;
++
++    *skip_completion = false;
++    if (!hreq || task_tag != u->active_fault_inject_tag ||
++        hreq->req_upiu.header.lun != lun) {
++        return false;
++    }
++
++    if (tm_func == UFS_QUERY_TASK) {
++        if (u->params.fault_inject_mode == UFS_FAULT_INJECT_IN_TRANSITION) {
++            u->held_req = NULL;
++            u->active_fault_inject_tag = UFS_FAULT_INJECT_TAG_NONE;
++            u->params.fault_inject_tag = UFS_FAULT_INJECT_TAG_NONE;
++            ufs_fault_inject_execute_held_req(hreq);
++            return false;
++        }
++        /*
++         * Generic QUERY TASK in ufs_process_tmr() will check
++         * ufs_find_req_by_tag() and return SUCCEEDED for the held request.
++         */
++        return false;
++    }
++
++    if (tm_func == UFS_ABORT_TASK) {
++        if (u->params.fault_inject_mode == UFS_FAULT_INJECT_ABORT_FAILED) {
++            *tm_resp = UFS_UPIU_TASK_MANAGEMENT_FUNC_FAILED;
++            return true;
++        }
++        if (u->params.fault_inject_mode == UFS_FAULT_INJECT_TIMEOUT) {
++            *skip_completion = true;
++            return true;
++        }
++
++        /*
++         * UFS_FAULT_INJECT_ABORT_SUCCESS, UFS_FAULT_INJECT_IN_TRANSITION,
++         * or default:
++         * Release the fault-injection hold, then let generic ABORT TASK
++         * in ufs_process_tmr() handle cancellation.
++         */
++        u->held_req = NULL;
++        u->active_fault_inject_tag = UFS_FAULT_INJECT_TAG_NONE;
++        u->params.fault_inject_tag = UFS_FAULT_INJECT_TAG_NONE;
++        return false;
++    }
++
++    return false;
++}
++
++static void ufs_fault_inject_sq_cleanup(UfsHc *u, UfsRequest *req)
++{
++    if (u->held_req == req) {
++        u->held_req = NULL;
++        u->active_fault_inject_tag = UFS_FAULT_INJECT_TAG_NONE;
++        u->params.fault_inject_tag = UFS_FAULT_INJECT_TAG_NONE;
++    }
++}
++
++static bool ufs_fault_inject_exec_req(UfsRequest *req)
++{
++    UfsHc *u = req->hc;
++    uint8_t op;
++
++    if (likely(u->active_fault_inject_tag == UFS_FAULT_INJECT_TAG_NONE) ||
++        u->held_req != NULL ||
++        req->req_upiu.header.trans_type != UFS_UPIU_TRANSACTION_COMMAND) {
++        return false;
++    }
++
++    op = req->req_upiu.sc.cdb[0];
++    if (u->params.fault_inject_mode == UFS_FAULT_INJECT_SSU_TIMEOUT) {
++        if (op == START_STOP &&
++            req->req_upiu.header.lun == UFS_UPIU_UFS_DEVICE_WLUN &&
++            (u->active_fault_inject_tag == UFS_FAULT_INJECT_TAG_ANY ||
++             req->req_upiu.header.task_tag == u->active_fault_inject_tag)) {
++            u->active_fault_inject_tag = req->req_upiu.header.task_tag;
++            u->held_req = req;
++            trace_ufs_fault_inject_hold_req(req->req_upiu.header.task_tag, 0);
++            return true;
++        }
++        return false;
++    }
++
++    if (u->active_fault_inject_tag == UFS_FAULT_INJECT_TAG_ANY) {
++        uint64_t lba = 0;
++        bool is_match = false;
++
++        if (op == READ_10 || op == WRITE_10) {
++            /*
++             * In 10-byte SCSI read/write commands (SBC-4), bytes 2..5
++             * encode the 32-bit Logical Block Address (LBA) in
++             * big-endian.
++             */
++            lba = ldl_be_p(&req->req_upiu.sc.cdb[2]);
++            is_match = (lba >= UFS_FAULT_INJECT_MIN_LBA);
++        } else if (op == READ_16 || op == WRITE_16) {
++            /*
++             * In 16-byte SCSI read/write commands (SBC-4), bytes 2..9
++             * encode the 64-bit Logical Block Address (LBA) in
++             * big-endian.
++             */
++            lba = ldq_be_p(&req->req_upiu.sc.cdb[2]);
++            is_match = (lba >= UFS_FAULT_INJECT_MIN_LBA);
++        }
++
++        /*
++         * Only intercept target I/O targeting LBA >=
++         * UFS_FAULT_INJECT_MIN_LBA. Skips guest boot-time partition
++         * table and superblock scanning.
++         */
++        if (is_match) {
++            u->active_fault_inject_tag = req->req_upiu.header.task_tag;
++            u->held_req = req;
++            trace_ufs_fault_inject_hold_req(
++                req->req_upiu.header.task_tag, lba);
++            return true;
++        }
++    } else if (req->req_upiu.header.task_tag == u->active_fault_inject_tag) {
++        u->held_req = req;
++        trace_ufs_fault_inject_hold_req(req->req_upiu.header.task_tag, 0);
++        return true;
++    }
++
++    return false;
++}
++
++static void ufs_hce_reset(UfsHc *u)
++{
++    int i;
++
++    trace_ufs_hce_reset();
++
++    u->resetting = true;
++
++    /* 1. Cancel active Bottom Halves before purging requests */
++    if (u->doorbell_bh) {
++        qemu_bh_cancel(u->doorbell_bh);
++    }
++    if (u->complete_bh) {
++        qemu_bh_cancel(u->complete_bh);
++    }
++    if (u->params.mcq) {
++        for (i = 0; i < ARRAY_SIZE(u->sq); i++) {
++            if (u->sq[i] && u->sq[i]->bh) {
++                qemu_bh_cancel(u->sq[i]->bh);
++            }
++        }
++        for (i = 0; i < ARRAY_SIZE(u->cq); i++) {
++            if (u->cq[i] && u->cq[i]->bh) {
++                qemu_bh_cancel(u->cq[i]->bh);
++            }
++        }
++    }
++
++    /* 2. Purge outstanding SCSI requests for all logical units */
++    for (i = 0; i < UFS_MAX_LUS; i++) {
++        if (u->lus[i] && u->lus[i]->scsi_dev) {
++            scsi_device_purge_requests(u->lus[i]->scsi_dev, SENSE_CODE(RESET));
++        }
++    }
++
++    /* 3. Reset standard request list slots, doorbells, and status registers */
++    for (i = 0; i < u->params.nutrs; i++) {
++        ufs_clear_req(&u->req_list[i]);
++        u->req_list[i].state = UFS_REQUEST_IDLE;
++    }
++    u->reg.utrldbr = 0;
++    u->reg.utmrldbr = 0;
++    u->reg.utrlcnr = 0;
++    u->reg.utrlrsr = 0;
++    u->reg.utmrlrsr = 0;
++    u->reg.is = 0;
++
++    /* 4. Free MCQ Queues and reset MCQ dynamic registers */
++    if (u->params.mcq) {
++        for (i = 0; i < ARRAY_SIZE(u->sq); i++) {
++            if (u->sq[i]) {
++                ufs_mcq_free_sq(u->sq[i]);
++                u->sq[i] = NULL;
++            }
++        }
++        for (i = 0; i < ARRAY_SIZE(u->cq); i++) {
++            if (u->cq[i]) {
++                ufs_mcq_free_cq(u->cq[i]);
++                u->cq[i] = NULL;
++            }
++        }
++
++        /* Clear dynamic queue configuration registers without overwriting static capability offsets */
++        for (i = 0; i < ARRAY_SIZE(u->mcq_reg); i++) {
++            u->mcq_reg[i].sqattr = 0;
++            u->mcq_reg[i].sqlba = 0;
++            u->mcq_reg[i].squba = 0;
++            u->mcq_reg[i].sqcfg = 0;
++            u->mcq_reg[i].cqattr = 0;
++            u->mcq_reg[i].cqlba = 0;
++            u->mcq_reg[i].cquba = 0;
++            u->mcq_reg[i].cqcfg = 0;
++        }
++        memset(u->mcq_op_reg, 0, sizeof(u->mcq_op_reg));
++    }
++
++    ufs_fault_inject_hce_reset(u);
++
++    u->resetting = false;
++
++    /* 5. De-assert IRQ */
++    ufs_irq_check(u);
++}
++
++static UfsRequest *ufs_find_req_by_tag(UfsHc *u, uint8_t lun, uint32_t task_tag)
++{
++    if (task_tag < u->params.nutrs) {
++        UfsRequest *req = &u->req_list[task_tag];
++        if ((req->state == UFS_REQUEST_RUNNING ||
++             req->state == UFS_REQUEST_READY) &&
++            req->req_upiu.header.lun == lun &&
++            req->req_upiu.header.task_tag == task_tag) {
++            return req;
++        }
++    }
++
++    if (u->params.mcq) {
++        for (int q = 0; q < ARRAY_SIZE(u->sq); q++) {
++            UfsSq *sq = u->sq[q];
++            if (!sq) {
++                continue;
++            }
++            for (int i = 0; i < sq->size; i++) {
++                UfsRequest *req = &sq->req[i];
++                if (req->state == UFS_REQUEST_RUNNING &&
++                    req->req_upiu.header.lun == lun &&
++                    req->req_upiu.header.task_tag == task_tag) {
++                    return req;
++                }
++            }
++        }
++    }
++
++    return NULL;
++}
++
++static void ufs_process_tmr(UfsHc *u, uint32_t val)
++{
++    hwaddr base_addr = (((hwaddr)u->reg.utmrlbau) << 32) + u->reg.utmrlba;
++    uint32_t completed_int_mask = 0;
++
++    u->reg.utmrldbr |= val;
++
++    for (int i = 0; i < u->params.nutmrs; i++) {
++        if (val & (1 << i)) {
++            uint64_t desc_addr = base_addr + i * sizeof(UtpTaskReqDesc);
++            UtpTaskReqDesc desc;
++            uint8_t tm_func, tm_resp, lun;
++            uint32_t task_tag;
++            bool skip_completion = false;
++
++            if (ufs_addr_read(u, desc_addr, &desc, sizeof(desc))) {
++                continue;
++            }
++
++            tm_func = desc.upiu_req.req_header.query_func;
++            lun = desc.upiu_req.req_header.lun;
++            task_tag = be32_to_cpu(desc.upiu_req.input_param2);
++
++            if (ufs_fault_inject_tmr(u, tm_func, lun, task_tag, &tm_resp,
++                                     &skip_completion)) {
++                if (skip_completion) {
++                    continue;
++                }
++            } else if (tm_func == UFS_QUERY_TASK) {
++                UfsRequest *req = ufs_find_req_by_tag(u, lun, task_tag);
++
++                if (req) {
++                    tm_resp = UFS_UPIU_TASK_MANAGEMENT_FUNC_SUCCEEDED;
++                } else {
++                    tm_resp = UFS_UPIU_TASK_MANAGEMENT_FUNC_COMPL;
++                }
++            } else if (tm_func == UFS_ABORT_TASK) {
++                UfsRequest *req = ufs_find_req_by_tag(u, lun, task_tag);
++
++                if (req) {
++                    if (ufs_mcq_req(req)) {
++                        if (req->sreq != NULL) {
++                            SCSIRequest *sreq = req->sreq;
++                            req->sreq = NULL;
++                            scsi_req_cancel(sreq);
++                        }
++                        req->state = UFS_REQUEST_ERROR;
++                    } else {
++                        ufs_clear_req(req);
++                        req->state = UFS_REQUEST_IDLE;
++                        u->reg.utrldbr &= ~(1 << req->slot);
++                    }
++                }
++                tm_resp = UFS_UPIU_TASK_MANAGEMENT_FUNC_COMPL;
++            } else {
++                tm_resp = UFS_UPIU_TASK_MANAGEMENT_FUNC_NOT_SUPPORTED;
++            }
++
++            memset(&desc.upiu_rsp, 0, sizeof(desc.upiu_rsp));
++            desc.header.dword_2 = cpu_to_le32(
++                (le32_to_cpu(desc.header.dword_2) & ~UFS_MASK_OCS) |
++                UFS_OCS_SUCCESS);
++            desc.upiu_rsp.rsp_header.trans_type =
++                UFS_UPIU_TRANSACTION_TASK_RSP;
++            desc.upiu_rsp.rsp_header.flags = 0;
++            desc.upiu_rsp.rsp_header.lun = desc.upiu_req.req_header.lun;
++            desc.upiu_rsp.rsp_header.task_tag =
++                desc.upiu_req.req_header.task_tag;
++            if (tm_resp == UFS_UPIU_TASK_MANAGEMENT_FUNC_COMPL ||
++                tm_resp == UFS_UPIU_TASK_MANAGEMENT_FUNC_SUCCEEDED) {
++                desc.upiu_rsp.rsp_header.response = UFS_COMMAND_RESULT_SUCCESS;
++            } else {
++                desc.upiu_rsp.rsp_header.response = UFS_COMMAND_RESULT_FAIL;
++            }
++            desc.upiu_rsp.output_param1 = cpu_to_be32(tm_resp);
++
++            if (ufs_addr_write(u, desc_addr, &desc, sizeof(desc))) {
++                continue;
++            }
++
++            trace_ufs_process_tmr(tm_func, task_tag, tm_resp);
++            u->reg.utmrldbr &= ~(1 << i);
++            if (le32_to_cpu(desc.header.dword_0) & UFS_UTP_REQ_DESC_INT_CMD) {
++                completed_int_mask |= (1 << i);
++            }
++        }
++    }
++
++    if (completed_int_mask) {
++        u->reg.is = FIELD_DP32(u->reg.is, IS, UTMRCS, 1);
++        ufs_irq_check(u);
++    }
++}
++
+ static void ufs_write_reg(UfsHc *u, hwaddr offset, uint32_t data, unsigned size)
+ {
+     switch (offset) {
+@@ -785,6 +1155,7 @@ static void ufs_write_reg(UfsHc *u, hwaddr offset, uint32_t data, unsigned size)
+             u->reg.hce = FIELD_DP32(u->reg.hce, HCE, HCE, 1);
+         } else if (FIELD_EX32(u->reg.hce, HCE, HCE) &&
+                    !FIELD_EX32(data, HCE, HCE)) {
++            ufs_hce_reset(u);
+             u->reg.hcs = 0;
+             u->reg.hce = FIELD_DP32(u->reg.hce, HCE, HCE, 0);
+         }
+@@ -829,10 +1200,20 @@ static void ufs_write_reg(UfsHc *u, hwaddr offset, uint32_t data, unsigned size)
+     case A_MCQCONFIG:
+         u->reg.mcqconfig = data;
+         break;
+-    case A_UTRLCLR:
+     case A_UTMRLDBR:
++        if (!FIELD_EX32(u->reg.hce, HCE, HCE) ||
++            !FIELD_EX32(u->reg.utmrlrsr, UTMRLRSR, UTMRLRSR)) {
++            break;
++        }
++        ufs_process_tmr(u, data);
++        break;
+     case A_UTMRLCLR:
++        u->reg.utmrldbr &= data;
++        break;
+     case A_UTMRLRSR:
++        u->reg.utmrlrsr = data;
++        break;
++    case A_UTRLCLR:
+         trace_ufs_err_unsupport_register_offset(offset);
+         break;
+     default:
+@@ -930,6 +1311,57 @@ static void ufs_mcq_process_db(UfsHc *u, uint8_t qid, uint32_t db)
+     qemu_bh_schedule(sq->bh);
+ }
+ 
++static void ufs_mcq_sq_cleanup(UfsHc *u, uint8_t qid)
++{
++    UfsMcqOpReg *opr = &u->mcq_op_reg[qid];
++    UfsSq *sq = u->sq[qid];
++    uint8_t task_tag = FIELD_EX32(opr->sq.cti, SQCTI, TASK_TAG);
++    uint8_t lun = FIELD_EX32(opr->sq.cti, SQCTI, LUN);
++    UfsRequest *req = NULL;
++    uint8_t rtc;
++
++    opr->sq.rts = FIELD_DP32(opr->sq.rts, SQRTS, CUS, 0);
++    opr->sq.rts = FIELD_DP32(opr->sq.rts, SQRTS, RTC, 0);
++
++    if (!sq) {
++        rtc = 3;
++    } else if (!FIELD_EX32(opr->sq.rts, SQRTS, STS)) {
++        rtc = 2;
++    } else {
++        for (int i = 0; i < sq->size; i++) {
++            UfsRequest *candidate = &sq->req[i];
++            if ((candidate->state == UFS_REQUEST_RUNNING ||
++                 candidate->state == UFS_REQUEST_ERROR) &&
++                candidate->req_upiu.header.task_tag == task_tag &&
++                candidate->req_upiu.header.lun == lun) {
++                req = candidate;
++                break;
++            }
++        }
++
++        if (req) {
++            ufs_fault_inject_sq_cleanup(u, req);
++            if (req->sreq != NULL) {
++                SCSIRequest *sreq = req->sreq;
++                req->sreq = NULL;
++                scsi_req_cancel(sreq);
++            }
++            req->utrd.header.dword_2 = cpu_to_le32(
++                (le32_to_cpu(req->utrd.header.dword_2) & ~UFS_MASK_OCS) |
++                UFS_OCS_ABORTED);
++            req->state = UFS_REQUEST_COMPLETE;
++            QTAILQ_INSERT_TAIL(&sq->cq->req_list, req, entry);
++            ufs_mcq_process_cq(sq->cq);
++            rtc = 0;
++        } else {
++            rtc = 1;
++        }
++    }
++
++    opr->sq.rts = FIELD_DP32(opr->sq.rts, SQRTS, CUS, 1);
++    opr->sq.rts = FIELD_DP32(opr->sq.rts, SQRTS, RTC, rtc);
++}
++
+ static void ufs_write_mcq_op_reg(UfsHc *u, hwaddr offset, uint32_t data,
+                                  unsigned size)
+ {
+@@ -943,6 +1375,9 @@ static void ufs_write_mcq_op_reg(UfsHc *u, hwaddr offset, uint32_t data,
+ 
+     opr = &u->mcq_op_reg[qid];
+ 
++    trace_ufs_write_mcq_op_reg(qid, (uint32_t)(offset % sizeof(UfsMcqOpReg)),
++                               data);
++
+     switch (offset % sizeof(UfsMcqOpReg)) {
+     case offsetof(UfsMcqOpReg, sq.tp):
+         if (opr->sq.tp != data) {
+@@ -950,6 +1385,40 @@ static void ufs_write_mcq_op_reg(UfsHc *u, hwaddr offset, uint32_t data,
+         }
+         opr->sq.tp = data;
+         break;
++    case offsetof(UfsMcqOpReg, sq.rtc): {
++        bool prev_stop = FIELD_EX32(opr->sq.rtc, SQRTC, STOP);
++        bool new_stop = FIELD_EX32(data, SQRTC, STOP);
++
++        if (!prev_stop && new_stop) {
++            /* SQ_STOP (0 -> 1): Stop queue */
++            opr->sq.rts = FIELD_DP32(opr->sq.rts, SQRTS, STS, 1);
++            if (u->sq[qid] && u->sq[qid]->bh) {
++                qemu_bh_cancel(u->sq[qid]->bh);
++            }
++        } else if (prev_stop && !new_stop) {
++            /* SQ_START (1 -> 0): Resume queue */
++            opr->sq.rts = FIELD_DP32(opr->sq.rts, SQRTS, STS, 0);
++            if (u->sq[qid] && u->sq[qid]->bh) {
++                qemu_bh_schedule(u->sq[qid]->bh);
++            }
++        }
++        if (FIELD_EX32(data, SQRTC, ICU)) {
++            ufs_mcq_sq_cleanup(u, qid);
++            data = FIELD_DP32(data, SQRTC, ICU, 0);
++        }
++        opr->sq.rtc = data;
++        break;
++    }
++    case offsetof(UfsMcqOpReg, sq.cti):
++        opr->sq.cti = data;
++        break;
++    case offsetof(UfsMcqOpReg, sq_int.is):
++        opr->sq_int.is &= ~data;
++        ufs_irq_check(u);
++        break;
++    case offsetof(UfsMcqOpReg, sq_int.ie):
++        opr->sq_int.ie = data;
++        break;
+     case offsetof(UfsMcqOpReg, cq.hp): {
+         UfsCq *cq = u->cq[qid];
+ 
+@@ -966,8 +1435,27 @@ static void ufs_write_mcq_op_reg(UfsHc *u, hwaddr offset, uint32_t data,
+         ufs_mcq_update_cq_head(u, qid, data);
+         break;
+     }
+-    case offsetof(UfsMcqOpReg, cq_int.is):
++    case offsetof(UfsMcqOpReg, cq_int.is): {
++        bool pending = false;
++
+         opr->cq_int.is &= ~data;
++        for (int i = 0; i < ARRAY_SIZE(u->mcq_op_reg); i++) {
++            if (u->mcq_op_reg[i].cq_int.is) {
++                pending = true;
++                break;
++            }
++        }
++        if (!pending) {
++            u->reg.is = FIELD_DP32(u->reg.is, IS, CQES, 0);
++        }
++        ufs_irq_check(u);
++        break;
++    }
++    case offsetof(UfsMcqOpReg, cq_int.ie):
++        opr->cq_int.ie = data;
++        break;
++    case offsetof(UfsMcqOpReg, cq_int.iacr):
++        opr->cq_int.iacr = data;
+         break;
+     default:
+         trace_ufs_err_invalid_register_offset(offset);
+@@ -2089,9 +2577,6 @@ static UfsReqResult ufs_exec_query_cmd(UfsRequest *req)
+                           data_segment_length);
+     ufs_build_query_response(req);
+ 
+-    if (status != UFS_QUERY_RESULT_SUCCESS) {
+-        return UFS_REQUEST_FAIL;
+-    }
+     return UFS_REQUEST_SUCCESS;
+ }
+ 
+@@ -2103,6 +2588,10 @@ static void ufs_exec_req(UfsRequest *req)
+         return;
+     }
+ 
++    if (ufs_fault_inject_exec_req(req)) {
++        return;
++    }
++
+     switch (req->req_upiu.header.trans_type) {
+     case UFS_UPIU_TRANSACTION_NOP_OUT:
+         req_result = ufs_exec_nop_cmd(req);
+@@ -2129,12 +2618,26 @@ static void ufs_exec_req(UfsRequest *req)
+     }
+ }
+ 
++static void ufs_fault_inject_execute_held_req(UfsRequest *hreq)
++{
++    UfsReqResult req_result;
++
++    req_result = ufs_exec_scsi_cmd(hreq);
++    if (req_result != UFS_REQUEST_NO_COMPLETE) {
++        ufs_complete_req(hreq, req_result);
++    }
++}
++
+ static void ufs_process_req(void *opaque)
+ {
+     UfsHc *u = opaque;
+     UfsRequest *req;
+     int slot;
+ 
++    if (u->resetting) {
++        return;
++    }
++
+     for (slot = 0; slot < u->params.nutrs; slot++) {
+         req = &u->req_list[slot];
+ 
+@@ -2167,6 +2670,10 @@ void ufs_complete_req(UfsRequest *req, UfsReqResult req_result)
+ 
+     req->state = UFS_REQUEST_COMPLETE;
+ 
++    if (u->resetting) {
++        return;
++    }
++
+     if (ufs_mcq_req(req)) {
+         trace_ufs_mcq_complete_req(req->sq->sqid);
+         QTAILQ_INSERT_TAIL(&req->sq->cq->req_list, req, entry);
+@@ -2179,6 +2686,12 @@ void ufs_complete_req(UfsRequest *req, UfsReqResult req_result)
+ 
+ static void ufs_clear_req(UfsRequest *req)
+ {
++    if (req->sreq != NULL) {
++        SCSIRequest *sreq = req->sreq;
++        req->sreq = NULL;
++        scsi_req_cancel(sreq);
++    }
++
+     if (req->sg != NULL) {
+         qemu_sglist_destroy(req->sg);
+         g_free(req->sg);
+@@ -2529,19 +3042,6 @@ static bool ufs_check_constraints(UfsHc *u, Error **errp)
+     return true;
+ }
+ 
+-static void ufs_init_pci(UfsHc *u, PCIDevice *pci_dev)
+-{
+-    uint8_t *pci_conf = pci_dev->config;
+-
+-    pci_conf[PCI_INTERRUPT_PIN] = 1;
+-    pci_config_set_prog_interface(pci_conf, 0x1);
+-
+-    memory_region_init_io(&u->iomem, OBJECT(u), &ufs_mmio_ops, u, "ufs",
+-                          u->reg_size);
+-    pci_register_bar(pci_dev, 0, PCI_BASE_ADDRESS_SPACE_MEMORY, &u->iomem);
+-    u->irq = pci_allocate_irq(pci_dev);
+-}
+-
+ static void ufs_init_state(UfsHc *u)
+ {
+     u->req_list = g_new0(UfsRequest, u->params.nutrs);
+@@ -2553,10 +3053,10 @@ static void ufs_init_state(UfsHc *u)
+         u->req_list[i].state = UFS_REQUEST_IDLE;
+     }
+ 
+-    u->doorbell_bh = qemu_bh_new_guarded(ufs_process_req, u,
+-                                         &DEVICE(u)->mem_reentrancy_guard);
+-    u->complete_bh = qemu_bh_new_guarded(ufs_sendback_req, u,
+-                                         &DEVICE(u)->mem_reentrancy_guard);
++    u->doorbell_bh =
++        qemu_bh_new_guarded(ufs_process_req, u, &u->dev->mem_reentrancy_guard);
++    u->complete_bh =
++        qemu_bh_new_guarded(ufs_sendback_req, u, &u->dev->mem_reentrancy_guard);
+ 
+     if (u->params.mcq) {
+         memset(u->sq, 0, sizeof(u->sq));
+@@ -2728,37 +3228,112 @@ static void ufs_init_hc(UfsHc *u)
+ 
+     timer_init_ms(&u->idle_timer, QEMU_CLOCK_VIRTUAL_RT, ufs_idle_timer_cb, u);
+     timer_mod(&u->idle_timer, now + UFS_IDLE_TIMER_TICK);
++
++    ufs_fault_inject_init(u);
+ }
+ 
+-static void ufs_realize(PCIDevice *pci_dev, Error **errp)
++static void ufs_prop_get_fault_inject_tag(Object *obj, Visitor *v,
++                                          const char *name, void *opaque,
++                                          Error **errp)
+ {
+-    UfsHc *u = UFS(pci_dev);
++    Property *prop = opaque;
++    uint32_t *ptr = object_field_prop_ptr(obj, prop);
++    UfsParams *params = container_of(ptr, UfsParams, fault_inject_tag);
++    UfsHc *u = container_of(params, UfsHc, params);
+ 
+-    if (!ufs_check_constraints(u, errp)) {
++    visit_type_uint32(v, name, &u->active_fault_inject_tag, errp);
++}
++
++static void ufs_prop_set_fault_inject_tag(Object *obj, Visitor *v,
++                                          const char *name, void *opaque,
++                                          Error **errp)
++{
++    Property *prop = opaque;
++    uint32_t *ptr = object_field_prop_ptr(obj, prop);
++    UfsParams *params = container_of(ptr, UfsParams, fault_inject_tag);
++    UfsHc *u = container_of(params, UfsHc, params);
++    uint32_t val;
++
++    if (!visit_type_uint32(v, name, &val, errp)) {
+         return;
+     }
+ 
+-    qbus_init(&u->bus, sizeof(UfsBus), TYPE_UFS_BUS, &pci_dev->qdev,
+-              u->parent_obj.qdev.id);
++    if (val > 255 && val != UFS_FAULT_INJECT_TAG_NONE &&
++        val != UFS_FAULT_INJECT_TAG_ANY) {
++        error_setg(errp,
++                   "invalid %s %u: must be 0..255, 0x%x (none), or 0x%x (any)",
++                   name, val, UFS_FAULT_INJECT_TAG_NONE,
++                   UFS_FAULT_INJECT_TAG_ANY);
++        return;
++    }
++
++    if (u->held_req != NULL) {
++        error_setg(errp,
++                   "cannot change %s while a request (tag %u) is held",
++                   name, u->held_req->req_upiu.header.task_tag);
++        return;
++    }
++
++    *ptr = val;
++    u->active_fault_inject_tag = val;
++    trace_ufs_fault_inject_set_tag(val);
++}
++
++static void ufs_prop_set_default_fault_inject_tag(ObjectProperty *op,
++                                                  const Property *prop)
++{
++    object_property_set_default_uint(op, prop->defval.u);
++}
++
++const PropertyInfo ufs_prop_fault_inject_tag = {
++    .type = "uint32",
++    .description = "Task tag to hold for fault injection",
++    .get = ufs_prop_get_fault_inject_tag,
++    .set = ufs_prop_set_fault_inject_tag,
++    .set_default_value = ufs_prop_set_default_fault_inject_tag,
++    .realized_set_allowed = true,
++};
++
++const PropertyInfo ufs_prop_fault_inject_mode = {
++    .type = "UfsFaultInjectMode",
++    .enum_table = &UfsFaultInjectMode_lookup,
++    .description = "Fault injection mode: abort-success, abort-failed, "
++                   "in-transition, timeout, ssu-timeout",
++    .get = qdev_propinfo_get_enum,
++    .set = qdev_propinfo_set_enum,
++    .set_default_value = qdev_propinfo_set_default_value_enum,
++    .realized_set_allowed = true,
++};
++
++bool ufs_realize(UfsHc *u, DeviceState *dev, AddressSpace *dma_as, Error **errp)
++{
++    u->dev = dev;
++    u->dma_as = dma_as;
++
++    if (!ufs_check_constraints(u, errp)) {
++        return false;
++    }
++
++    qbus_init(&u->bus, sizeof(UfsBus), TYPE_UFS_BUS, dev, dev->id);
++    u->bus.hc = u;
+ 
+     ufs_init_state(u);
+     ufs_init_hc(u);
+-    ufs_init_pci(u, pci_dev);
++    memory_region_init_io(&u->iomem, OBJECT(dev), &ufs_mmio_ops, u, "ufs",
++                          u->reg_size);
+ 
+     ufs_init_wlu(&u->report_wlu, UFS_UPIU_REPORT_LUNS_WLUN);
+     ufs_init_wlu(&u->dev_wlu, UFS_UPIU_UFS_DEVICE_WLUN);
+     ufs_init_wlu(&u->boot_wlu, UFS_UPIU_BOOT_WLUN);
+     ufs_init_wlu(&u->rpmb_wlu, UFS_UPIU_RPMB_WLUN);
++
++    return true;
+ }
+ 
+-static void ufs_exit(PCIDevice *pci_dev)
++void ufs_unrealize(UfsHc *u)
+ {
+-    UfsHc *u = UFS(pci_dev);
+-
+     timer_del(&u->idle_timer);
+ 
+-    qemu_free_irq(u->irq);
+-
+     qemu_bh_delete(u->doorbell_bh);
+     qemu_bh_delete(u->complete_bh);
+ 
+@@ -2781,38 +3356,6 @@ static void ufs_exit(PCIDevice *pci_dev)
+     }
+ }
+ 
+-static const Property ufs_props[] = {
+-    DEFINE_PROP_STRING("serial", UfsHc, params.serial),
+-    DEFINE_PROP_UINT8("nutrs", UfsHc, params.nutrs, 32),
+-    DEFINE_PROP_UINT8("nutmrs", UfsHc, params.nutmrs, 8),
+-    DEFINE_PROP_BOOL("mcq", UfsHc, params.mcq, false),
+-    DEFINE_PROP_UINT8("mcq-maxq", UfsHc, params.mcq_maxq, 2),
+-    DEFINE_PROP_UINT32("wb-max-size", UfsHc, params.wb_max_size, 0x400),
+-    DEFINE_PROP_UINT32("wb-min-size", UfsHc, params.wb_min_size, 0x100),
+-};
+-
+-static const VMStateDescription ufs_vmstate = {
+-    .name = "ufs",
+-    .unmigratable = 1,
+-};
+-
+-static void ufs_class_init(ObjectClass *oc, const void *data)
+-{
+-    DeviceClass *dc = DEVICE_CLASS(oc);
+-    PCIDeviceClass *pc = PCI_DEVICE_CLASS(oc);
+-
+-    pc->realize = ufs_realize;
+-    pc->exit = ufs_exit;
+-    pc->vendor_id = PCI_VENDOR_ID_REDHAT;
+-    pc->device_id = PCI_DEVICE_ID_REDHAT_UFS;
+-    pc->class_id = PCI_CLASS_STORAGE_UFS;
+-
+-    set_bit(DEVICE_CATEGORY_STORAGE, dc->categories);
+-    dc->desc = "Universal Flash Storage";
+-    device_class_set_props(dc, ufs_props);
+-    dc->vmsd = &ufs_vmstate;
+-}
+-
+ static bool ufs_bus_check_address(BusState *qbus, DeviceState *qdev,
+                                   Error **errp)
+ {
+@@ -2839,14 +3382,6 @@ static void ufs_bus_class_init(ObjectClass *class, const void *data)
+     bc->check_address = ufs_bus_check_address;
+ }
+ 
+-static const TypeInfo ufs_info = {
+-    .name = TYPE_UFS,
+-    .parent = TYPE_PCI_DEVICE,
+-    .class_init = ufs_class_init,
+-    .instance_size = sizeof(UfsHc),
+-    .interfaces = (const InterfaceInfo[]){ { INTERFACE_PCIE_DEVICE }, {} },
+-};
+-
+ static const TypeInfo ufs_bus_info = {
+     .name = TYPE_UFS_BUS,
+     .parent = TYPE_BUS,
+@@ -2857,7 +3392,6 @@ static const TypeInfo ufs_bus_info = {
+ 
+ static void ufs_register_types(void)
+ {
+-    type_register_static(&ufs_info);
+     type_register_static(&ufs_bus_info);
+ }
+ 
+diff --git a/hw/ufs/ufs.h b/hw/ufs/ufs.h
+index 5d424ae..0014978 100644
+--- a/hw/ufs/ufs.h
++++ b/hw/ufs/ufs.h
+@@ -11,9 +11,11 @@
+ #ifndef HW_UFS_UFS_H
+ #define HW_UFS_UFS_H
+ 
+-#include "hw/pci/pci_device.h"
++#include "hw/core/qdev.h"
+ #include "hw/scsi/scsi.h"
+ #include "block/ufs.h"
++#include "scsi/constants.h"
++#include "system/dma.h"
+ 
+ #define UFS_MAX_LUS 32
+ #define UFS_MAX_MCQ_QNUM 32
+@@ -27,6 +29,7 @@ typedef struct UfsBusClass {
+ 
+ typedef struct UfsBus {
+     BusState parent_bus;
++    struct UfsHc *hc;
+ } UfsBus;
+ 
+ #define TYPE_UFS_BUS "ufs-bus"
+@@ -59,6 +62,7 @@ typedef struct UfsRequest {
+     UtpUpiuRsp rsp_upiu;
+ 
+     /* for scsi command */
++    SCSIRequest *sreq;
+     QEMUSGList *sg;
+     uint32_t data_len;
+ 
+@@ -86,6 +90,27 @@ typedef struct UfsLu {
+     UfsScsiOp scsi_op;
+ } UfsLu;
+ 
++/*
++ * Sentinel values for x-fault-inject-tag property.
++ * Task Tags in UFS are 8-bit (0..255). Values >= 256 are reserved as
++ * sentinel flags to preserve full testability of Tag 0.
++ *
++ * UFS_FAULT_INJECT_TAG_NONE: Disable fault injection (default).
++ * UFS_FAULT_INJECT_TAG_ANY:  Automatically intercept the first user-space
++ *                            READ_10, WRITE_10, READ_16, or WRITE_16 command
++ *                            targeting LBA >= UFS_FAULT_INJECT_MIN_LBA.
++ */
++#define UFS_FAULT_INJECT_TAG_NONE 0xffffffff
++#define UFS_FAULT_INJECT_TAG_ANY  0xfffffffe
++
++/*
++ * Minimum Logical Block Address (LBA) for automatic fault injection.
++ * Skip early disk blocks (LBA 0..511, e.g. MBR, GPT partition tables, EFI,
++ * and filesystem superblocks) to ensure guest OS boot-time disk discovery
++ * and partition scanning complete cleanly without being held.
++ */
++#define UFS_FAULT_INJECT_MIN_LBA 512
++
+ typedef struct UfsParams {
+     char *serial;
+     uint8_t nutrs; /* Number of UTP Transfer Request Slots */
+@@ -95,6 +120,8 @@ typedef struct UfsParams {
+     uint8_t mcq_maxq; /* MCQ Maximum number of Queues */
+     uint32_t wb_max_size; /* WB Maximum allocation units */
+     uint32_t wb_min_size; /* WB Minimum allocation units */
++    uint32_t fault_inject_tag;
++    UfsFaultInjectMode fault_inject_mode;
+ } UfsParams;
+ 
+ /*
+@@ -143,7 +170,8 @@ typedef struct UfsWb {
+ } UfsWb;
+ 
+ typedef struct UfsHc {
+-    PCIDevice parent_obj;
++    DeviceState *dev;
++    AddressSpace *dma_as;
+     UfsBus bus;
+     MemoryRegion iomem;
+     UfsReg reg;
+@@ -171,6 +199,8 @@ typedef struct UfsHc {
+     UfsSq *sq[UFS_MAX_MCQ_QNUM];
+     UfsCq *cq[UFS_MAX_MCQ_QNUM];
+ 
++    bool resetting;
++
+     /* Extended features */
+     UfsWb wb;
+ 
+@@ -181,6 +211,10 @@ typedef struct UfsHc {
+     uint32_t hid_fragment_count; /* Remaining fragmented 4KB units */
+     uint32_t hid_defrag_total; /* Requested units at defrag start */
+     uint32_t hid_defrag_remaining; /* Requested units left to move */
++
++    /* Test and fault injection properties */
++    uint32_t active_fault_inject_tag;
++    UfsRequest *held_req;
+ } UfsHc;
+ 
+ static inline uint32_t ufs_mcq_sq_tail(UfsHc *u, uint32_t qid)
+@@ -270,9 +304,6 @@ static inline bool ufs_is_write_req(UfsRequest *req)
+     return (cmd == WRITE_6) || (cmd == WRITE_10) || (cmd == WRITE_16);
+ }
+ 
+-#define TYPE_UFS "ufs"
+-#define UFS(obj) OBJECT_CHECK(UfsHc, (obj), TYPE_UFS)
+-
+ #define TYPE_UFS_LU "ufs-lu"
+ #define UFSLU(obj) OBJECT_CHECK(UfsLu, (obj), TYPE_UFS_LU)
+ 
+@@ -305,4 +336,11 @@ void ufs_complete_req(UfsRequest *req, UfsReqResult req_result);
+ bool ufs_fit_data_buffer(UfsRequest *req, uint64_t len);
+ void ufs_wb_update_avail_buffer(UfsHc *u);
+ void ufs_init_wlu(UfsLu *wlu, uint8_t wlun);
++bool ufs_realize(UfsHc *u, DeviceState *dev, AddressSpace *dma_as,
++                 Error **errp);
++void ufs_unrealize(UfsHc *u);
++
++extern const PropertyInfo ufs_prop_fault_inject_tag;
++extern const PropertyInfo ufs_prop_fault_inject_mode;
++
+ #endif /* HW_UFS_UFS_H */
+diff --git a/include/block/ufs.h b/include/block/ufs.h
+index d19b3c6..f4a3371 100644
+--- a/include/block/ufs.h
++++ b/include/block/ufs.h
+@@ -141,6 +141,7 @@ REG32(UTMRLBAU, offsetof(UfsReg, utmrlbau))
+ REG32(UTMRLDBR, offsetof(UfsReg, utmrldbr))
+ REG32(UTMRLCLR, offsetof(UfsReg, utmrlclr))
+ REG32(UTMRLRSR, offsetof(UfsReg, utmrlrsr))
++    FIELD(UTMRLRSR, UTMRLRSR, 0, 1)
+ REG32(UICCMD, offsetof(UfsReg, uiccmd))
+ REG32(UCMDARG1, offsetof(UfsReg, ucmdarg1))
+ REG32(UCMDARG2, offsetof(UfsReg, ucmdarg2))
+@@ -224,6 +225,21 @@ typedef struct QEMU_PACKED UfsMcqSqReg {
+     uint32_t rts;
+ } UfsMcqSqReg;
+ 
++REG32(SQRTC, offsetof(UfsMcqSqReg, rtc))
++    FIELD(SQRTC, STOP, 0, 1)
++    FIELD(SQRTC, ICU, 1, 1)
++
++REG32(SQCTI, offsetof(UfsMcqSqReg, cti))
++    FIELD(SQCTI, TASK_TAG, 0, 8)
++    FIELD(SQCTI, LUN, 8, 8)
++    FIELD(SQCTI, IID, 16, 4)
++    FIELD(SQCTI, EXT_IID, 20, 4)
++
++REG32(SQRTS, offsetof(UfsMcqSqReg, rts))
++    FIELD(SQRTS, STS, 0, 1)
++    FIELD(SQRTS, CUS, 1, 1)
++    FIELD(SQRTS, RTC, 4, 4)
++
+ typedef struct QEMU_PACKED UfsMcqCqReg {
+     uint32_t hp;
+     uint32_t tp;
+@@ -649,6 +665,7 @@ enum {
+     UFS_UTP_CMD_TYPE_SCSI = 0x0,
+     UFS_UTP_CMD_TYPE_UFS = 0x1,
+     UFS_UTP_CMD_TYPE_DEV_MANAGE = 0x2,
++    UFS_UTP_CMD_TYPE_NULL = 0xf,
+ };
+ 
+ /* To accommodate UFS2.0 required Command type */
+@@ -818,6 +835,9 @@ typedef struct QEMU_PACKED UtpTaskReqDesc {
+  */
+ #define UFS_EHS_OFFSET_IN_RESPONSE 32
+ 
++/* Most significant byte in the Report Lun response for Well Known LU */
++#define UFS_WLUN_MSB 0xC1
++
+ /* Well known logical unit id in LUN field of UPIU */
+ enum {
+     UFS_UPIU_REPORT_LUNS_WLUN = 0x81,
+diff --git a/qapi/common.json b/qapi/common.json
+index af7e3d6..9d7a9be 100644
+--- a/qapi/common.json
++++ b/qapi/common.json
+@@ -228,3 +228,33 @@
+ ##
+ { 'enum': 'EndianMode',
+   'data': [ 'unspecified', 'little', 'big' ] }
++
++##
++# @UfsFaultInjectMode:
++#     Fault injection modes for x-fault-inject-mode property.
++#     Controls how the held transfer request and subsequent Task
++#     Management Request (TMR) are resolved by the controller:
++#
++# @abort-success: TMR ABORT_TASK aborts the held request, clears its
++#     state, and returns SUCCESS (COMPL).
++#
++# @abort-failed: TMR ABORT_TASK returns TASK_MANAGEMENT_FUNC_FAILED,
++#     forcing host driver to escalate to Host Reset.
++#
++# @in-transition: TMR QUERY_TASK releases the held request to execute
++#     normally through the SCSI layer and returns the real task status
++#     (SUCCEEDED while the command is still in flight); ABORT_TASK
++#     cancels the held request and returns FUNCTION_COMPLETE.
++#
++# @timeout: TMR ABORT_TASK does not complete or clear doorbell,
++#     triggering hardware-level TMR timeout.
++#
++# @ssu-timeout: Intercepts SCSI START_STOP (0x1B) commands targeting
++#     the UFS Device WLUN when x-fault-inject-tag is armed.
++#
++# Since: 11.2
++##
++{ 'enum': 'UfsFaultInjectMode',
++  'prefix': 'UFS_FAULT_INJECT',
++  'data': [ 'abort-success', 'abort-failed', 'in-transition', 'timeout',
++            'ssu-timeout' ] }
+diff --git a/tests/qtest/ufs-test.c b/tests/qtest/ufs-test.c
+index e8993e8..e649548 100644
+--- a/tests/qtest/ufs-test.c
++++ b/tests/qtest/ufs-test.c
+@@ -1106,7 +1106,7 @@ static void ufstest_query_flag_request(void *obj, void *data,
+     ocs = ufs_send_query(ufs, UFS_UPIU_QUERY_FUNC_STANDARD_READ_REQUEST,
+                          UFS_UPIU_QUERY_OPCODE_READ_FLAG,
+                          UFS_QUERY_FLAG_IDN_PURGE_ENABLE, 0, 0, 0, &rsp_upiu);
+-    g_assert_cmpuint(ocs, ==, UFS_OCS_INVALID_CMD_TABLE_ATTR);
++    g_assert_cmpuint(ocs, ==, UFS_OCS_SUCCESS);
+     g_assert_cmpuint(rsp_upiu.header.response, ==,
+                      UFS_QUERY_RESULT_NOT_READABLE);
+ 
+@@ -1114,7 +1114,7 @@ static void ufstest_query_flag_request(void *obj, void *data,
+     ocs = ufs_send_query(ufs, UFS_UPIU_QUERY_FUNC_STANDARD_WRITE_REQUEST,
+                          UFS_UPIU_QUERY_OPCODE_SET_FLAG,
+                          UFS_QUERY_FLAG_IDN_BUSY_RTC, 0, 0, 0, &rsp_upiu);
+-    g_assert_cmpuint(ocs, ==, UFS_OCS_INVALID_CMD_TABLE_ATTR);
++    g_assert_cmpuint(ocs, ==, UFS_OCS_SUCCESS);
+     g_assert_cmpuint(rsp_upiu.header.response, ==,
+                      UFS_QUERY_RESULT_NOT_WRITEABLE);
+ 
+@@ -1206,7 +1206,7 @@ static void ufstest_query_attr_request(void *obj, void *data,
+                          UFS_UPIU_QUERY_OPCODE_WRITE_ATTR,
+                          UFS_QUERY_ATTR_IDN_ACTIVE_ICC_LVL, 0, 0, 0x10,
+                          &rsp_upiu);
+-    g_assert_cmpuint(ocs, ==, UFS_OCS_INVALID_CMD_TABLE_ATTR);
++    g_assert_cmpuint(ocs, ==, UFS_OCS_SUCCESS);
+     g_assert_cmpuint(rsp_upiu.header.response, ==,
+                      UFS_QUERY_RESULT_INVALID_VALUE);
+ 
+@@ -1221,7 +1221,7 @@ static void ufstest_query_attr_request(void *obj, void *data,
+     ocs = ufs_send_query(ufs, UFS_UPIU_QUERY_FUNC_STANDARD_READ_REQUEST,
+                          UFS_UPIU_QUERY_OPCODE_READ_ATTR,
+                          UFS_QUERY_ATTR_IDN_SECONDS_PASSED, 0, 0, 0, &rsp_upiu);
+-    g_assert_cmpuint(ocs, ==, UFS_OCS_INVALID_CMD_TABLE_ATTR);
++    g_assert_cmpuint(ocs, ==, UFS_OCS_SUCCESS);
+     g_assert_cmpuint(rsp_upiu.header.response, ==,
+                      UFS_QUERY_RESULT_NOT_READABLE);
+ 
+@@ -1229,7 +1229,7 @@ static void ufstest_query_attr_request(void *obj, void *data,
+     ocs = ufs_send_query(ufs, UFS_UPIU_QUERY_FUNC_STANDARD_WRITE_REQUEST,
+                          UFS_UPIU_QUERY_OPCODE_WRITE_ATTR,
+                          UFS_QUERY_ATTR_IDN_POWER_MODE, 0, 0, 0x01, &rsp_upiu);
+-    g_assert_cmpuint(ocs, ==, UFS_OCS_INVALID_CMD_TABLE_ATTR);
++    g_assert_cmpuint(ocs, ==, UFS_OCS_SUCCESS);
+     g_assert_cmpuint(rsp_upiu.header.response, ==,
+                      UFS_QUERY_RESULT_NOT_WRITEABLE);
+ 
+@@ -1391,14 +1391,14 @@ static void ufstest_query_desc_request(void *obj, void *data,
+     ocs = ufs_send_query(ufs, UFS_UPIU_QUERY_FUNC_STANDARD_READ_REQUEST,
+                          UFS_UPIU_QUERY_OPCODE_READ_DESC,
+                          UFS_QUERY_DESC_IDN_UNIT, 4, 0, 0, &rsp_upiu);
+-    g_assert_cmpuint(ocs, ==, UFS_OCS_INVALID_CMD_TABLE_ATTR);
++    g_assert_cmpuint(ocs, ==, UFS_OCS_SUCCESS);
+     g_assert_cmpuint(rsp_upiu.header.response, ==,
+                      UFS_QUERY_RESULT_INVALID_INDEX);
+ 
+     ocs = ufs_send_query(ufs, UFS_UPIU_QUERY_FUNC_STANDARD_READ_REQUEST,
+                          UFS_UPIU_QUERY_OPCODE_READ_DESC,
+                          UFS_QUERY_DESC_IDN_STRING, 5, 0, 0, &rsp_upiu);
+-    g_assert_cmpuint(ocs, ==, UFS_OCS_INVALID_CMD_TABLE_ATTR);
++    g_assert_cmpuint(ocs, ==, UFS_OCS_SUCCESS);
+     g_assert_cmpuint(rsp_upiu.header.response, ==,
+                      UFS_QUERY_RESULT_INVALID_INDEX);
+ 
+@@ -1406,14 +1406,14 @@ static void ufstest_query_desc_request(void *obj, void *data,
+     ocs = ufs_send_query(ufs, UFS_UPIU_QUERY_FUNC_STANDARD_READ_REQUEST,
+                          UFS_UPIU_QUERY_OPCODE_READ_DESC,
+                          UFS_QUERY_DESC_IDN_DEVICE, 0, 1, 0, &rsp_upiu);
+-    g_assert_cmpuint(ocs, ==, UFS_OCS_INVALID_CMD_TABLE_ATTR);
++    g_assert_cmpuint(ocs, ==, UFS_OCS_SUCCESS);
+     g_assert_cmpuint(rsp_upiu.header.response, ==,
+                      UFS_QUERY_RESULT_INVALID_SELECTOR);
+ 
+     ocs = ufs_send_query(ufs, UFS_UPIU_QUERY_FUNC_STANDARD_READ_REQUEST,
+                          UFS_UPIU_QUERY_OPCODE_READ_DESC,
+                          UFS_QUERY_DESC_IDN_STRING, 0, 1, 0, &rsp_upiu);
+-    g_assert_cmpuint(ocs, ==, UFS_OCS_INVALID_CMD_TABLE_ATTR);
++    g_assert_cmpuint(ocs, ==, UFS_OCS_SUCCESS);
+     g_assert_cmpuint(rsp_upiu.header.response, ==,
+                      UFS_QUERY_RESULT_INVALID_SELECTOR);
+ 
+@@ -1748,19 +1748,19 @@ static void ufstest_hid(void *obj, void *data, QGuestAllocator *alloc)
+     ocs = ufs_send_query(ufs, UFS_UPIU_QUERY_FUNC_STANDARD_WRITE_REQUEST,
+                          UFS_UPIU_QUERY_OPCODE_WRITE_ATTR,
+                          UFS_QUERY_ATTR_IDN_HID_AVAIL_SIZE, 0, 0, 0x100, &rsp);
+-    g_assert_cmpuint(ocs, ==, UFS_OCS_INVALID_CMD_TABLE_ATTR);
++    g_assert_cmpuint(ocs, ==, UFS_OCS_SUCCESS);
+     g_assert_cmpuint(rsp.header.response, ==, UFS_QUERY_RESULT_NOT_WRITEABLE);
+ 
+     ocs = ufs_send_query(ufs, UFS_UPIU_QUERY_FUNC_STANDARD_WRITE_REQUEST,
+                          UFS_UPIU_QUERY_OPCODE_WRITE_ATTR,
+                          UFS_QUERY_ATTR_IDN_HID_PROG_RATIO, 0, 0, 50, &rsp);
+-    g_assert_cmpuint(ocs, ==, UFS_OCS_INVALID_CMD_TABLE_ATTR);
++    g_assert_cmpuint(ocs, ==, UFS_OCS_SUCCESS);
+     g_assert_cmpuint(rsp.header.response, ==, UFS_QUERY_RESULT_NOT_WRITEABLE);
+ 
+     ocs = ufs_send_query(ufs, UFS_UPIU_QUERY_FUNC_STANDARD_WRITE_REQUEST,
+                          UFS_UPIU_QUERY_OPCODE_WRITE_ATTR,
+                          UFS_QUERY_ATTR_IDN_HID_STATE, 0, 0, 0x01, &rsp);
+-    g_assert_cmpuint(ocs, ==, UFS_OCS_INVALID_CMD_TABLE_ATTR);
++    g_assert_cmpuint(ocs, ==, UFS_OCS_SUCCESS);
+     g_assert_cmpuint(rsp.header.response, ==, UFS_QUERY_RESULT_NOT_WRITEABLE);
+ 
+     /*
+@@ -1769,7 +1769,7 @@ static void ufstest_hid(void *obj, void *data, QGuestAllocator *alloc)
+     ocs = ufs_send_query(ufs, UFS_UPIU_QUERY_FUNC_STANDARD_WRITE_REQUEST,
+                          UFS_UPIU_QUERY_OPCODE_WRITE_ATTR,
+                          UFS_QUERY_ATTR_IDN_DEFRAG_OP, 0, 0, 0x03, &rsp);
+-    g_assert_cmpuint(ocs, ==, UFS_OCS_INVALID_CMD_TABLE_ATTR);
++    g_assert_cmpuint(ocs, ==, UFS_OCS_SUCCESS);
+     g_assert_cmpuint(rsp.header.response, ==, UFS_QUERY_RESULT_INVALID_VALUE);
+ 
+     /*
+@@ -1899,6 +1899,970 @@ static void ufstest_hid(void *obj, void *data, QGuestAllocator *alloc)
+     ufs_exit(ufs, alloc);
+ }
+ 
++static void ufs_send_tmr(QUfs *ufs, uint64_t utmrlba, int slot,
++                         uint8_t tm_func, uint8_t lun,
++                         uint32_t task_tag,
++                         UtpTaskReqDesc *utrd_out)
++{
++    uint64_t desc_addr = utmrlba + slot * sizeof(UtpTaskReqDesc);
++    UtpTaskReqDesc desc = { 0 };
++
++    desc.header.dword_0 = cpu_to_le32(UFS_UTP_REQ_DESC_INT_CMD);
++    desc.header.dword_2 = cpu_to_le32(UFS_OCS_INVALID_COMMAND_STATUS);
++
++    desc.upiu_req.req_header.trans_type = UFS_UPIU_TRANSACTION_TASK_REQ;
++    desc.upiu_req.req_header.query_func = tm_func;
++    desc.upiu_req.req_header.lun = lun;
++    desc.upiu_req.req_header.task_tag = 0x10 + slot;
++    desc.upiu_req.input_param1 = cpu_to_be32(lun);
++    desc.upiu_req.input_param2 = cpu_to_be32(task_tag);
++
++    qtest_memwrite(ufs->dev.bus->qts, desc_addr, &desc, sizeof(desc));
++
++    ufs_wreg(ufs, A_UTMRLDBR, 1 << slot);
++    ufs_wait_for_irq(ufs);
++    g_assert_true(FIELD_EX32(ufs_rreg(ufs, A_IS), IS, UTMRCS));
++    ufs_wreg(ufs, A_IS, FIELD_DP32(0, IS, UTMRCS, 1));
++    g_assert_cmpuint(ufs_rreg(ufs, A_UTMRLDBR) & (1 << slot), ==, 0);
++
++    qtest_memread(ufs->dev.bus->qts, desc_addr, utrd_out, sizeof(*utrd_out));
++}
++
++static int ufs_mcq_send_scsi_cmd_async(QUfs *ufs, uint8_t lun,
++                                       const uint8_t *cdb)
++{
++    int cmd_desc_slot = alloc_cmd_desc_slot(ufs);
++    uint64_t req_upiu_addr =
++        ufs->cmd_desc_addr + cmd_desc_slot * UTP_COMMAND_DESCRIPTOR_SIZE;
++    UtpUpiuReq req_upiu = { 0 };
++    UtpTransferReqDesc utrd;
++
++    req_upiu.header.trans_type = UFS_UPIU_TRANSACTION_COMMAND;
++    req_upiu.header.flags = UFS_UPIU_CMD_FLAGS_NONE;
++    req_upiu.header.lun = lun;
++    req_upiu.header.task_tag = cmd_desc_slot;
++    memcpy(req_upiu.sc.cdb, cdb, UFS_CDB_SIZE);
++    qtest_memwrite(ufs->dev.bus->qts, req_upiu_addr, &req_upiu,
++                   sizeof(req_upiu));
++
++    utrd = ufs_build_req_utrd(req_upiu_addr, UFS_UTP_NO_DATA_TRANSFER, 0);
++    __ufs_send_transfer_request_mcq_async(ufs, lun, &utrd);
++
++    return cmd_desc_slot;
++}
++
++static int ufs_mcq_send_write_async(QUfs *ufs, uint8_t lun,
++                                    const uint8_t *cdb,
++                                    const uint8_t *data_in,
++                                    size_t data_in_len)
++{
++    QTestState *qts = ufs->dev.bus->qts;
++    int cmd_desc_slot = alloc_cmd_desc_slot(ufs);
++    uint64_t req_upiu_addr =
++        ufs->cmd_desc_addr + cmd_desc_slot * UTP_COMMAND_DESCRIPTOR_SIZE;
++    UfshcdSgEntry entry = { 0 };
++    UtpUpiuReq req_upiu = { 0 };
++    UtpTransferReqDesc utrd;
++
++    g_assert_true(ufs->support_mcq);
++    g_assert_cmpuint(data_in_len, <=, PRD_ENTRY_DATA_SIZE);
++    qtest_memwrite(qts, ufs->data_buffer_addr, data_in, data_in_len);
++    entry.addr = cpu_to_le64(ufs->data_buffer_addr);
++    entry.size = cpu_to_le32(data_in_len - 1);
++    qtest_memwrite(qts, req_upiu_addr + UTP_PRDT_UPIU_OFFSET, &entry,
++                   sizeof(entry));
++
++    req_upiu.header.trans_type = UFS_UPIU_TRANSACTION_COMMAND;
++    req_upiu.header.flags = UFS_UPIU_CMD_FLAGS_WRITE;
++    req_upiu.header.lun = lun;
++    req_upiu.header.task_tag = cmd_desc_slot;
++    req_upiu.sc.exp_data_transfer_len = cpu_to_be32(data_in_len);
++    memcpy(req_upiu.sc.cdb, cdb, UFS_CDB_SIZE);
++    qtest_memwrite(qts, req_upiu_addr, &req_upiu, sizeof(req_upiu));
++
++    utrd = ufs_build_req_utrd(req_upiu_addr, UFS_UTP_HOST_TO_DEVICE, 1);
++    __ufs_send_transfer_request_mcq_async(ufs, lun, &utrd);
++    return cmd_desc_slot;
++}
++
++static int ufs_send_scsi_cmd_doorbell_async(QUfs *ufs, uint8_t lun,
++                                            const uint8_t *cdb)
++{
++    int cmd_desc_slot = alloc_cmd_desc_slot(ufs);
++    uint64_t req_upiu_addr =
++        ufs->cmd_desc_addr + cmd_desc_slot * UTP_COMMAND_DESCRIPTOR_SIZE;
++    uint64_t utrd_addr =
++        ufs->utrlba + cmd_desc_slot * sizeof(UtpTransferReqDesc);
++    UtpUpiuReq req_upiu = { 0 };
++    UtpTransferReqDesc utrd;
++
++    req_upiu.header.trans_type = UFS_UPIU_TRANSACTION_COMMAND;
++    req_upiu.header.flags = UFS_UPIU_CMD_FLAGS_NONE;
++    req_upiu.header.lun = lun;
++    req_upiu.header.task_tag = cmd_desc_slot;
++    memcpy(req_upiu.sc.cdb, cdb, UFS_CDB_SIZE);
++    qtest_memwrite(ufs->dev.bus->qts, req_upiu_addr, &req_upiu,
++                   sizeof(req_upiu));
++
++    utrd = ufs_build_req_utrd(req_upiu_addr, UFS_UTP_NO_DATA_TRANSFER, 0);
++    qtest_memwrite(ufs->dev.bus->qts, utrd_addr, &utrd, sizeof(utrd));
++
++    ufs_wreg(ufs, A_UTRLDBR, 1 << cmd_desc_slot);
++    return cmd_desc_slot;
++}
++
++
++static void ufs_test_hce_reset(void *obj, void *data, QGuestAllocator *alloc)
++{
++    QUfs *ufs = obj;
++    uint32_t mcqcap, qcfgptr, mcq_reg_offset;
++    uint32_t orig_sqdao, orig_cqdao, orig_ie;
++    enum UtpOcsCodes ocs;
++    UtpUpiuRsp rsp_upiu;
++
++    ufs_init(ufs, alloc);
++    g_assert_true(ufs->support_mcq);
++
++    mcqcap = ufs_rreg(ufs, A_MCQCAP);
++    qcfgptr = FIELD_EX32(mcqcap, MCQCAP, QCFGPTR);
++    mcq_reg_offset = qcfgptr * 0x200 + TEST_QID * 0x40;
++
++    orig_sqdao = ufs_rreg(ufs, mcq_reg_offset + A_SQDAO);
++    orig_cqdao = ufs_rreg(ufs, mcq_reg_offset + A_CQDAO);
++    orig_ie = ufs_rreg(ufs, A_IE);
++    g_assert_cmpuint(orig_sqdao, !=, 0);
++    g_assert_cmpuint(orig_cqdao, !=, 0);
++    g_assert_cmpuint(orig_ie, !=, 0);
++    g_assert_cmpuint(ufs_rreg(ufs, mcq_reg_offset + A_SQATTR), !=, 0);
++    g_assert_cmpuint(ufs_rreg(ufs, mcq_reg_offset + A_CQATTR), !=, 0);
++    g_assert_cmpuint(ufs_rreg(ufs, orig_sqdao + 0x4), !=, 0);
++
++    ufs_wreg(ufs, A_UTMRLBA, 0x1000);
++    ufs_wreg(ufs, A_UTMRLBAU, 0x1);
++    ufs_wreg(ufs, A_UTMRLRSR, 1);
++    ufs_wreg(ufs, A_MCQCONFIG, 0x100);
++    g_assert_cmpuint(ufs_rreg(ufs, A_UTMRLRSR), ==, 1);
++
++    /* Write HCE=0 to trigger controller reset */
++    ufs_wreg(ufs, A_HCE, 0);
++    g_assert_cmpuint(FIELD_EX32(ufs_rreg(ufs, A_HCE), HCE, HCE), ==, 0);
++    g_assert_cmpuint(ufs_rreg(ufs, A_HCS), ==, 0);
++    g_assert_cmpuint(ufs_rreg(ufs, A_UTMRLRSR), ==, 0);
++
++    /* Verify host-configured registers remain preserved across HCE=0 */
++    g_assert_cmpuint(ufs_rreg(ufs, A_IE), ==, orig_ie);
++    g_assert_cmpuint(ufs_rreg(ufs, A_UTMRLBA), ==, 0x1000);
++    g_assert_cmpuint(ufs_rreg(ufs, A_UTMRLBAU), ==, 0x1);
++    g_assert_cmpuint(ufs_rreg(ufs, A_MCQCONFIG), ==, 0x100);
++
++    /* Verify dynamic queue configuration registers reset to 0 */
++    g_assert_cmpuint(ufs_rreg(ufs, mcq_reg_offset + A_SQATTR), ==, 0);
++    g_assert_cmpuint(ufs_rreg(ufs, mcq_reg_offset + A_SQLBA), ==, 0);
++    g_assert_cmpuint(ufs_rreg(ufs, mcq_reg_offset + A_CQATTR), ==, 0);
++    g_assert_cmpuint(ufs_rreg(ufs, mcq_reg_offset + A_CQLBA), ==, 0);
++
++    /* Verify dynamic MCQ operational registers reset to 0 on HCE=0 */
++    g_assert_cmpuint(ufs_rreg(ufs, orig_sqdao), ==, 0);
++    g_assert_cmpuint(ufs_rreg(ufs, orig_sqdao + 0x4), ==, 0);
++    g_assert_cmpuint(ufs_rreg(ufs, orig_cqdao), ==, 0);
++    g_assert_cmpuint(ufs_rreg(ufs, orig_cqdao + 0x4), ==, 0);
++
++    /* Verify read-only capability offsets (SQDAO/CQDAO) remain intact */
++    g_assert_cmpuint(ufs_rreg(ufs, mcq_reg_offset + A_SQDAO), ==, orig_sqdao);
++    g_assert_cmpuint(ufs_rreg(ufs, mcq_reg_offset + A_CQDAO), ==, orig_cqdao);
++
++    /* Re-enable HCE=1 and verify dynamic queue status/pointers remain 0 */
++    ufs_wreg(ufs, A_HCE, FIELD_DP32(0, HCE, HCE, 1));
++    g_assert_cmpuint(FIELD_EX32(ufs_rreg(ufs, A_HCE), HCE, HCE), ==, 1);
++    g_assert_cmpuint(ufs_rreg(ufs, orig_sqdao), ==, 0);
++    g_assert_cmpuint(ufs_rreg(ufs, orig_sqdao + 0x4), ==, 0);
++    g_assert_cmpuint(ufs_rreg(ufs, orig_cqdao), ==, 0);
++    g_assert_cmpuint(ufs_rreg(ufs, orig_cqdao + 0x4), ==, 0);
++
++    /* Free previous guest allocations before re-initializing */
++    ufs_exit(ufs, alloc);
++
++    /* Re-enable HCE=1, re-init controller, and verify normal I/O succeeds */
++    ufs_init(ufs, alloc);
++    ocs = ufs_send_nop_out(ufs, &rsp_upiu);
++    g_assert_cmpuint(ocs, ==, UFS_OCS_SUCCESS);
++
++    ufs_exit(ufs, alloc);
++}
++
++static void ufs_test_tmr_handling(void *obj, void *data, QGuestAllocator *alloc)
++{
++    QUfs *ufs = obj;
++    uint64_t utmrlba, desc_addr, req_upiu_addr, rsp_upiu_addr;
++    UtpTaskReqDesc desc = { 0 }, utrd_result;
++    UtpTransferReqDesc null_utrd;
++    UtpUpiuReq req_upiu = { 0 };
++    UfsCqEntry cqe;
++    uint32_t mcq_reg_offset, sqdao, cqisao, sqrts, sqrtc, orig_sqattr;
++    int null_slot;
++    enum UtpOcsCodes ocs;
++    UtpUpiuRsp rsp_upiu;
++
++    ufs_init(ufs, alloc);
++    g_assert_true(ufs->support_mcq);
++
++    /* Set up UTMRL */
++    utmrlba = guest_alloc(alloc, 8 * sizeof(UtpTaskReqDesc));
++    ufs_wreg(ufs, A_UTMRLBA, utmrlba & 0xffffffff);
++    ufs_wreg(ufs, A_UTMRLBAU, utmrlba >> 32);
++    ufs_wreg(ufs, A_UTMRLRSR, 1);
++
++    /* Issue UFS_QUERY_TASK for inactive tag 15 (Interrupt bit I=1) */
++    ufs_send_tmr(ufs, utmrlba, 0, UFS_QUERY_TASK, 0, 15, &utrd_result);
++    g_assert_cmpuint(le32_to_cpu(utrd_result.header.dword_2) & UFS_MASK_OCS,
++                     ==, UFS_OCS_SUCCESS);
++    g_assert_cmpuint(utrd_result.upiu_rsp.rsp_header.response,
++                     ==, UFS_COMMAND_RESULT_SUCCESS);
++    g_assert_cmpuint(be32_to_cpu(utrd_result.upiu_rsp.output_param1),
++                     ==, UFS_UPIU_TASK_MANAGEMENT_FUNC_COMPL);
++
++    /* Issue polling UTMRD with I=0 (slot 1): clears doorbell without UTMRCS */
++    desc_addr = utmrlba + 1 * sizeof(UtpTaskReqDesc);
++    desc.header.dword_0 = 0;
++    desc.header.dword_2 = cpu_to_le32(UFS_OCS_INVALID_COMMAND_STATUS);
++    desc.upiu_req.req_header.trans_type = UFS_UPIU_TRANSACTION_TASK_REQ;
++    desc.upiu_req.req_header.query_func = UFS_QUERY_TASK;
++    desc.upiu_req.req_header.lun = 0;
++    desc.upiu_req.req_header.task_tag = 0x11;
++    desc.upiu_req.input_param1 = cpu_to_be32(0);
++    desc.upiu_req.input_param2 = cpu_to_be32(15);
++    qtest_memwrite(ufs->dev.bus->qts, desc_addr, &desc, sizeof(desc));
++
++    ufs_wreg(ufs, A_UTMRLDBR, 1 << 1);
++    g_assert_cmpuint(ufs_rreg(ufs, A_UTMRLDBR) & (1 << 1), ==, 0);
++    g_assert_cmpuint(FIELD_EX32(ufs_rreg(ufs, A_IS), IS, UTMRCS), ==, 0);
++    qtest_memread(ufs->dev.bus->qts, desc_addr, &utrd_result,
++                  sizeof(utrd_result));
++    g_assert_cmpuint(le32_to_cpu(utrd_result.header.dword_2) & UFS_MASK_OCS,
++                     ==, UFS_OCS_SUCCESS);
++    g_assert_cmpuint(utrd_result.upiu_rsp.rsp_header.response,
++                     ==, UFS_COMMAND_RESULT_SUCCESS);
++    g_assert_cmpuint(be32_to_cpu(utrd_result.upiu_rsp.output_param1),
++                     ==, UFS_UPIU_TASK_MANAGEMENT_FUNC_COMPL);
++
++    /* Verify SQCTI, CQIACR, SQRTS/SQRTC, and CQIS/IS.CQES W1C sync */
++    sqdao = ufs->sqdao[TEST_QID];
++    mcq_reg_offset =
++        FIELD_EX32(ufs_rreg(ufs, A_MCQCAP), MCQCAP, QCFGPTR) * 0x200 +
++        TEST_QID * 0x40;
++    cqisao = ufs_rreg(ufs, mcq_reg_offset + A_CQISAO);
++
++    /* SQCTI and CQIACR read/write */
++    ufs_wreg(ufs, sqdao + A_SQCTI, (1 << 8) | 0x2b);
++    g_assert_cmpuint(ufs_rreg(ufs, sqdao + A_SQCTI), ==, (1 << 8) | 0x2b);
++    ufs_wreg(ufs, cqisao + offsetof(UfsMcqCqIntReg, iacr), 0x101);
++    g_assert_cmpuint(ufs_rreg(ufs, cqisao + offsetof(UfsMcqCqIntReg, iacr)),
++                     ==, 0x101);
++
++    /* SQ_ICU while running (STS=0) -> sets SQRTS.CUS=1, RTC=2 */
++    ufs_wreg(ufs, sqdao + A_SQRTC, FIELD_DP32(0, SQRTC, ICU, 1));
++    sqrts = ufs_rreg(ufs, sqdao + A_SQRTS);
++    sqrtc = ufs_rreg(ufs, sqdao + A_SQRTC);
++    g_assert_cmpuint(FIELD_EX32(sqrts, SQRTS, STS), ==, 0);
++    g_assert_cmpuint(FIELD_EX32(sqrts, SQRTS, CUS), ==, 1);
++    g_assert_cmpuint(FIELD_EX32(sqrts, SQRTS, RTC), ==, 2);
++    g_assert_cmpuint(FIELD_EX32(sqrtc, SQRTC, ICU), ==, 0);
++
++    /* SQ_STOP -> sets SQRTS.STS = 1 */
++    ufs_wreg(ufs, sqdao + A_SQRTC, FIELD_DP32(0, SQRTC, STOP, 1));
++    sqrts = ufs_rreg(ufs, sqdao + A_SQRTS);
++    g_assert_cmpuint(FIELD_EX32(sqrts, SQRTS, STS), ==, 1);
++
++    /*
++     * SQ_ICU while stopped (no matching req) -> sets SQRTS.CUS=1, RTC=1 and
++     * self-clears ICU.
++     */
++    ufs_wreg(ufs, sqdao + A_SQRTC,
++             FIELD_DP32(0, SQRTC, STOP, 1) | FIELD_DP32(0, SQRTC, ICU, 1));
++    sqrts = ufs_rreg(ufs, sqdao + A_SQRTS);
++    sqrtc = ufs_rreg(ufs, sqdao + A_SQRTC);
++    g_assert_cmpuint(FIELD_EX32(sqrts, SQRTS, STS), ==, 1);
++    g_assert_cmpuint(FIELD_EX32(sqrts, SQRTS, CUS), ==, 1);
++    g_assert_cmpuint(FIELD_EX32(sqrts, SQRTS, RTC), ==, 1);
++    g_assert_cmpuint(FIELD_EX32(sqrtc, SQRTC, ICU), ==, 0);
++
++    /*
++     * Queue a nullified SQE (CT = 0xF) while SQ is stopped, then resume SQ
++     * (STOP 1->0): SQRTS.STS clears to 0 while SQRTS.CUS remains 1, and the
++     * nullified SQE posts CQE with UFS_OCS_ABORTED without writing rsp_upiu.
++     */
++    null_slot = alloc_cmd_desc_slot(ufs);
++    req_upiu_addr =
++        ufs->cmd_desc_addr + null_slot * UTP_COMMAND_DESCRIPTOR_SIZE;
++    rsp_upiu_addr = req_upiu_addr + UTP_RESPONSE_UPIU_OFFSET;
++    req_upiu.header.trans_type = UFS_UPIU_TRANSACTION_NOP_OUT;
++    req_upiu.header.task_tag = null_slot;
++    qtest_memwrite(ufs->dev.bus->qts, req_upiu_addr, &req_upiu,
++                   sizeof(req_upiu));
++    memset(&rsp_upiu, 0xa5, sizeof(rsp_upiu));
++    qtest_memwrite(ufs->dev.bus->qts, rsp_upiu_addr, &rsp_upiu,
++                   sizeof(rsp_upiu));
++
++    null_utrd = ufs_build_req_utrd(req_upiu_addr, UFS_UTP_NO_DATA_TRANSFER, 0);
++    null_utrd.header.dword_0 = cpu_to_le32((UFS_UTP_CMD_TYPE_NULL << 28) |
++                                           UFS_UTP_NO_DATA_TRANSFER |
++                                           UFS_UTP_REQ_DESC_INT_CMD);
++    __ufs_send_transfer_request_mcq_async(ufs, 0, &null_utrd);
++
++    /* SQ_START (STOP 1->0) -> clears SQRTS.STS = 0 while preserving CUS = 1 */
++    ufs_wreg(ufs, sqdao + A_SQRTC, 0);
++    sqrts = ufs_rreg(ufs, sqdao + A_SQRTS);
++    g_assert_cmpuint(FIELD_EX32(sqrts, SQRTS, STS), ==, 0);
++    g_assert_cmpuint(FIELD_EX32(sqrts, SQRTS, CUS), ==, 1);
++
++    ufs_wait_for_irq(ufs);
++    g_assert_cmpuint(ufs_mcq_poll_cq(ufs, &cqe, 1), ==, 1);
++    g_assert_cmpuint(cqe.status, ==, UFS_OCS_ABORTED);
++    g_assert_cmpuint(cqe.task_tag, ==, null_slot);
++    qtest_memread(ufs->dev.bus->qts, rsp_upiu_addr, &rsp_upiu,
++                  sizeof(rsp_upiu));
++    g_assert_cmpuint(rsp_upiu.header.trans_type, ==, 0xa5);
++    ufs_wreg(ufs, cqisao + A_CQIS, FIELD_DP32(0, CQIS, TEPS, 1));
++    release_cmd_desc_slot(ufs, null_slot);
++
++    /* Verify MCQ command sets CQIS.TEPS=1 and W1C clears CQIS.TEPS & IS.CQES */
++    ocs = ufs_send_nop_out(ufs, &rsp_upiu);
++    g_assert_cmpuint(ocs, ==, UFS_OCS_SUCCESS);
++    g_assert_cmpuint(FIELD_EX32(ufs_rreg(ufs, cqisao + A_CQIS), CQIS, TEPS),
++                     ==, 1);
++    ufs_wreg(ufs, cqisao + A_CQIS, FIELD_DP32(0, CQIS, TEPS, 1));
++    g_assert_cmpuint(FIELD_EX32(ufs_rreg(ufs, cqisao + A_CQIS), CQIS, TEPS),
++                     ==, 0);
++    g_assert_cmpuint(FIELD_EX32(ufs_rreg(ufs, A_IS), IS, CQES), ==, 0);
++
++    /* SQ_ICU on disabled SQ (SQEN=0) -> sets SQRTS.CUS=1, RTC=3 */
++    orig_sqattr = ufs_rreg(ufs, mcq_reg_offset + A_SQATTR);
++    ufs_wreg(ufs, mcq_reg_offset + A_SQATTR, 0);
++    ufs_wreg(ufs, sqdao + A_SQRTC, FIELD_DP32(0, SQRTC, ICU, 1));
++    sqrts = ufs_rreg(ufs, sqdao + A_SQRTS);
++    g_assert_cmpuint(FIELD_EX32(sqrts, SQRTS, CUS), ==, 1);
++    g_assert_cmpuint(FIELD_EX32(sqrts, SQRTS, RTC), ==, 3);
++    ufs_wreg(ufs, mcq_reg_offset + A_SQATTR, orig_sqattr);
++
++    guest_free(alloc, utmrlba);
++    ufs_exit(ufs, alloc);
++}
++
++#define UFS_FAULT_INJECT_TAG_NONE 0xffffffffU
++#define UFS_FAULT_INJECT_TAG_ANY  0xfffffffeU
++
++static void ufs_test_fault_injection_abort(void *obj, void *data,
++                                           QGuestAllocator *alloc)
++{
++    QUfs *ufs = obj;
++    QTestState *qts = ufs->dev.bus->qts;
++    uint64_t utmrlba, desc_addr;
++    UtpTaskReqDesc utrd, utrd_result;
++    const uint8_t test_unit_ready_cdb[UFS_CDB_SIZE] = { TEST_UNIT_READY };
++    const uint8_t read10_lba512_cdb[UFS_CDB_SIZE] = {
++        READ_10, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00
++    };
++    const uint8_t start_stop_cdb[UFS_CDB_SIZE] = { START_STOP };
++    const uint8_t request_sense_cdb[UFS_CDB_SIZE] = { REQUEST_SENSE };
++    const uint8_t write10_cdb[UFS_CDB_SIZE] = {
++        WRITE_10, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x01, 0x00
++    };
++    const uint8_t read10_cdb[UFS_CDB_SIZE] = {
++        READ_10, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x01, 0x00
++    };
++    const uint8_t read10_lba0_cdb[UFS_CDB_SIZE] = {
++        READ_10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
++    };
++    const uint8_t read16_lba0_cdb[UFS_CDB_SIZE] = {
++        READ_16, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
++    };
++    const uint8_t read16_lba512_cdb[UFS_CDB_SIZE] = {
++        READ_16, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++        0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
++    };
++    uint8_t write_buf[4096];
++    uint8_t read_buf[4096];
++    UtpUpiuRsp read_rsp;
++    enum UtpOcsCodes ocs;
++    uint32_t sqdao, cqdao, mcq_reg_offset, cqisao, sqrts, cqhp, cqtp;
++    UfsCqEntry cqe;
++    int slot;
++    QDict *rsp;
++
++    ufs_init(ufs, alloc);
++    g_assert_true(ufs->support_mcq);
++
++    utmrlba = guest_alloc(alloc, 8 * sizeof(UtpTaskReqDesc));
++    ufs_wreg(ufs, A_UTMRLBA, utmrlba & 0xffffffff);
++    ufs_wreg(ufs, A_UTMRLBAU, utmrlba >> 32);
++    ufs_wreg(ufs, A_UTMRLRSR, 1);
++
++    sqdao = ufs->sqdao[TEST_QID];
++    cqdao = ufs->cqdao[TEST_QID];
++    mcq_reg_offset =
++        FIELD_EX32(ufs_rreg(ufs, A_MCQCAP), MCQCAP, QCFGPTR) * 0x200 +
++        TEST_QID * 0x40;
++    cqisao = ufs_rreg(ufs, mcq_reg_offset + A_CQISAO);
++
++    /*
++     * Case 1: x-fault-inject-mode = abort-success (two-stage MCQ abort +
++     * SQRTC.ICU).
++     */
++    slot = find_first_zero_bit(ufs->cmd_desc_bitmap, UFS_MAX_CMD_DESC);
++    qtest_qmp_assert_success(
++        qts,
++        "{ 'execute': 'qom-set', 'arguments': { "
++        "'path': '/machine/peripheral/ufs0', "
++        "'property': 'x-fault-inject-mode', 'value': 'abort-success' } }");
++    qtest_qmp_assert_success(
++        qts,
++        "{ 'execute': 'qom-set', 'arguments': { "
++        "'path': '/machine/peripheral/ufs0', "
++        "'property': 'x-fault-inject-tag', 'value': %d } }", slot);
++
++    slot = ufs_mcq_send_scsi_cmd_async(ufs, 0, test_unit_ready_cdb);
++    qtest_clock_step(qts, 100);
++
++    /* Issue UFS_QUERY_TASK -> assert Target Success & SUCCEEDED (0x08) */
++    ufs_send_tmr(ufs, utmrlba, 0, UFS_QUERY_TASK, 0, slot, &utrd_result);
++    g_assert_cmpuint(utrd_result.upiu_rsp.rsp_header.response,
++                     ==, UFS_COMMAND_RESULT_SUCCESS);
++    g_assert_cmpuint(be32_to_cpu(utrd_result.upiu_rsp.output_param1),
++                     ==, UFS_UPIU_TASK_MANAGEMENT_FUNC_SUCCEEDED);
++
++    /* Verify x-fault-inject-tag cannot be overwritten while a req is held */
++    rsp = qtest_qmp(qts,
++                    "{ 'execute': 'qom-set', 'arguments': { "
++                    "'path': '/machine/peripheral/ufs0', "
++                    "'property': 'x-fault-inject-tag', 'value': 7 } }");
++    g_assert_true(qdict_haskey(rsp, "error"));
++    qobject_unref(rsp);
++
++    /* Issue UFS_ABORT_TASK -> assert COMPL (0x00) and tag cleared */
++    ufs_send_tmr(ufs, utmrlba, 0, UFS_ABORT_TASK, 0, slot, &utrd_result);
++    g_assert_cmpuint(utrd_result.upiu_rsp.rsp_header.response,
++                     ==, UFS_COMMAND_RESULT_SUCCESS);
++    g_assert_cmpuint(be32_to_cpu(utrd_result.upiu_rsp.output_param1),
++                     ==, UFS_UPIU_TASK_MANAGEMENT_FUNC_COMPL);
++
++    rsp = qtest_qmp(
++        qts,
++        "{ 'execute': 'qom-get', 'arguments': { "
++        "'path': '/machine/peripheral/ufs0', "
++        "'property': 'x-fault-inject-tag' } }");
++    g_assert_cmpuint(qdict_get_int(rsp, "return"), ==,
++                     UFS_FAULT_INJECT_TAG_NONE);
++    qobject_unref(rsp);
++
++    /*
++     * UFS_ABORT_TASK alone must NOT post a CQE
++     * before SQRTC.ICU is issued.
++     */
++    cqhp = ufs_rreg(ufs, cqdao);
++    cqtp = ufs_rreg(ufs, cqdao + 0x4);
++    g_assert_cmpuint(cqtp, ==, cqhp);
++
++    /* Stop SQ and test SQRTC.ICU with a mismatched LUN (lun=1 vs lun=0) */
++    ufs_wreg(ufs, sqdao + A_SQRTC, FIELD_DP32(0, SQRTC, STOP, 1));
++    sqrts = ufs_rreg(ufs, sqdao + A_SQRTS);
++    g_assert_cmpuint(FIELD_EX32(sqrts, SQRTS, STS), ==, 1);
++
++    ufs_wreg(ufs, sqdao + A_SQCTI, (1 << 8) | slot);
++    ufs_wreg(ufs, sqdao + A_SQRTC,
++             FIELD_DP32(0, SQRTC, STOP, 1) | FIELD_DP32(0, SQRTC, ICU, 1));
++    sqrts = ufs_rreg(ufs, sqdao + A_SQRTS);
++    g_assert_cmpuint(FIELD_EX32(sqrts, SQRTS, CUS), ==, 1);
++    g_assert_cmpuint(FIELD_EX32(sqrts, SQRTS, RTC), ==, 1);
++    g_assert_cmpuint(ufs_rreg(ufs, cqdao + 0x4), ==, cqhp);
++
++    /* Issue SQRTC.ICU with matching SQCTI (lun=0) -> posts ABORTED CQE */
++    ufs_wreg(ufs, sqdao + A_SQCTI, (0 << 8) | slot);
++    ufs_wreg(ufs, sqdao + A_SQRTC,
++             FIELD_DP32(0, SQRTC, STOP, 1) | FIELD_DP32(0, SQRTC, ICU, 1));
++    sqrts = ufs_rreg(ufs, sqdao + A_SQRTS);
++    g_assert_cmpuint(FIELD_EX32(sqrts, SQRTS, CUS), ==, 1);
++    g_assert_cmpuint(FIELD_EX32(sqrts, SQRTS, RTC), ==, 0);
++
++    cqtp = ufs_rreg(ufs, cqdao + 0x4);
++    g_assert_cmpuint(cqtp, !=, cqhp);
++    qtest_memread(qts, ufs->cqlba[TEST_QID] + cqhp, &cqe, sizeof(cqe));
++    g_assert_cmpuint(cqe.status, ==, UFS_OCS_ABORTED);
++    g_assert_cmpuint(cqe.task_tag, ==, slot);
++    ufs_wreg(ufs, cqdao, cqtp);
++    ufs_wreg(ufs, cqisao + A_CQIS, FIELD_DP32(0, CQIS, TEPS, 1));
++    ufs_wreg(ufs, A_IS, FIELD_DP32(0, IS, CQES, 1));
++    ufs_wreg(ufs, sqdao + A_SQRTC, 0);
++    release_cmd_desc_slot(ufs, slot);
++
++    /*
++     * Direct SQRTC.ICU without prior UFS_ABORT_TASK:
++     * ufs_fault_inject_sq_cleanup() must clear held_req and active tag.
++     */
++    slot = find_first_zero_bit(ufs->cmd_desc_bitmap, UFS_MAX_CMD_DESC);
++    qtest_qmp_assert_success(
++        qts,
++        "{ 'execute': 'qom-set', 'arguments': { "
++        "'path': '/machine/peripheral/ufs0', "
++        "'property': 'x-fault-inject-mode', 'value': 'abort-success' } }");
++    qtest_qmp_assert_success(
++        qts,
++        "{ 'execute': 'qom-set', 'arguments': { "
++        "'path': '/machine/peripheral/ufs0', "
++        "'property': 'x-fault-inject-tag', 'value': %d } }", slot);
++
++    cqhp = ufs_rreg(ufs, cqdao);
++    slot = ufs_mcq_send_scsi_cmd_async(ufs, 0, test_unit_ready_cdb);
++    qtest_clock_step(qts, 100);
++
++    /* Abort directly via SQRTC.ICU */
++    ufs_wreg(ufs, sqdao + A_SQRTC, FIELD_DP32(0, SQRTC, STOP, 1));
++    ufs_wreg(ufs, sqdao + A_SQCTI, (0 << 8) | slot);
++    ufs_wreg(ufs, sqdao + A_SQRTC,
++             FIELD_DP32(0, SQRTC, STOP, 1) | FIELD_DP32(0, SQRTC, ICU, 1));
++    sqrts = ufs_rreg(ufs, sqdao + A_SQRTS);
++    g_assert_cmpuint(FIELD_EX32(sqrts, SQRTS, CUS), ==, 1);
++    g_assert_cmpuint(FIELD_EX32(sqrts, SQRTS, RTC), ==, 0);
++
++    /* Verify ufs_fault_inject_sq_cleanup cleared the held request */
++    rsp = qtest_qmp(
++        qts,
++        "{ 'execute': 'qom-get', 'arguments': { "
++        "'path': '/machine/peripheral/ufs0', "
++        "'property': 'x-fault-inject-tag' } }");
++    g_assert_cmpuint(qdict_get_int(rsp, "return"), ==,
++                     UFS_FAULT_INJECT_TAG_NONE);
++    qobject_unref(rsp);
++
++    /* Verify setting tag now succeeds (not blocked by held_req) */
++    qtest_qmp_assert_success(
++        qts,
++        "{ 'execute': 'qom-set', 'arguments': { "
++        "'path': '/machine/peripheral/ufs0', "
++        "'property': 'x-fault-inject-tag', 'value': 7 } }");
++    qtest_qmp_assert_success(
++        qts,
++        "{ 'execute': 'qom-set', 'arguments': { "
++        "'path': '/machine/peripheral/ufs0', "
++        "'property': 'x-fault-inject-tag', 'value': %u } }",
++        UFS_FAULT_INJECT_TAG_NONE);
++
++    cqtp = ufs_rreg(ufs, cqdao + 0x4);
++    ufs_wreg(ufs, cqdao, cqtp);
++    ufs_wreg(ufs, cqisao + A_CQIS, FIELD_DP32(0, CQIS, TEPS, 1));
++    ufs_wreg(ufs, A_IS, FIELD_DP32(0, IS, CQES, 1));
++    ufs_wreg(ufs, sqdao + A_SQRTC, 0);
++    release_cmd_desc_slot(ufs, slot);
++
++    /*
++     * Case 2: x-fault-inject-mode = in-transition.
++     * WRITE a pattern while held -> QUERY TASK (in-transition) releases
++     * and really executes the request -> READ back shows the pattern.
++     */
++    memset(write_buf, 0x5a, sizeof(write_buf));
++    memset(read_buf, 0, sizeof(read_buf));
++
++    /* Clear Unit Attention on LUN 1 before I/O */
++    ufs_send_scsi_command(ufs, 1, request_sense_cdb, NULL, 0, read_buf,
++                          sizeof(read_buf), &read_rsp);
++
++    slot = find_first_zero_bit(ufs->cmd_desc_bitmap, UFS_MAX_CMD_DESC);
++    qtest_qmp_assert_success(
++        qts,
++        "{ 'execute': 'qom-set', 'arguments': { "
++        "'path': '/machine/peripheral/ufs0', "
++        "'property': 'x-fault-inject-mode', 'value': 'in-transition' } }");
++    qtest_qmp_assert_success(
++        qts,
++        "{ 'execute': 'qom-set', 'arguments': { "
++        "'path': '/machine/peripheral/ufs0', "
++        "'property': 'x-fault-inject-tag', 'value': %d } }", slot);
++
++    cqhp = ufs_rreg(ufs, cqdao);
++    slot = ufs_mcq_send_write_async(ufs, 1, write10_cdb, write_buf,
++                                    sizeof(write_buf));
++    qtest_clock_step(qts, 100);
++
++    /* Command is held; no CQE posted yet */
++    g_assert_cmpuint(ufs_rreg(ufs, cqdao + 0x4), ==, cqhp);
++
++    /* QUERY TASK releases the held request and lets it actually execute */
++    ufs_send_tmr(ufs, utmrlba, 0, UFS_QUERY_TASK, 1, slot, &utrd_result);
++    g_assert_cmpuint(utrd_result.upiu_rsp.rsp_header.response,
++                     ==, UFS_COMMAND_RESULT_SUCCESS);
++    g_assert_cmpuint(be32_to_cpu(utrd_result.upiu_rsp.output_param1),
++                     ==, UFS_UPIU_TASK_MANAGEMENT_FUNC_SUCCEEDED);
++
++    /* Wait for the released request to finish and post its CQE */
++    ufs_wait_for_irq(ufs);
++    g_assert_true(FIELD_EX32(ufs_rreg(ufs, A_IS), IS, CQES));
++
++    /* Verify completion CQE was posted with real status (SUCCESS) */
++    cqtp = ufs_rreg(ufs, cqdao + 0x4);
++    g_assert_cmpuint(cqtp, !=, cqhp);
++    qtest_memread(qts, ufs->cqlba[TEST_QID] + cqhp, &cqe, sizeof(cqe));
++    g_assert_cmpuint(cqe.status, ==, UFS_OCS_SUCCESS);
++    ufs_wreg(ufs, cqdao, cqtp);
++    ufs_wreg(ufs, cqisao + A_CQIS, FIELD_DP32(0, CQIS, TEPS, 1));
++    ufs_wreg(ufs, A_IS, FIELD_DP32(0, IS, CQES, 1));
++    release_cmd_desc_slot(ufs, slot);
++
++    /* READ back LBA 512 and verify the pattern actually reached the LU */
++    ocs = ufs_send_scsi_command(ufs, 1, read10_cdb, NULL, 0, read_buf,
++                                sizeof(read_buf), &read_rsp);
++    g_assert_cmpuint(ocs, ==, UFS_OCS_SUCCESS);
++    g_assert_cmpmem(read_buf, sizeof(read_buf), write_buf, sizeof(write_buf));
++
++    /*
++     * Case 3: x-fault-inject-mode = timeout + A_UTMRLCLR clear-on-zero.
++     * UFS_ABORT_TASK times out, leaving UTMRLDBR bit 2 set.
++     *
++     * UFSHCI defines UTMRLCLR as write-0-to-clear: writing 0 to a bit clears
++     * that slot in UTMRLDBR, writing 1 leaves it unchanged.
++     */
++    slot = find_first_zero_bit(ufs->cmd_desc_bitmap, UFS_MAX_CMD_DESC);
++    qtest_qmp_assert_success(
++        qts,
++        "{ 'execute': 'qom-set', 'arguments': { "
++        "'path': '/machine/peripheral/ufs0', "
++        "'property': 'x-fault-inject-mode', 'value': 'timeout' } }");
++    qtest_qmp_assert_success(
++        qts,
++        "{ 'execute': 'qom-set', 'arguments': { "
++        "'path': '/machine/peripheral/ufs0', "
++        "'property': 'x-fault-inject-tag', 'value': %d } }", slot);
++
++    slot = ufs_mcq_send_scsi_cmd_async(ufs, 0, test_unit_ready_cdb);
++    qtest_clock_step(qts, 100);
++
++    memset(&utrd, 0, sizeof(utrd));
++    utrd.header.dword_0 = cpu_to_le32(UFS_UTP_REQ_DESC_INT_CMD);
++    utrd.header.dword_2 = cpu_to_le32(UFS_OCS_INVALID_COMMAND_STATUS);
++    utrd.upiu_req.req_header.trans_type = UFS_UPIU_TRANSACTION_TASK_REQ;
++    utrd.upiu_req.req_header.query_func = UFS_ABORT_TASK;
++    utrd.upiu_req.req_header.lun = 0;
++    utrd.upiu_req.req_header.task_tag = 2;
++    utrd.upiu_req.input_param1 = cpu_to_be32(0);
++    utrd.upiu_req.input_param2 = cpu_to_be32(slot);
++    desc_addr = utmrlba + 2 * sizeof(UtpTaskReqDesc);
++    qtest_memwrite(qts, desc_addr, &utrd, sizeof(utrd));
++
++    ufs_wreg(ufs, A_UTMRLDBR, 1 << 2);
++    g_assert_cmpuint(ufs_rreg(ufs, A_UTMRLDBR) & (1 << 2), ==, 1 << 2);
++
++    /*
++     * Writing 1s to A_UTMRLCLR indicates no change per UFSHCI spec,
++     * so it must NOT clear UTMRLDBR bit 2.
++     */
++    ufs_wreg(ufs, A_UTMRLCLR, 0xffffffffU);
++    g_assert_cmpuint(ufs_rreg(ufs, A_UTMRLDBR) & (1 << 2), ==, 1 << 2);
++
++    /*
++     * Writing 0 at bit 2 (~(1 << 2)) to A_UTMRLCLR indicates slot cleared,
++     * so it MUST clear bit 2.
++     */
++    ufs_wreg(ufs, A_UTMRLCLR, ~(1U << 2));
++    g_assert_cmpuint(ufs_rreg(ufs, A_UTMRLDBR) & (1 << 2), ==, 0);
++
++    ufs_wreg(ufs, A_HCE, 0);
++    release_cmd_desc_slot(ufs, slot);
++    ufs_exit(ufs, alloc);
++    ufs_init(ufs, alloc);
++    ufs_wreg(ufs, A_UTMRLBA, utmrlba & 0xffffffff);
++    ufs_wreg(ufs, A_UTMRLBAU, utmrlba >> 32);
++    ufs_wreg(ufs, A_UTMRLRSR, 1);
++
++    /*
++     * Case 4: x-fault-inject-mode = abort-failed.
++     */
++    slot = find_first_zero_bit(ufs->cmd_desc_bitmap, UFS_MAX_CMD_DESC);
++    qtest_qmp_assert_success(
++        qts,
++        "{ 'execute': 'qom-set', 'arguments': { "
++        "'path': '/machine/peripheral/ufs0', "
++        "'property': 'x-fault-inject-mode', 'value': 'abort-failed' } }");
++    qtest_qmp_assert_success(
++        qts,
++        "{ 'execute': 'qom-set', 'arguments': { "
++        "'path': '/machine/peripheral/ufs0', "
++        "'property': 'x-fault-inject-tag', 'value': %d } }", slot);
++
++    slot = ufs_mcq_send_scsi_cmd_async(ufs, 0, test_unit_ready_cdb);
++    qtest_clock_step(qts, 100);
++
++    /* Issue UFS_QUERY_TASK -> assert Target Success & SUCCEEDED (0x08) */
++    ufs_send_tmr(ufs, utmrlba, 0, UFS_QUERY_TASK, 0, slot, &utrd_result);
++    g_assert_cmpuint(utrd_result.upiu_rsp.rsp_header.response,
++                     ==, UFS_COMMAND_RESULT_SUCCESS);
++    g_assert_cmpuint(be32_to_cpu(utrd_result.upiu_rsp.output_param1),
++                     ==, UFS_UPIU_TASK_MANAGEMENT_FUNC_SUCCEEDED);
++
++    /* Issue UFS_ABORT_TASK -> assert Target Failure & FAILED (0x05) */
++    ufs_send_tmr(ufs, utmrlba, 0, UFS_ABORT_TASK, 0, slot, &utrd_result);
++    g_assert_cmpuint(utrd_result.upiu_rsp.rsp_header.response,
++                     ==, UFS_COMMAND_RESULT_FAIL);
++    g_assert_cmpuint(be32_to_cpu(utrd_result.upiu_rsp.output_param1),
++                     ==, UFS_UPIU_TASK_MANAGEMENT_FUNC_FAILED);
++
++    /* Reset controller to clear held request cleanly */
++    ufs_wreg(ufs, A_HCE, 0);
++    release_cmd_desc_slot(ufs, slot);
++    ufs_exit(ufs, alloc);
++    ufs_init(ufs, alloc);
++    ufs_wreg(ufs, A_UTMRLBA, utmrlba & 0xffffffff);
++    ufs_wreg(ufs, A_UTMRLBAU, utmrlba >> 32);
++    ufs_wreg(ufs, A_UTMRLRSR, 1);
++
++    /*
++     * Case 5: x-fault-inject-mode = ssu-timeout.
++     * Non-SSU commands on LU 0 complete normally even with a matching
++     * specific tag or UFS_FAULT_INJECT_TAG_ANY, whereas START_STOP to
++     * UFS_UPIU_UFS_DEVICE_WLUN is held.
++     */
++    slot = find_first_zero_bit(ufs->cmd_desc_bitmap, UFS_MAX_CMD_DESC);
++    qtest_qmp_assert_success(
++        qts,
++        "{ 'execute': 'qom-set', 'arguments': { "
++        "'path': '/machine/peripheral/ufs0', "
++        "'property': 'x-fault-inject-mode', 'value': 'ssu-timeout' } }");
++    qtest_qmp_assert_success(
++        qts,
++        "{ 'execute': 'qom-set', 'arguments': { "
++        "'path': '/machine/peripheral/ufs0', "
++        "'property': 'x-fault-inject-tag', 'value': %d } }", slot);
++
++    cqhp = ufs_rreg(ufs, cqdao);
++    slot = ufs_mcq_send_scsi_cmd_async(ufs, 0, test_unit_ready_cdb);
++    qtest_clock_step(qts, 100);
++    cqtp = ufs_rreg(ufs, cqdao + 0x4);
++    g_assert_cmpuint(cqtp, !=, cqhp);
++    qtest_memread(qts, ufs->cqlba[TEST_QID] + cqhp, &cqe, sizeof(cqe));
++    g_assert_cmpuint(cqe.status, ==, UFS_OCS_SUCCESS);
++    ufs_wreg(ufs, cqdao, cqtp);
++    ufs_wreg(ufs, cqisao + A_CQIS, FIELD_DP32(0, CQIS, TEPS, 1));
++    ufs_wreg(ufs, A_IS, FIELD_DP32(0, IS, CQES, 1));
++    release_cmd_desc_slot(ufs, slot);
++
++    qtest_qmp_assert_success(
++        qts,
++        "{ 'execute': 'qom-set', 'arguments': { "
++        "'path': '/machine/peripheral/ufs0', "
++        "'property': 'x-fault-inject-tag', 'value': %u } }",
++        UFS_FAULT_INJECT_TAG_ANY);
++
++    cqhp = ufs_rreg(ufs, cqdao);
++    slot = ufs_mcq_send_scsi_cmd_async(ufs, 0, read10_lba512_cdb);
++    qtest_clock_step(qts, 100);
++    cqtp = ufs_rreg(ufs, cqdao + 0x4);
++    g_assert_cmpuint(cqtp, !=, cqhp);
++    qtest_memread(qts, ufs->cqlba[TEST_QID] + cqhp, &cqe, sizeof(cqe));
++    g_assert_cmpuint(cqe.status, ==, UFS_OCS_SUCCESS);
++    ufs_wreg(ufs, cqdao, cqtp);
++    ufs_wreg(ufs, cqisao + A_CQIS, FIELD_DP32(0, CQIS, TEPS, 1));
++    ufs_wreg(ufs, A_IS, FIELD_DP32(0, IS, CQES, 1));
++    release_cmd_desc_slot(ufs, slot);
++
++    cqhp = ufs_rreg(ufs, cqdao);
++    slot = ufs_mcq_send_scsi_cmd_async(ufs, UFS_UPIU_UFS_DEVICE_WLUN,
++                                       start_stop_cdb);
++    qtest_clock_step(qts, 100);
++    cqtp = ufs_rreg(ufs, cqdao + 0x4);
++    g_assert_cmpuint(cqtp, ==, cqhp);
++
++    ufs_send_tmr(ufs, utmrlba, 0, UFS_QUERY_TASK, UFS_UPIU_UFS_DEVICE_WLUN,
++                 slot, &utrd_result);
++    g_assert_cmpuint(utrd_result.upiu_rsp.rsp_header.response,
++                     ==, UFS_COMMAND_RESULT_SUCCESS);
++    g_assert_cmpuint(be32_to_cpu(utrd_result.upiu_rsp.output_param1),
++                     ==, UFS_UPIU_TASK_MANAGEMENT_FUNC_SUCCEEDED);
++
++    ufs_wreg(ufs, A_HCE, 0);
++    release_cmd_desc_slot(ufs, slot);
++    ufs_exit(ufs, alloc);
++    ufs_init(ufs, alloc);
++    ufs_wreg(ufs, A_UTMRLBA, utmrlba & 0xffffffff);
++    ufs_wreg(ufs, A_UTMRLBAU, utmrlba >> 32);
++    ufs_wreg(ufs, A_UTMRLRSR, 1);
++
++    /*
++     * Case 6: x-fault-inject-tag = ANY with READ_10 and READ_16.
++     * Commands with LBA < 512 must complete normally (not held).
++     * Commands with LBA >= 512 must be held.
++     */
++    qtest_qmp_assert_success(
++        qts,
++        "{ 'execute': 'qom-set', 'arguments': { "
++        "'path': '/machine/peripheral/ufs0', "
++        "'property': 'x-fault-inject-mode', 'value': 'abort-success' } }");
++    qtest_qmp_assert_success(
++        qts,
++        "{ 'execute': 'qom-set', 'arguments': { "
++        "'path': '/machine/peripheral/ufs0', "
++        "'property': 'x-fault-inject-tag', 'value': %u } }",
++        UFS_FAULT_INJECT_TAG_ANY);
++
++    /* (a) READ_10 LBA 0 (< 512) -> completes normally, NOT held */
++    cqhp = ufs_rreg(ufs, cqdao);
++    slot = ufs_mcq_send_scsi_cmd_async(ufs, 0, read10_lba0_cdb);
++    qtest_clock_step(qts, 100);
++    cqtp = ufs_rreg(ufs, cqdao + 0x4);
++    g_assert_cmpuint(cqtp, !=, cqhp);
++    qtest_memread(qts, ufs->cqlba[TEST_QID] + cqhp, &cqe, sizeof(cqe));
++    g_assert_cmpuint(cqe.status, ==, UFS_OCS_SUCCESS);
++    ufs_wreg(ufs, cqdao, cqtp);
++    ufs_wreg(ufs, cqisao + A_CQIS, FIELD_DP32(0, CQIS, TEPS, 1));
++    ufs_wreg(ufs, A_IS, FIELD_DP32(0, IS, CQES, 1));
++    release_cmd_desc_slot(ufs, slot);
++
++    rsp = qtest_qmp(
++        qts,
++        "{ 'execute': 'qom-get', 'arguments': { "
++        "'path': '/machine/peripheral/ufs0', "
++        "'property': 'x-fault-inject-tag' } }");
++    g_assert_cmpuint(qdict_get_int(rsp, "return"), ==,
++                     UFS_FAULT_INJECT_TAG_ANY);
++    qobject_unref(rsp);
++
++    /* (b) READ_10 LBA 512 (>= 512) -> HELD */
++    cqhp = ufs_rreg(ufs, cqdao);
++    slot = ufs_mcq_send_scsi_cmd_async(ufs, 0, read10_lba512_cdb);
++    qtest_clock_step(qts, 100);
++    g_assert_cmpuint(ufs_rreg(ufs, cqdao + 0x4), ==, cqhp);
++
++    rsp = qtest_qmp(
++        qts,
++        "{ 'execute': 'qom-get', 'arguments': { "
++        "'path': '/machine/peripheral/ufs0', "
++        "'property': 'x-fault-inject-tag' } }");
++    g_assert_cmpuint(qdict_get_int(rsp, "return"), ==, slot);
++    qobject_unref(rsp);
++
++    /* Abort the held READ_10 */
++    ufs_send_tmr(ufs, utmrlba, 0, UFS_ABORT_TASK, 0, slot, &utrd_result);
++    g_assert_cmpuint(utrd_result.upiu_rsp.rsp_header.response,
++                     ==, UFS_COMMAND_RESULT_SUCCESS);
++    g_assert_cmpuint(be32_to_cpu(utrd_result.upiu_rsp.output_param1),
++                     ==, UFS_UPIU_TASK_MANAGEMENT_FUNC_COMPL);
++    release_cmd_desc_slot(ufs, slot);
++
++    /* Re-arm ANY for 16-byte testing */
++    qtest_qmp_assert_success(
++        qts,
++        "{ 'execute': 'qom-set', 'arguments': { "
++        "'path': '/machine/peripheral/ufs0', "
++        "'property': 'x-fault-inject-tag', 'value': %u } }",
++        UFS_FAULT_INJECT_TAG_ANY);
++
++    /* (c) READ_16 LBA 0 (< 512) -> completes normally, NOT held */
++    cqhp = ufs_rreg(ufs, cqdao);
++    slot = ufs_mcq_send_scsi_cmd_async(ufs, 0, read16_lba0_cdb);
++    qtest_clock_step(qts, 100);
++    cqtp = ufs_rreg(ufs, cqdao + 0x4);
++    g_assert_cmpuint(cqtp, !=, cqhp);
++    qtest_memread(qts, ufs->cqlba[TEST_QID] + cqhp, &cqe, sizeof(cqe));
++    g_assert_cmpuint(cqe.status, ==, UFS_OCS_SUCCESS);
++    ufs_wreg(ufs, cqdao, cqtp);
++    ufs_wreg(ufs, cqisao + A_CQIS, FIELD_DP32(0, CQIS, TEPS, 1));
++    ufs_wreg(ufs, A_IS, FIELD_DP32(0, IS, CQES, 1));
++    release_cmd_desc_slot(ufs, slot);
++
++    rsp = qtest_qmp(
++        qts,
++        "{ 'execute': 'qom-get', 'arguments': { "
++        "'path': '/machine/peripheral/ufs0', "
++        "'property': 'x-fault-inject-tag' } }");
++    g_assert_cmpuint(qdict_get_int(rsp, "return"), ==,
++                     UFS_FAULT_INJECT_TAG_ANY);
++    qobject_unref(rsp);
++
++    /* (d) READ_16 LBA 512 (>= 512) -> HELD */
++    cqhp = ufs_rreg(ufs, cqdao);
++    slot = ufs_mcq_send_scsi_cmd_async(ufs, 0, read16_lba512_cdb);
++    qtest_clock_step(qts, 100);
++    g_assert_cmpuint(ufs_rreg(ufs, cqdao + 0x4), ==, cqhp);
++
++    rsp = qtest_qmp(
++        qts,
++        "{ 'execute': 'qom-get', 'arguments': { "
++        "'path': '/machine/peripheral/ufs0', "
++        "'property': 'x-fault-inject-tag' } }");
++    g_assert_cmpuint(qdict_get_int(rsp, "return"), ==, slot);
++    qobject_unref(rsp);
++
++    /* Abort the held READ_16 */
++    ufs_send_tmr(ufs, utmrlba, 0, UFS_ABORT_TASK, 0, slot, &utrd_result);
++    g_assert_cmpuint(utrd_result.upiu_rsp.rsp_header.response,
++                     ==, UFS_COMMAND_RESULT_SUCCESS);
++    g_assert_cmpuint(be32_to_cpu(utrd_result.upiu_rsp.output_param1),
++                     ==, UFS_UPIU_TASK_MANAGEMENT_FUNC_COMPL);
++    release_cmd_desc_slot(ufs, slot);
++
++    ufs_wreg(ufs, A_HCE, 0);
++    guest_free(alloc, utmrlba);
++    ufs_exit(ufs, alloc);
++}
++
++static void ufs_test_fault_injection_legacy(void *obj, void *data,
++                                            QGuestAllocator *alloc)
++{
++    QUfs *ufs = obj;
++    QTestState *qts = ufs->dev.bus->qts;
++    uint64_t utmrlba;
++    UtpTaskReqDesc utrd_result;
++    const uint8_t test_unit_ready_cdb[UFS_CDB_SIZE] = { TEST_UNIT_READY };
++    int slot;
++    QDict *rsp;
++
++    ufs_init(ufs, alloc);
++    g_assert_false(ufs->support_mcq);
++
++    utmrlba = guest_alloc(alloc, 8 * sizeof(UtpTaskReqDesc));
++    ufs_wreg(ufs, A_UTMRLBA, utmrlba & 0xffffffff);
++    ufs_wreg(ufs, A_UTMRLBAU, utmrlba >> 32);
++    ufs_wreg(ufs, A_UTMRLRSR, 1);
++
++    slot = find_first_zero_bit(ufs->cmd_desc_bitmap, UFS_MAX_CMD_DESC);
++    qtest_qmp_assert_success(
++        qts,
++        "{ 'execute': 'qom-set', 'arguments': { "
++        "'path': '/machine/peripheral/ufs0', "
++        "'property': 'x-fault-inject-mode', 'value': 'abort-success' } }");
++    qtest_qmp_assert_success(
++        qts,
++        "{ 'execute': 'qom-set', 'arguments': { "
++        "'path': '/machine/peripheral/ufs0', "
++        "'property': 'x-fault-inject-tag', 'value': %d } }", slot);
++
++    slot = ufs_send_scsi_cmd_doorbell_async(ufs, 0, test_unit_ready_cdb);
++    qtest_clock_step(qts, 100);
++
++    /* Assert UTRLDBR bit is set while command is held */
++    g_assert_cmpuint(ufs_rreg(ufs, A_UTRLDBR) & (1 << slot), ==, 1 << slot);
++
++    /* Issue UFS_ABORT_TASK -> clears UTRLDBR bit and returns COMPL */
++    ufs_send_tmr(ufs, utmrlba, 0, UFS_ABORT_TASK, 0, slot, &utrd_result);
++    g_assert_cmpuint(utrd_result.upiu_rsp.rsp_header.response,
++                     ==, UFS_COMMAND_RESULT_SUCCESS);
++    g_assert_cmpuint(be32_to_cpu(utrd_result.upiu_rsp.output_param1),
++                     ==, UFS_UPIU_TASK_MANAGEMENT_FUNC_COMPL);
++
++    /* Verify UTRLDBR bit was cleared by the abort */
++    g_assert_cmpuint(ufs_rreg(ufs, A_UTRLDBR) & (1 << slot), ==, 0);
++
++    rsp = qtest_qmp(
++        qts,
++        "{ 'execute': 'qom-get', 'arguments': { "
++        "'path': '/machine/peripheral/ufs0', "
++        "'property': 'x-fault-inject-tag' } }");
++    g_assert_cmpuint(qdict_get_int(rsp, "return"), ==,
++                     UFS_FAULT_INJECT_TAG_NONE);
++    qobject_unref(rsp);
++
++    release_cmd_desc_slot(ufs, slot);
++    guest_free(alloc, utmrlba);
++    ufs_exit(ufs, alloc);
++}
++
+ static void ufs_register_nodes(void)
+ {
+     const char *arch;
+@@ -1959,6 +2923,12 @@ static void ufs_register_nodes(void)
+                  &io_test_opts);
+     qos_add_test("query-desciptor", "ufs", ufstest_query_desc_request,
+                  &io_test_opts);
++    qos_add_test("hce-reset", "ufs", ufs_test_hce_reset, &mcq_test_opts);
++    qos_add_test("tmr-handling", "ufs", ufs_test_tmr_handling, &mcq_test_opts);
++    qos_add_test("fault-injection-abort", "ufs",
++                 ufs_test_fault_injection_abort, &mcq_test_opts);
++    qos_add_test("fault-injection-legacy", "ufs",
++                 ufs_test_fault_injection_legacy, &io_test_opts);
+     qos_add_test("wb-init", "ufs", ufstest_wb_init, &wb_test_opts);
+     qos_add_test("wb-read-write", "ufs", ufstest_wb_read_write, &wb_test_opts);
+     qos_add_test("hid", "ufs", ufstest_hid, &io_test_opts);

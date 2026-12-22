@@ -1,0 +1,92 @@
+hw/arm/virt: SPI count of a derived machine; build msoc_ufs.c
+
+Project patch for v11.1.4, not from upstream.
+
+VirtMachineState.num_spis takes the place of the constant 256 wherever a GIC is created. virt
+keeps 256; hw/arm/msoc.c sets the count its SoC's interrupt numbers need. msoc_ufs.c is linked
+from machine/ by scripts/src_fetch.sh.
+
+diff --git a/hw/arm/Kconfig b/hw/arm/Kconfig
+index 6f5b2ad..128d94f 100644
+--- a/hw/arm/Kconfig
++++ b/hw/arm/Kconfig
+@@ -24,6 +24,7 @@ config ARM_VIRT
+     select GPIO_PWR
+     select PLATFORM_BUS
+     select SMBIOS
++    select UFS # msoc
+     select VIRTIO_MMIO
+     select ACPI_PCI
+     select MEM_DEVICE
+diff --git a/hw/arm/meson.build b/hw/arm/meson.build
+index 5319a99..a747d7a 100644
+--- a/hw/arm/meson.build
++++ b/hw/arm/meson.build
+@@ -1,5 +1,5 @@
+ arm_common_ss = ss.source_set()
+-arm_common_ss.add(when: 'CONFIG_ARM_VIRT', if_true: files('virt.c', 'msoc.c', 'msoc_subsys.c', 'msoc_mbox.c', 'msoc_pmu.c'))
++arm_common_ss.add(when: 'CONFIG_ARM_VIRT', if_true: files('virt.c', 'msoc.c', 'msoc_subsys.c', 'msoc_mbox.c', 'msoc_pmu.c', 'msoc_ufs.c'))
+ arm_common_ss.add(when: 'CONFIG_ACPI', if_true: files('virt-acpi-build.c'))
+ arm_common_ss.add(when: 'CONFIG_DIGIC', if_true: files('digic_boards.c'))
+ arm_common_ss.add(when: 'CONFIG_EMCRAFT_SF2', if_true: files('msf2-som.c'))
+diff --git a/hw/arm/virt.c b/hw/arm/virt.c
+index 5d253f5..cbcd61c 100644
+--- a/hw/arm/virt.c
++++ b/hw/arm/virt.c
+@@ -1226,7 +1226,7 @@ static void create_gicv5(VirtMachineState *vms, MemoryRegion *mem)
+     QList *cpulist = qlist_new(), *iaffidlist = qlist_new();
+ 
+     vms->gic = qdev_new(gictype);
+-    qdev_prop_set_uint32(vms->gic, "spi-range", NUM_IRQS);
++    qdev_prop_set_uint32(vms->gic, "spi-range", vms->num_spis);
+ 
+     object_property_set_link(OBJECT(vms->gic), "sysmem", OBJECT(mem),
+                              &error_fatal);
+@@ -1291,7 +1291,7 @@ static void gic_connect_ppis(VirtMachineState *vms)
+ 
+     for (int i = 0; i < smp_cpus; i++) {
+         DeviceState *cpudev = DEVICE(qemu_get_cpu(i));
+-        int intidbase = NUM_IRQS + i * GIC_INTERNAL;
++        int intidbase = vms->num_spis + i * GIC_INTERNAL;
+         /*
+          * Mapping from the output timer irq lines from the CPU to the
+          * GIC PPI inputs we use for the virt board.
+@@ -1363,7 +1363,7 @@ static void create_gicv2(VirtMachineState *vms, MemoryRegion *mem)
+      * Note that the num-irq property counts both internal and external
+      * interrupts; there are always 32 of the former (mandated by GIC spec).
+      */
+-    qdev_prop_set_uint32(vms->gic, "num-irq", NUM_IRQS + 32);
++    qdev_prop_set_uint32(vms->gic, "num-irq", vms->num_spis + 32);
+     if (!kvm_irqchip_in_kernel()) {
+         qdev_prop_set_bit(vms->gic, "has-security-extensions", vms->secure);
+         qdev_prop_set_bit(vms->gic, "has-virtualization-extensions", vms->virt);
+@@ -1419,7 +1419,7 @@ static void create_gicv3(VirtMachineState *vms, MemoryRegion *mem)
+      * Note that the num-irq property counts both internal and external
+      * interrupts; there are always 32 of the former (mandated by GIC spec).
+      */
+-    qdev_prop_set_uint32(vms->gic, "num-irq", NUM_IRQS + 32);
++    qdev_prop_set_uint32(vms->gic, "num-irq", vms->num_spis + 32);
+     if (!kvm_irqchip_in_kernel() && !hvf_irqchip_in_kernel()) {
+         qdev_prop_set_bit(vms->gic, "has-security-extensions", vms->secure);
+     }
+@@ -4398,6 +4398,7 @@ static void virt_instance_init(Object *obj)
+     vms->dtb_randomness = true;
+ 
+     vms->irqmap = a15irqmap;
++    vms->num_spis = NUM_IRQS;
+ 
+     vms->virtio_transports = NUM_VIRTIO_TRANSPORTS;
+ 
+diff --git a/include/hw/arm/virt.h b/include/hw/arm/virt.h
+index 1c2fed2..ac99036 100644
+--- a/include/hw/arm/virt.h
++++ b/include/hw/arm/virt.h
+@@ -194,6 +194,8 @@ struct VirtMachineState {
+     MemMapEntry *memmap;
+     char *pciehb_nodename;
+     const int *irqmap;
++    /* number of SPIs, a multiple of 32; a machine derived from virt may change it */
++    int num_spis;
+     int fdt_size;
+     uint32_t clock_phandle;
+     uint32_t gic_phandle;

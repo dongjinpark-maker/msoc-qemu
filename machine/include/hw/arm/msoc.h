@@ -154,6 +154,9 @@ void msoc_pmu_connect_core(MsocPmuState *s, unsigned line, MsocSubsysState *subs
                            unsigned cpu);
 
 /* PMU_ALIVE registers (see machine/hw/arm/msoc_pmu.c for where each offset comes from) */
+#define MSOC_PMU_OM_STAT                0x0000  /* boot storage, set by the machine */
+#define MSOC_OM_STAT_FLASH              0
+#define MSOC_OM_STAT_UFS                1
 #define MSOC_PMU_SYSIP_DAT0             0x0190
 #define MSOC_PMU_RST_STAT               0x0404
 #define MSOC_PMU_INFORM0                0x0800

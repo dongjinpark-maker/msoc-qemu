@@ -82,7 +82,9 @@ for n in "${want[@]}"; do
                link qemu/hw/arm/msoc_subsys.c machine/hw/arm/msoc_subsys.c
                link qemu/hw/arm/msoc_mbox.c machine/hw/arm/msoc_mbox.c
                link qemu/hw/arm/msoc_pmu.c machine/hw/arm/msoc_pmu.c
-               link qemu/include/hw/arm/msoc.h machine/include/hw/arm/msoc.h ;;
+               link qemu/hw/arm/msoc_ufs.c machine/hw/arm/msoc_ufs.c
+               link qemu/include/hw/arm/msoc.h machine/include/hw/arm/msoc.h
+               link qemu/include/hw/arm/msoc_ufs.h machine/include/hw/arm/msoc_ufs.h ;;
     # upstream LK, base of the bootloader (S3b/S3c). Build: scripts/lk_build.sh
     lk)        fetch lk https://github.com/littlekernel/lk.git 40e76e412bbb9cb02a8d5ffa3f7847d6d24a5b68 ;;
     # Exynos850 LK (branch linaro-e850-96-android-t): reference for the boot flow port

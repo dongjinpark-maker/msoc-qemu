@@ -1,0 +1,358 @@
+hw/ufs: boot LUs, and hooks for a host controller model around the device
+
+Project patch for v11.1.4, not from upstream.
+
+- Boot LUs: property boot-lun-id of ufs-lu (1 = A, 2 = B), attribute bBootLunEn can be
+  written, and the boot well-known LU (0xB0) reads the LU that bBootLunEn selects.
+- UfsHostOps: a host controller model (hw/arm/msoc_ufs.c) can keep the UniPro and M-PHY
+  attributes itself and is told of a link start-up and of the hibernate state. Without it
+  nothing changes.
+- The flag fWriteBoosterBufferFlushDuringHibernate can be set and cleared, as the standard has
+  it (stored only).
+- ufs_host_reset() and ufs_device_reset(), for resets that do not come from HCE.
+- UTRLCLR clears the slots (upstream ignores the register).
+
+diff --git a/hw/ufs/lu.c b/hw/ufs/lu.c
+index bbb0554..422da82 100644
+--- a/hw/ufs/lu.c
++++ b/hw/ufs/lu.c
+@@ -463,9 +463,45 @@ static UfsReqResult ufs_process_scsi_cmd(UfsLu *lu, UfsRequest *req)
+     return UFS_REQUEST_NO_COMPLETE;
+ }
+ 
++/* The LU that the attribute bBootLunEn selects for booting, NULL if there is none. */
++UfsLu *ufs_active_boot_lu(UfsHc *u)
++{
++    if (!u->attributes.boot_lun_en) {
++        return NULL;
++    }
++    for (int i = 0; i < UFS_MAX_LUS; i++) {
++        if (u->lus[i] && u->lus[i]->boot_lun_id == u->attributes.boot_lun_en) {
++            return u->lus[i];
++        }
++    }
++    return NULL;
++}
++
++/* The boot well-known LU: another name for the active boot LU, for reading only. */
++static UfsReqResult ufs_boot_wlu_scsi_cmd(UfsLu *lu, UfsRequest *req)
++{
++    UfsLu *boot_lu = ufs_active_boot_lu(req->hc);
++
++    switch (req->req_upiu.sc.cdb[0]) {
++    case TEST_UNIT_READY:
++    case READ_6:
++    case READ_10:
++    case READ_16:
++    case READ_CAPACITY_10:
++    case SERVICE_ACTION_IN_16:
++        if (boot_lu) {
++            return ufs_process_scsi_cmd(boot_lu, req);
++        }
++        /* fallthrough */
++    default:
++        return ufs_emulate_scsi_cmd(lu, req);
++    }
++}
++
+ static const Property ufs_lu_props[] = {
+     DEFINE_PROP_DRIVE("drive", UfsLu, conf.blk),
+     DEFINE_PROP_UINT8("lun", UfsLu, lun, 0),
++    DEFINE_PROP_UINT8("boot-lun-id", UfsLu, boot_lun_id, 0),
+ };
+ 
+ static bool ufs_add_lu(UfsHc *u, UfsLu *lu, Error **errp)
+@@ -485,6 +521,22 @@ static bool ufs_add_lu(UfsHc *u, UfsLu *lu, Error **errp)
+         return false;
+     }
+ 
++    if (lu->boot_lun_id) {
++        for (int i = 0; i < UFS_MAX_LUS; i++) {
++            if (u->lus[i] && u->lus[i]->boot_lun_id == lu->boot_lun_id) {
++                error_setg(errp, "ufs boot-lun-id %d is used twice.",
++                           lu->boot_lun_id);
++                return false;
++            }
++        }
++        u->device_desc.boot_enable = 1;
++        /* A is the default, whatever the order the LUs come in */
++        if (!u->attributes.boot_lun_en ||
++            u->attributes.boot_lun_en > lu->boot_lun_id) {
++            u->attributes.boot_lun_en = lu->boot_lun_id;
++        }
++    }
++
+     u->lus[lu->lun] = lu;
+     u->device_desc.number_lu++;
+     raw_dev_cap += (brdv_len >> UFS_GEOMETRY_CAPACITY_SHIFT);
+@@ -495,7 +547,8 @@ static bool ufs_add_lu(UfsHc *u, UfsLu *lu, Error **errp)
+ void ufs_init_wlu(UfsLu *wlu, uint8_t wlun)
+ {
+     wlu->lun = wlun;
+-    wlu->scsi_op = &ufs_emulate_scsi_cmd;
++    wlu->scsi_op = (wlun == UFS_UPIU_BOOT_WLUN) ? &ufs_boot_wlu_scsi_cmd :
++                                                  &ufs_emulate_scsi_cmd;
+ }
+ 
+ static void ufs_init_lu(UfsLu *lu)
+@@ -509,6 +562,7 @@ static void ufs_init_lu(UfsLu *lu)
+     lu->unit_desc.lu_enable = 0x01;
+     lu->unit_desc.logical_block_size = UFS_BLOCK_SIZE_SHIFT;
+     lu->unit_desc.unit_index = lu->lun;
++    lu->unit_desc.boot_lun_id = lu->boot_lun_id;
+     lu->unit_desc.logical_block_count =
+         cpu_to_be64(brdv_len / (1 << lu->unit_desc.logical_block_size));
+ 
+@@ -527,6 +581,11 @@ static bool ufs_lu_check_constraints(UfsLu *lu, Error **errp)
+         return false;
+     }
+ 
++    if (lu->boot_lun_id > UFS_BOOT_LUN_B) {
++        error_setg(errp, "boot-lun-id must be 0 (no boot LU), 1 (A) or 2 (B)");
++        return false;
++    }
++
+     return true;
+ }
+ 
+diff --git a/hw/ufs/ufs.c b/hw/ufs/ufs.c
+index 30837c7..136eb7f 100644
+--- a/hw/ufs/ufs.c
++++ b/hw/ufs/ufs.c
+@@ -414,6 +414,21 @@ static uint32_t ufs_uic_dme_get_value(uint16_t attr_id)
+     }
+ }
+ 
++static uint32_t ufs_dme_get(UfsHc *u, bool peer)
++{
++    if (u->host_ops && u->host_ops->dme_get) {
++        return u->host_ops->dme_get(u, u->reg.ucmdarg1, peer);
++    }
++    return ufs_uic_dme_get_value(u->reg.ucmdarg1 >> 16);
++}
++
++static void ufs_hibernate_hook(UfsHc *u, bool enter)
++{
++    if (u->host_ops && u->host_ops->hibernate) {
++        u->host_ops->hibernate(u, enter);
++    }
++}
++
+ static void ufs_process_uiccmd(UfsHc *u, uint32_t val)
+ {
+     uint16_t attr_id;
+@@ -426,6 +441,11 @@ static void ufs_process_uiccmd(UfsHc *u, uint32_t val)
+      */
+     switch (val) {
+     case UFS_UIC_CMD_DME_LINK_STARTUP:
++        if (u->host_ops && u->host_ops->link_startup &&
++            !u->host_ops->link_startup(u)) {
++            u->reg.ucmdarg2 = UFS_UIC_CMD_RESULT_FAILURE;
++            break;
++        }
+         u->reg.hcs = FIELD_DP32(u->reg.hcs, HCS, DP, 1);
+         u->reg.hcs = FIELD_DP32(u->reg.hcs, HCS, UTRLRDY, 1);
+         u->reg.hcs = FIELD_DP32(u->reg.hcs, HCS, UTMRLRDY, 1);
+@@ -433,14 +453,17 @@ static void ufs_process_uiccmd(UfsHc *u, uint32_t val)
+         break;
+     case UFS_UIC_CMD_DME_GET:
+     case UFS_UIC_CMD_DME_PEER_GET:
+-        attr_id = (u->reg.ucmdarg1 >> 16) & 0xFFFF;
+-        u->reg.ucmdarg3 = ufs_uic_dme_get_value(attr_id);
++        u->reg.ucmdarg3 = ufs_dme_get(u, val == UFS_UIC_CMD_DME_PEER_GET);
+         u->reg.ucmdarg2 = UFS_UIC_CMD_RESULT_SUCCESS;
+         break;
+     case UFS_UIC_CMD_DME_SET:
+     case UFS_UIC_CMD_DME_PEER_SET:
+         attr_id = (u->reg.ucmdarg1 >> 16) & 0xFFFF;
+         u->reg.ucmdarg2 = UFS_UIC_CMD_RESULT_SUCCESS;
++        if (u->host_ops && u->host_ops->dme_set) {
++            u->host_ops->dme_set(u, u->reg.ucmdarg1, u->reg.ucmdarg3,
++                                 val == UFS_UIC_CMD_DME_PEER_SET);
++        }
+         /* DME_SET(PA_PWRMODE) is a power-mode-change trigger. */
+         if (val == UFS_UIC_CMD_DME_SET && attr_id == UFS_ATTR_PA_PWRMODE) {
+             u->reg.is = FIELD_DP32(u->reg.is, IS, UPMS, 1);
+@@ -454,11 +477,13 @@ static void ufs_process_uiccmd(UfsHc *u, uint32_t val)
+      * as not considered.
+      */
+     case UFS_UIC_CMD_DME_HIBER_ENTER:
++        ufs_hibernate_hook(u, true);
+         u->reg.is = FIELD_DP32(u->reg.is, IS, UHES, 1);
+         u->reg.hcs = FIELD_DP32(u->reg.hcs, HCS, UPMCRS, UFS_PWR_LOCAL);
+         u->reg.ucmdarg2 = UFS_UIC_CMD_RESULT_SUCCESS;
+         break;
+     case UFS_UIC_CMD_DME_HIBER_EXIT:
++        ufs_hibernate_hook(u, false);
+         u->reg.is = FIELD_DP32(u->reg.is, IS, UHXS, 1);
+         u->reg.hcs = FIELD_DP32(u->reg.hcs, HCS, UPMCRS, UFS_PWR_LOCAL);
+         u->reg.ucmdarg2 = UFS_UIC_CMD_RESULT_SUCCESS;
+@@ -1012,6 +1037,26 @@ static void ufs_hce_reset(UfsHc *u)
+     ufs_irq_check(u);
+ }
+ 
++void ufs_host_reset(UfsHc *u)
++{
++    ufs_hce_reset(u);
++    u->reg.hcs = 0;
++    u->reg.hce = 0;
++}
++
++void ufs_device_reset(UfsHc *u)
++{
++    u->flags.background_ops_en = 0;
++    u->flags.wb_en = 0;
++    u->flags.wb_buffer_flush_en = 0;
++    u->flags.wb_buffer_flush_during_hibernate = 0;
++    u->flags.unpin_en = 0;
++    u->flags.power_on_wp_en = 0;
++    u->attributes.active_icc_level = 0;
++    u->attributes.exception_event_control = 0;
++    u->attributes.exception_event_status = 0;
++}
++
+ static UfsRequest *ufs_find_req_by_tag(UfsHc *u, uint8_t lun, uint32_t task_tag)
+ {
+     if (task_tag < u->params.nutrs) {
+@@ -1138,6 +1183,25 @@ static void ufs_process_tmr(UfsHc *u, uint32_t val)
+     }
+ }
+ 
++/* UTRLCLR: the host gives up the slots, whether the device still works on them or not. */
++static void ufs_clear_slots(UfsHc *u, uint32_t slots)
++{
++    slots &= u->reg.utrldbr;
++
++    for (int i = 0; i < u->params.nutrs; i++) {
++        UfsRequest *req = &u->req_list[i];
++
++        /* a request that has completed clears its doorbell bit by itself */
++        if ((slots & (1U << i)) && (req->state == UFS_REQUEST_READY ||
++                                    req->state == UFS_REQUEST_RUNNING)) {
++            ufs_fault_inject_sq_cleanup(u, req);
++            ufs_clear_req(req);
++            req->state = UFS_REQUEST_IDLE;
++            u->reg.utrldbr &= ~(1U << i);
++        }
++    }
++}
++
+ static void ufs_write_reg(UfsHc *u, hwaddr offset, uint32_t data, unsigned size)
+ {
+     switch (offset) {
+@@ -1214,7 +1278,7 @@ static void ufs_write_reg(UfsHc *u, hwaddr offset, uint32_t data, unsigned size)
+         u->reg.utmrlrsr = data;
+         break;
+     case A_UTRLCLR:
+-        trace_ufs_err_unsupport_register_offset(offset);
++        ufs_clear_slots(u, ~data);
+         break;
+     default:
+         trace_ufs_err_invalid_register_offset(offset);
+@@ -1674,8 +1738,9 @@ static const int flag_permission[UFS_QUERY_FLAG_IDN_COUNT] = {
+     [UFS_QUERY_FLAG_IDN_WB_BUFF_FLUSH_EN] =
+         UFS_QUERY_FLAG_READ | UFS_QUERY_FLAG_SET | UFS_QUERY_FLAG_CLEAR |
+         UFS_QUERY_FLAG_TOGGLE,
+-    /* TODO: Revisit after PM implementation */
+-    [UFS_QUERY_FLAG_IDN_WB_BUFF_FLUSH_DURING_HIBERN8] = UFS_QUERY_FLAG_READ,
++    [UFS_QUERY_FLAG_IDN_WB_BUFF_FLUSH_DURING_HIBERN8] =
++        UFS_QUERY_FLAG_READ | UFS_QUERY_FLAG_SET | UFS_QUERY_FLAG_CLEAR |
++        UFS_QUERY_FLAG_TOGGLE,
+     [UFS_QUERY_FLAG_IDN_UNPIN_EN] = UFS_QUERY_FLAG_READ | UFS_QUERY_FLAG_SET |
+                                     UFS_QUERY_FLAG_CLEAR |
+                                     UFS_QUERY_FLAG_TOGGLE,
+@@ -1772,6 +1837,9 @@ static QueryRespCode ufs_write_flag_value(UfsHc *u, uint8_t idn, uint8_t value)
+     case UFS_QUERY_FLAG_IDN_WB_BUFF_FLUSH_EN:
+         u->flags.wb_buffer_flush_en = value;
+         break;
++    case UFS_QUERY_FLAG_IDN_WB_BUFF_FLUSH_DURING_HIBERN8:
++        u->flags.wb_buffer_flush_during_hibernate = value;
++        break;
+     case UFS_QUERY_FLAG_IDN_UNPIN_EN:
+         u->flags.unpin_en = value;
+         break;
+@@ -1816,8 +1884,8 @@ static QueryRespCode ufs_exec_query_flag(UfsRequest *req, int op)
+ }
+ 
+ static const int attr_permission[UFS_QUERY_ATTR_IDN_COUNT] = {
+-    /* booting is not supported */
+-    [UFS_QUERY_ATTR_IDN_BOOT_LU_EN] = UFS_QUERY_ATTR_READ,
++    [UFS_QUERY_ATTR_IDN_BOOT_LU_EN] =
++        UFS_QUERY_ATTR_READ | UFS_QUERY_ATTR_WRITE,
+     [UFS_QUERY_ATTR_IDN_POWER_MODE] = UFS_QUERY_ATTR_READ,
+     [UFS_QUERY_ATTR_IDN_ACTIVE_ICC_LVL] =
+         UFS_QUERY_ATTR_READ | UFS_QUERY_ATTR_WRITE,
+@@ -2228,6 +2296,12 @@ static QueryRespCode ufs_hid_write_defrag_operation(UfsHc *u, uint32_t value)
+ static QueryRespCode ufs_write_attr_value(UfsHc *u, uint8_t idn, uint32_t value)
+ {
+     switch (idn) {
++    case UFS_QUERY_ATTR_IDN_BOOT_LU_EN:
++        if (value > UFS_BOOT_LUN_B) {
++            return UFS_QUERY_RESULT_INVALID_VALUE;
++        }
++        u->attributes.boot_lun_en = value;
++        break;
+     case UFS_QUERY_ATTR_IDN_ACTIVE_ICC_LVL:
+         if (value > UFS_QUERY_ATTR_ACTIVE_ICC_MAXVALUE) {
+             return UFS_QUERY_RESULT_INVALID_VALUE;
+diff --git a/hw/ufs/ufs.h b/hw/ufs/ufs.h
+index 0014978..9a5e5e1 100644
+--- a/hw/ufs/ufs.h
++++ b/hw/ufs/ufs.h
+@@ -21,6 +21,9 @@
+ #define UFS_MAX_MCQ_QNUM 32
+ #define UFS_BLOCK_SIZE_SHIFT 12
+ #define UFS_BLOCK_SIZE (1 << UFS_BLOCK_SIZE_SHIFT)
++/* values of bBootLunID, and of bBootLunEn (where 0 = booting is off) */
++#define UFS_BOOT_LUN_A 1
++#define UFS_BOOT_LUN_B 2
+ 
+ typedef struct UfsBusClass {
+     BusClass parent_class;
+@@ -83,6 +86,7 @@ typedef UfsReqResult (*UfsScsiOp)(struct UfsLu *, UfsRequest *);
+ typedef struct UfsLu {
+     DeviceState qdev;
+     uint8_t lun;
++    uint8_t boot_lun_id; /* bBootLunID: 0 = no boot LU, or UFS_BOOT_LUN_A, _B */
+     UnitDescriptor unit_desc;
+     SCSIBus bus;
+     SCSIDevice *scsi_dev;
+@@ -169,8 +173,26 @@ typedef struct UfsWb {
+     uint64_t pinned_total_written_bytes;
+ } UfsWb;
+ 
++/*
++ * What a host controller model built around this one can take over. Every member may be
++ * NULL.
++ */
++typedef struct UfsHostOps {
++    /*
++     * UniPro and M-PHY attributes. @attr_sel is UICCMDARG1 (attribute in bits 31:16,
++     * selector index in bits 15:0), @peer says that the attribute of the device is meant.
++     */
++    uint32_t (*dme_get)(struct UfsHc *u, uint32_t attr_sel, bool peer);
++    void (*dme_set)(struct UfsHc *u, uint32_t attr_sel, uint32_t value, bool peer);
++    /* DME_LINKSTARTUP was run: returns false if the link does not come up */
++    bool (*link_startup)(struct UfsHc *u);
++    /* the link entered or left the hibernate state (DME_HIBERNATE_ENTER, _EXIT) */
++    void (*hibernate)(struct UfsHc *u, bool enter);
++} UfsHostOps;
++
+ typedef struct UfsHc {
+     DeviceState *dev;
++    const UfsHostOps *host_ops;
+     AddressSpace *dma_as;
+     UfsBus bus;
+     MemoryRegion iomem;
+@@ -336,6 +358,11 @@ void ufs_complete_req(UfsRequest *req, UfsReqResult req_result);
+ bool ufs_fit_data_buffer(UfsRequest *req, uint64_t len);
+ void ufs_wb_update_avail_buffer(UfsHc *u);
+ void ufs_init_wlu(UfsLu *wlu, uint8_t wlun);
++UfsLu *ufs_active_boot_lu(UfsHc *u);
++/* Reset of the host controller by a means outside its own registers: as HCE = 0. */
++void ufs_host_reset(UfsHc *u);
++/* Reset of the device (RST_n): its volatile flags and attributes get their defaults. */
++void ufs_device_reset(UfsHc *u);
+ bool ufs_realize(UfsHc *u, DeviceState *dev, AddressSpace *dma_as,
+                  Error **errp);
+ void ufs_unrealize(UfsHc *u);
