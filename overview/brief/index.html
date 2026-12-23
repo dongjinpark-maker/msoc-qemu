@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>msoc 프로젝트 요약</title>
-<meta name="claude:search" content="자체 QEMU SoC 머신 msoc에서 Exynos식 서명 검증 boot chain, Hafnium과 Trusty secure world, pKVM kernel을 거쳐 Android 17을 부팅하고, KeyMint와 Gatekeeper를 TrustZone TEE 또는 pKVM protected VM(security VM)에서 돌리는 프로젝트의 한 장 요약입니다. 머신의 memory map은 Exynos 2600 기준이고, always-on sub-system(APM0, ASM)이 Cortex-M55 core에서 ESCA v3 firmware를 돌리며 kernel의 ESCA driver와 mailbox로 통신합니다. 부팅 단계를 지하철 노선도처럼 그린 그림, 핵심 수치, 구성, 주요 성과, 해결한 이슈, 현재 한계, 다음 단계를 담았습니다. 흰 바탕에 빨강, 노랑, 파랑, 보라, 초록 노선 색을 쓴 기술 브리핑 페이지입니다.">
+<meta name="claude:search" content="자체 QEMU SoC 머신 msoc에서 Exynos식 서명 검증 boot chain, Hafnium과 Trusty secure world, pKVM kernel을 거쳐 Android 17을 부팅하고, KeyMint와 Gatekeeper를 TrustZone TEE 또는 pKVM protected VM(security VM)에서 돌리는 프로젝트의 한 장 요약입니다. 머신의 memory map은 Exynos 2600 기준입니다. 저장 장치는 RPMB와 inline encryption(FMP)이 있는 Exynos UFS이고, /data는 HW-wrapped key로 암호화합니다. always-on sub-system(APM0, ASM)이 Cortex-M55 core에서 ESCA v3 firmware를 돌리며 kernel의 ESCA driver와 mailbox로 통신합니다. 부팅 단계를 지하철 노선도처럼 그린 그림, 핵심 수치, 구성, 주요 성과, 해결한 이슈, 현재 한계, 다음 단계를 담았습니다. 흰 바탕에 빨강, 노랑, 파랑, 보라, 초록 노선 색을 쓴 기술 브리핑 페이지입니다.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
 <style>
@@ -31,7 +31,7 @@ figure{margin:22px 0 0}
 .scroll{overflow-x:auto}
 svg.map{display:block;width:100%;min-width:760px;height:auto;color:var(--ink)}
 figcaption{color:var(--mute);font-size:14px;margin-top:8px;max-width:70em}
-.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));border-top:3px solid var(--ink);margin-top:26px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(max(160px,22%),1fr));border-top:3px solid var(--ink);margin-top:26px}
 .figs div{padding:14px 18px 6px 0;border-bottom:1px solid var(--rule)}
 .figs b{display:block;font-size:clamp(26px,3vw,36px);line-height:1.1;font-weight:800}
 .figs span{display:block;font-size:14px;color:var(--mute);margin-top:4px}
@@ -62,13 +62,13 @@ footer{color:var(--mute);font-size:14px}
 
 <header class="band">
 <div class="wrap">
-<p class="meta">msoc · 2026-12-10 ~ 12-20 · 비공개 저장소, 2026-12-20 기준</p>
+<p class="meta">msoc · 2026-12-10 ~ 12-23 · 비공개 저장소, 2026-12-23 기준</p>
 <h1>자체 QEMU SoC에서 Exynos식 boot chain으로 Android 17까지</h1>
-<p class="lead">QEMU에 자체 머신 <code>msoc</code>를 만들고, 단계마다 서명을 검증하는 firmware와 FF-A로 묶은 Hafnium + Trusty, LK, pKVM kernel을 거쳐 Android 17(Cuttlefish 사전 빌드)을 부팅합니다. KeyMint와 Gatekeeper는 두 구성으로 돌립니다. TEE 구성은 TrustZone의 Trusty에서, VM 구성은 AOSP security VM 방식대로 pKVM protected VM 안의 Trusty에서 돌고 TEE의 storage와 hwcrypto를 AuthMgr로 씁니다. 머신의 memory map은 Exynos 2600 기준이고, SoC의 always-on sub-system 둘(APM0, ASM)이 같은 QEMU 안의 Cortex-M55 core에서 ESCA v3 firmware를 돌립니다(12-20). x86_64 host에서 arm64 guest를 TCG로 실행합니다.</p>
+<p class="lead">QEMU에 자체 머신 <code>msoc</code>를 만들고, 단계마다 서명을 검증하는 firmware와 FF-A로 묶은 Hafnium + Trusty, LK, pKVM kernel을 거쳐 Android 17(Cuttlefish 사전 빌드)을 부팅합니다. KeyMint와 Gatekeeper는 두 구성으로 돌립니다. TEE 구성은 TrustZone의 Trusty에서, VM 구성은 AOSP security VM 방식대로 pKVM protected VM 안의 Trusty에서 돌고 TEE의 storage와 hwcrypto를 AuthMgr로 씁니다. 머신의 memory map은 Exynos 2600 기준이고, SoC의 always-on sub-system 둘(APM0, ASM)이 같은 QEMU 안의 Cortex-M55 core에서 ESCA v3 firmware를 돌립니다. 저장 장치는 Exynos 2600의 UFS로, iROM이 읽는 첫 이미지부터 Android의 <code>/data</code>까지 모두 여기에 있습니다. <code>/data</code>는 UFS controller의 FMP가 HW-wrapped key로 암호화합니다(12-23). x86_64 host에서 arm64 guest를 TCG로 실행합니다.</p>
 
 <figure>
 <div class="scroll">
-<svg class="map" viewBox="0 0 1120 340" role="img" aria-label="부팅 순서: iROM, BL1, EPBL이 EL3에서 실행되고 EPBL이 BL2를 non-secure EL1로 내려보냈다가 SMC로 돌아온 뒤 EL3_Monitor로 넘어갑니다. EL3_Monitor에서 secure world(Hafnium, Trusty)와 normal world(LK, pKVM kernel, Android)로 갈라지고, kernel과 Trusty는 FF-A와 TIPC로 통신합니다. EPBL은 always-on sub-system APM0과 ASM의 firmware도 실어 시작시키고, 이 sub-system은 kernel과 mailbox로 통신합니다. pKVM kernel에서 security VM(protected VM)이 갈라져 나오고, VM은 Android와 vsock, TEE와 FF-A로 통신합니다.">
+<svg class="map" viewBox="0 0 1120 340" role="img" aria-label="부팅 순서: iROM, BL1, EPBL이 EL3에서 실행되고 EPBL이 BL2를 non-secure EL1로 내려보냈다가 SMC로 돌아온 뒤 EL3_Monitor로 넘어갑니다. EL3_Monitor에서 secure world(Hafnium, Trusty)와 normal world(LK, pKVM kernel, Android)로 갈라지고, kernel과 Trusty는 FF-A와 TIPC로 통신합니다. EPBL은 always-on sub-system APM0과 ASM의 firmware도 실어 시작시키고, 이 sub-system은 kernel과 mailbox로 통신합니다. pKVM kernel에서 security VM(protected VM)이 갈라져 나오고, VM은 Android와 vsock, TEE와 FF-A로 통신합니다. 머신의 저장 장치는 UFS이고 RPMB와 FMP를 포함합니다.">
   <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="11">
     <path d="M50 165H430" stroke="var(--el3)"/>
     <path d="M430 165L500 95H900" stroke="var(--sec)"/>
@@ -102,7 +102,7 @@ footer{color:var(--mute);font-size:14px}
     <text x="288" y="276" text-anchor="start">NS EL1 · ERET 진입, SMC 복귀</text>
     <text x="290" y="59" text-anchor="start">Cortex-M55 · 512 MHz · ESCA v3</text>
     <text x="290" y="77" text-anchor="start">kernel과 mailbox IPC</text>
-    <text x="806" y="58" text-anchor="start">storage · hwcrypto · AuthMgr-BE</text>
+    <text x="806" y="58" text-anchor="start">storage · FMP · hwcrypto · AuthMgr-BE</text>
     <text x="806" y="77" text-anchor="start">KeyMint · Gatekeeper (TEE 구성)</text>
     <text x="728" y="170" text-anchor="end">FF-A · TIPC</text>
     <text x="912" y="133" text-anchor="start">FF-A · virtio-msg</text>
@@ -113,19 +113,21 @@ footer{color:var(--mute);font-size:14px}
     <text x="472" y="104" text-anchor="end">secure world</text><text x="472" y="238" text-anchor="end">normal world</text>
   </g>
   <rect x="20" y="312" width="1080" height="26" rx="4" fill="var(--soft)"/>
-  <text x="560" y="330" fill="currentColor" font-size="13" text-anchor="middle">QEMU 11.1.4 + 머신 msoc (Exynos 2600 memory map, chip ID, PMU, always-on sub-system) · TCG · x86_64 host (WSL2)</text>
+  <text x="560" y="330" fill="currentColor" font-size="13" text-anchor="middle">QEMU 11.1.4 + 머신 msoc (Exynos 2600 memory map, PMU, UFS + RPMB + FMP, always-on sub-system) · TCG · x86_64 host (WSL2)</text>
 </svg>
 </div>
-<figcaption>빨강은 EL3 firmware, 노랑은 secure world, 파랑은 normal world, 보라는 pKVM이 stage-2로 격리하는 protected VM, 초록은 always-on sub-system(EPBL이 firmware를 검증해 싣고 reset을 품). 단계마다 다음 이미지를 ECDSA P-384로 검증한 뒤 넘깁니다(boot storage의 고정 slot). security VM의 payload는 pvmfw가 AVB로 검증하고 DICE를 한 층 이어 줍니다. KeyMint·Gatekeeper는 TEE 구성이면 Trusty TEE에서, VM 구성이면 security VM에서 돕니다.</figcaption>
+<figcaption>빨강은 EL3 firmware, 노랑은 secure world, 파랑은 normal world, 보라는 pKVM이 stage-2로 격리하는 protected VM, 초록은 always-on sub-system(EPBL이 firmware를 검증해 싣고 reset을 품). 단계마다 다음 이미지를 ECDSA P-384로 검증한 뒤 넘깁니다(UFS boot unit의 고정 slot). security VM의 payload는 pvmfw가 AVB로 검증하고 DICE를 한 층 이어 줍니다. KeyMint·Gatekeeper는 TEE 구성이면 Trusty TEE에서, VM 구성이면 security VM에서 돕니다.</figcaption>
 </figure>
 
 <div class="figs">
-  <div><b>26 / 26</b><span>서명 검증 시험 통과 (변조 거부 16건 포함)</span></div>
-  <div><b>0.34 s</b><span>firmware, iROM → LK (처음 3.55 s). sub-system 둘의 적재와 시작 8 ms 포함</span></div>
-  <div><b>107 s</b><span>reboot → <code>sys.boot_completed</code>, TEE 구성 (처음 268.6 s). VM 구성 120 s. 부팅에 따라 13초쯤 더 걸림. launcher까지는 179 s, VM 구성 196 s (12-20)</span></div>
-  <div><b>1,362 / 3</b><span>CTS Keystore 통과 / 실패, TEE 구성 (처음 1,302 / 63). VM 구성은 1,344 / 21(provisioning 전): 15건은 그때 TEE 구성과 같고 6건은 시간 제한</span></div>
+  <div><b>32 / 32</b><span>서명 검증 시험 통과 (이미지 변조, 단계의 역할, UFS boot unit 선택과 손상)</span></div>
+  <div><b>0.41 s</b><span>firmware, iROM → LK, UFS boot (처음 3.55 s). sub-system 둘의 적재와 시작 8 ms 포함</span></div>
+  <div><b>113 ~ 127 s</b><span>reboot → <code>sys.boot_completed</code>, TEE 구성 (처음 268.6 s). launcher까지는 187 ~ 192 s, VM 구성 198 ~ 207 s</span></div>
+  <div><b>1,362 / 3</b><span>CTS Keystore 통과 / 실패, TEE 구성, 12-17 (처음 1,302 / 63). VM 구성은 1,344 / 21(provisioning 전): 15건은 그때 TEE 구성과 같고 6건은 시간 제한</span></div>
   <div><b>7.8 ms</b><span>Android ↔ Trusty TIPC 왕복</span></div>
   <div><b>0.6 ms</b><span>kernel ↔ sub-system firmware IPC 왕복 (ESCA v3 loopback 1,000회 평균 0.5 ~ 0.8 ms, timeout 0. core가 512 MHz 단계, 최고 속도에서는 0.15 ms)</span></div>
+  <div><b>0건</b><span>normal world RAM 4 GiB에서 찾은 FMP slot key의 평문, 두 구성 모두 (같은 검색이 비교용 raw key에서는 16건)</span></div>
+  <div><b>1,042 MiB/s</b><span>FMP로 암호화한 순차 쓰기, 읽기는 1,084 (guest CPU로 암호화하면 324, 358. kernel만 띄운 시험)</span></div>
 </div>
 </div>
 </header>
@@ -136,7 +138,11 @@ footer{color:var(--mute);font-size:14px}
 <h2>구성</h2>
 <dl>
   <dt>QEMU 머신<i>machine/hw/arm/msoc.c</i></dt>
-  <dd><code>virt</code> 상속, Exynos 2600(S5E9965) memory map과 CPU affinity, chip ID, PMU_ALIVE, boot ROM(flash0), boot storage(flash1), secure RAM. QEMU patch 12개(파생 머신 memory map, <code>WFE</code> backport, TLB flush 경로, M core를 A core 옆에, core별 속도 단계)</dd>
+  <dd><code>virt</code> 상속, Exynos 2600(S5E9965) memory map과 CPU affinity, chip ID, PMU_ALIVE, boot ROM(flash0), secure RAM. QEMU patch 18개(파생 머신 memory map, <code>WFE</code> backport, TLB flush 경로, M core를 A core 옆에, core별 속도 단계, UFS)</dd>
+  <dt>UFS<i>machine/hw/arm/msoc_ufs.c<br>modules/ufs_exynos</i></dt>
+  <dd>표준 controller와 장치는 QEMU의 UFS에 boot unit, RPMB, inline encryption을 추가. 그 위에 Exynos 고유 register(reset, UniPro, PHY 완료 bit, FMP)와 TrustZone 속성(reset 뒤 secure, EPBL이 non-secure로 넘김). firmware, Android disk 셋, Trusty의 RPMB가 모두 UFS. virtio-blk 구성은 선택으로 남김</dd>
+  <dt><code>/data</code> 암호화<i>trusty/app/fmp<br>modules/fmp_kw</i></dt>
+  <dd>Android 17 표준 <code>wrappedkey</code>. Trusty의 FMP TA가 부팅마다 wrapping key를 만들어 FMP에 쓰고, kernel은 암호화된 key만 FMP에 전달. FMP가 풀어 key slot 32개에 넣고 AES-256-XTS로 처리</dd>
   <dt>Sub-system<i>machine/hw/arm/msoc_subsys.c<br>subsys/esca</i></dt>
   <dd>always-on sub-system APM0(PHY layer)과 ASM(APP layer): Cortex-M55 core 3개, 자체 memory map과 SoC로의 window, mailbox, PMU의 reset 제어. core는 512 MHz 단계로 동작(최고 속도를 4 GHz라 할 때 1/8. 같은 loop가 6.4 ~ 7.6배 걸림). ESCA v3 firmware는 자체 작성이고 구조체는 Galaxy S26 kernel source의 header 그대로. 범위는 IPC까지(plugin은 자리만)</dd>
   <dt>Firmware<i>tfa/plat/msoc</i></dt>
@@ -144,11 +150,11 @@ footer{color:var(--mute);font-size:14px}
   <dt>Secure world</dt>
   <dd>SPMD + Hafnium(SPMC) + Trusty partition. Trusty tree 전체 Android 17 release(<code>android-17.0.0_r2</code>)</dd>
   <dt>Bootloader</dt>
-  <dd>upstream LK + Exynos850 LK 부팅 흐름 이식(AVB, bootconfig, fastboot). pvmfw를 AVB로 검증해 pKVM에 넘기고 그 DICE 인증서를 만듦. 부팅마다 한 번 AOSP <code>ql-tipc</code>(FF-A)로 TEE에서 DICE와 Secretkeeper key를 받고 TEE KeyMint에 RoT를 넘김</dd>
+  <dd>upstream LK + Exynos850 LK 부팅 흐름 이식(AVB, bootconfig, fastboot), 자체 UFS driver. pvmfw를 AVB로 검증해 pKVM에 넘기고 그 DICE 인증서를 만듦. 부팅마다 한 번 AOSP <code>ql-tipc</code>(FF-A)로 TEE에서 DICE와 Secretkeeper key를 받고 TEE KeyMint에 RoT를 넘김</dd>
   <dt>Kernel</dt>
-  <dd>GKI 6.18, EL2 진입 후 pKVM. FF-A, Trusty driver, Galaxy S26 source의 ESCA v3 driver를 vendor module로 빌드해 first-stage init에서 로드</dd>
+  <dd>GKI 6.18, EL2 진입 후 pKVM. FF-A, Trusty driver, Galaxy S26 source의 UFS driver와 ESCA v3 driver를 vendor module로 빌드해 first-stage init에서 로드</dd>
   <dt>Android</dt>
-  <dd>KeyMint(V5), Gatekeeper, secure storage가 Trusty app 사용. HAL 3종은 Android 17 소스에서 AOSP 빌드 없이 빌드. attestation ID·key는 AOSP 도구와 test keybox로 넣음. RPMB는 host mock</dd>
+  <dd>KeyMint(V5), Gatekeeper, secure storage가 Trusty app 사용. HAL 3종은 Android 17 소스에서 AOSP 빌드 없이 빌드. attestation ID·key는 AOSP 도구와 test keybox로 넣음. secure storage는 UFS의 RPMB unit 사용</dd>
   <dt>Security VM<i>VM 구성</i></dt>
   <dd>AOSP security VM 구성. Trusty VM payload(KeyMint·Gatekeeper TA)를 bootloader가 넘긴 pvmfw가 검증하고, RoT와 Secretkeeper key는 pvmfw reference DT로 받음. AOSP Rust launcher가 <code>early_virtmgr</code>로 <code>/data</code> 전에 띄우고 VM 서비스를 accessor로 등록. TEE와는 AuthMgr(DICE 인증) 뒤 FF-A로 storage·hwcrypto 사용. <code>system_ext</code>·odm 이미지 셋으로 TEE 구성과 전환</dd>
 </dl>
@@ -156,12 +162,14 @@ footer{color:var(--mute);font-size:14px}
 <div>
 <h2>주요 성과</h2>
 <ul class="pts">
-  <li><b>실제 SoC의 부팅 구조를 QEMU에서 재현</b>Exynos 단계 이름과 EL, 단계별 slot과 서명 검증, non-secure BL2의 ERET / SMC 왕복까지 같은 순서. 이미지·서명 변조 26건 모두 기대대로 동작(sub-system firmware slot 포함)</li>
+  <li><b>실제 SoC의 부팅 구조를 QEMU에서 재현</b>Exynos 단계 이름과 EL, 단계별 slot과 서명 검증, non-secure BL2의 ERET / SMC 왕복까지 같은 순서. 서명 검증 시험 32건 모두 기대대로 동작(sub-system firmware slot, UFS boot unit 포함)</li>
   <li><b>FF-A 기반 TEE를 Android까지 연결</b>SPMD → Hafnium → Trusty를 pKVM과 함께 구동. PIN → Gatekeeper token → KeyMint → user storage key 해제의 전 경로가 Trusty app 경유(HAL 시험 19항목)</li>
   <li><b>Android 17 세대 정합</b>Trusty tree와 HAL을 release로 이전, KeyMint V5(ML-DSA) 지원. CTS Keystore의 ML-DSA 실패 49 → 0. bootloader RoT와 attestation provisioning으로 TEE 구성 KeyMint VTS 실패 0, CTS 실패 15 → 3</li>
   <li><b>KeyMint·Gatekeeper를 pKVM security VM으로 이전</b>AOSP 참조 구성(launcher, pvmfw, AuthMgr, accessor)을 AOSP 빌드 없이 구성. 동시 사용, 재부팅 뒤 PIN으로 사용자 저장소 해제까지 동작. VTS를 소스에서 빌드해 Gatekeeper 14/14, SharedSecret 7/7, SecureClock 2/2, KeyMint 355개 중 실패 0. pvmfw는 Android 표준대로 bootloader가 검증해 넘기고, Microdroid는 비밀을 Secretkeeper(TEE)에 둠</li>
   <li><b>Cortex-M sub-system을 같은 QEMU에</b>A core 8개 옆에 M55 core 3개. EPBL이 실은 firmware에 Galaxy S26 source의 ESCA v3 driver가 IPC code 수정 없이 probe. 동기, interrupt, queue 세 종류 channel과 reboot 때의 정지까지 동작. 부팅 시간 변화 없음. RTL을 QEMU 모델로 옮기는 절차의 PoC</li>
-  <li><b>TCG에서 실사용 가능한 속도</b>QEMU TLB flush 경로 수정, memfd guest RAM, vCPU 8. reboot → <code>sys.boot_completed</code> 268.6 → 107초(TEE 구성)</li>
+  <li><b>저장 장치 전체를 Exynos UFS로</b>iROM의 첫 읽기부터 Android Home까지 virtio-blk 없이 동작. Galaxy S26의 UFS driver를 GKI 6.18 module로 이식. RPMB는 장치가 HMAC과 write counter를 검사. launcher까지의 시간은 virtio-blk 구성과 같은 범위</li>
+  <li><b><code>/data</code> key의 평문을 normal world에서 제거</b>metadata key와 파일 내용 key는 FMP TA와 FMP 안에서만 평문. 변조한 key와 지난 부팅의 key는 거부. VTS <code>vts_kernel_encryption_test</code> 27개 통과(6개는 이전 방식용이라 건너뜀), PIN을 건 재부팅 3회 두 구성 모두 정상</li>
+  <li><b>TCG에서 실사용 가능한 속도</b>QEMU TLB flush 경로 수정, memfd guest RAM, vCPU 8. reboot → <code>sys.boot_completed</code> 268.6 → 113 ~ 127초(TEE 구성)</li>
 </ul>
 </div>
 </div>
@@ -187,6 +195,8 @@ footer{color:var(--mute);font-size:14px}
 <tr><td>M core를 머신에 만들지 못함</td><td><code>virt</code> 계열은 4K page를 약속하는데 M-profile core는 1K를 요구</td><td>QEMU patch: Armv8-M은 page보다 작은 MPU 영역을 이미 따로 처리하므로 허용</td></tr>
 <tr><td>다시 올린 sub-system firmware가 요청을 받고 답하지 않음</td><td>QEMU가 M core의 NVIC를 머신 reset 때만 reset. 멈춘 firmware의 PendSV가 active로 남음</td><td>sub-system 모델이 core의 reset을 풀 때 NVIC도 reset, system reset 때 core 정지</td></tr>
 <tr><td>VM 구성 CTS 중 TEE 영구 정지(약 1.5시간)</td><td>Hafnium이 보고한 vCPU를 그 vCPU가 interrupt를 받기 전에는 다시 보고하지 않음. Trusty가 interrupt를 받지 않고 대기로 돌아가면 다시 실행되지 않음</td><td>Hafnium patch(1줄): 대기 진입 때 다시 보고</td></tr>
+<tr><td>Cuttlefish disk를 UFS에 그대로 붙일 수 없음</td><td>UFS의 sector는 4096 byte, Cuttlefish가 만드는 GPT는 512 byte 기준</td><td>wrapper가 QEMU를 띄울 때 overlay 안의 GPT를 4096 byte 기준으로 다시 씀</td></tr>
+<tr><td><code>storageproxyd</code>의 UFS RPMB 접근 거부</td><td>RPMB 명령(<code>SECURITY PROTOCOL IN/OUT</code>)이 kernel의 <code>SG_IO</code> 허용 목록에 없음</td><td>이 service에 <code>CAP_SYS_RAWIO</code>와 SELinux 규칙 추가</td></tr>
 </tbody>
 </table>
 </div>
@@ -198,12 +208,14 @@ footer{color:var(--mute);font-size:14px}
 <div>
 <h2>현재 한계</h2>
 <ul class="pts">
-  <li><b>RoT 하드웨어 미모델</b>Trusty hwkey·hwrng는 fake 구현, TRNG는 CPU <code>RNDR</code>. storage key가 고정값에서 유도됨</li>
-  <li><b>Sub-system은 IPC까지</b>firmware의 plugin(DVFS, PMIC, thermal)은 표에 자리만. 속도 단계는 고정(sub-system core 512 MHz, AP core는 최고 속도)이고 CMU, DVFS, power gating, sleep 없음. 2600 source에 없는 값(mailbox 주소, core의 reset register, channel 종류)은 모델이 정함. interrupt는 256개까지(2600은 800번대까지 사용)</li>
-  <li><b>RPMB는 host file</b>저장 장치 안의 RPMB 모델 아님. lock state, rollback index 저장 없음</li>
+  <li><b>RoT 하드웨어 미모델</b>Trusty hwkey·hwrng는 fake 구현, TRNG는 CPU <code>RNDR</code>. RPMB key, storage key, <code>/data</code> key를 보관할 때 쓰는 key가 모두 고정값에서 유도됨</li>
+  <li><b>Sub-system은 IPC까지</b>firmware의 plugin(DVFS, PMIC, thermal)은 표에 자리만. 속도 단계는 고정(sub-system core 512 MHz, AP core는 최고 속도)이고 CMU, DVFS, power gating, sleep 없음. 2600 source에 없는 값(mailbox 주소, core의 reset register, channel 종류)은 모델이 정함</li>
+  <li><b>UFS와 FMP 모델의 범위</b>request queue 하나(MCQ 없음). 성능, PHY 특성, 전력은 모델링하지 않음. 동작을 넣지 않은 고유 register는 값만 저장하므로 driver가 틀린 값을 써도 드러나지 않음. source에 없는 값(wrapping key register의 주소와 배치, AES-256-GCM-SIV, FMP mode register의 위치, slot 수, <code>D_TZPC_UFS</code>)은 모델이 정함</li>
+  <li><b>파일 이름 key는 kernel memory에 있음</b>파일 이름은 kernel이 CPU로 암호화. AOSP의 표준 동작</li>
+  <li><b>RPMB의 상태는 host file</b>key와 counter가 host 파일에 평문. bootloader는 RPMB를 쓰지 않아 lock state, rollback index 저장 없음</li>
   <li><b>BL1·BL2는 단계 자리만</b>jump와 출력 한 줄. clock·PMIC·DRAM 초기화 없음</li>
   <li><b>CTS 실패 3건 (TEE 구성)</b>locked 기기 조건의 attestation 2(개발 기기는 unlocked), 잠금 해제 시험 1(TCG에서 SystemUI frame 2~4초, 시험 대기 5초)</li>
-  <li><b>VM 구성의 호출 지연</b>key blob을 여는 KeyMint 호출(<code>begin</code>)이 약 0.12초(TEE 구성 0.012초), 나머지는 5~8 ms. 12-19에 VM console, ID register trap, TEE console, 공유 page, VM↔TEE 대기를 고쳐 0.195초에서 줄임(VTS KeyMint 2시간 2분 → 23분). 남은 것은 TEE hwcrypto 호출과 VM의 10 ms poll 대기. 부팅은 TEE 구성보다 약 13초 길다(zygote까지는 9초, 12-17에는 14초). CTS Keystore는 12-17 값(63분 → 9시간 25분, 실패 6건 증가: 대량 import와 긴 메시지 서명의 시간 제한 5, 잠금 해제 1)이고 다시 돌리지 않음</li>
+  <li><b>VM 구성의 호출 지연</b>key blob을 여는 KeyMint 호출(<code>begin</code>)이 약 0.12초(TEE 구성 0.012초), 나머지는 5~8 ms. 12-19에 VM console, ID register trap, TEE console, 공유 page, VM↔TEE 대기를 고쳐 0.195초에서 줄임(VTS KeyMint 2시간 2분 → 23분). 남은 것은 TEE hwcrypto 호출과 VM의 10 ms poll 대기. 부팅은 TEE 구성보다 길다(zygote까지 9초, launcher까지 15초쯤). CTS Keystore는 12-17 값(63분 → 9시간 25분, 실패 6건 증가: 대량 import와 긴 메시지 서명의 시간 제한 5, 잠금 해제 1)이고 다시 돌리지 않음</li>
   <li><b>VTS 실패</b>VM 구성: RKP 8(release open-dice의 DICE profile이 vendor API 허용 범위 밖), SecureClock 간헐(왕복 50~170 ms, 허용 100 ms). TEE 구성: RKP 2(TEE KeyMint의 DICE chain이 UDS 하나뿐, sample hwbcc가 normal world에 chain을 주지 않음). KeyMint는 두 구성 모두 0</li>
   <li><b>Android는 사전 빌드 이미지</b>AOSP 빌드 없음. 수정 범위는 vendor module, odm, vendor_boot, vbmeta</li>
 </ul>
@@ -211,12 +223,13 @@ footer{color:var(--mute);font-size:14px}
 <div>
 <h2>다음 단계 (우선순위 제안)</h2>
 <ol class="next">
+  <li><span><b>UFS 마무리</b>: MCQ와 queue별 interrupt, doorbell 방식과 비교한 뒤 기본값 결정</span></li>
   <li><span><b>CMU와 DVFS</b>: 속도 단계(4 GHz ÷ 2^n)를 실행 중에 바꾸기. cpufreq driver → ESCA → firmware의 DVFS plugin → CMU → A core 속도. sub-system core도 대상</span></li>
-  <li><span><b>RoT sub-system</b> (원래 목표): TRNG, key 저장(OTP), crypto engine. <code>RNDR</code>과 fake hwkey·hwrng 대체. firmware source가 없어 시작 전에 범위를 정함</span></li>
+  <li><span><b>RoT sub-system</b> (원래 목표): TRNG, key 저장(OTP), crypto engine. <code>RNDR</code>과 fake hwkey·hwrng 대체, FMP TA가 하는 wrapping key 설정도 이쪽으로 이동. firmware source가 없어 시작 전에 범위를 정함</span></li>
   <li><span><b>Power gating과 sleep</b>: sub-system별 전원, ALIVE만 남는 sleep과 firmware·TEE·pKVM의 suspend / resume</span></li>
   <li><span><b>Security VM 마무리</b>: DICE의 뿌리와 lock 상태(P5d)</span></li>
   <li><span><b>BL1·BL2 실제 동작</b>: EPBL load·검증을 BL1로, BL2에 clock·PMIC·DRAM 초기화와 해당 블록 모델</span></li>
-  <li><span><b>저장 장치 안의 RPMB 모델</b>: lock state, rollback index를 AVB와 Trusty storage가 공유</span></li>
+  <li><span><b>lock state와 rollback index를 RPMB에</b>: bootloader의 AVB가 UFS의 RPMB 사용</span></li>
   <li><span><b>기타</b>: <code>trusty-log</code>, test partition과 Trusty 동시 구성, S4 구성(Trusty dispatcher) Android 17 tree로 재빌드 여부</span></li>
 </ol>
 </div>
@@ -225,7 +238,7 @@ footer{color:var(--mute);font-size:14px}
 
 <footer class="band">
 <div class="wrap">
-<p>근거: <code>plan.md</code> 4절(단계별 결과와 log 번호), <code>architecture.md</code>(구조, 측정, 알려진 한계), <code>reports/pkvm_security_vm.md</code>(security VM 구성, 단계, 시험 결과), <code>reports/subsystem_apm_plan.md</code>(sub-system 계획과 진행), <code>logs/</code>.</p>
+<p>근거: <code>plan.md</code> 4절(단계별 결과와 log 번호), <code>architecture.md</code>(구조, 측정, 알려진 한계), <code>reports/pkvm_security_vm.md</code>(security VM 구성, 단계, 시험 결과), <code>reports/subsystem_apm_plan.md</code>(sub-system 계획과 진행), <code>reports/ufs_plan.md</code>와 <code>reports/fmp_wrapped_key_plan.md</code>(UFS, RPMB, FMP), <code>logs/</code>. FMP와 RPMB key의 이동 과정은 <code>overview/keyflow/index.html</code>.</p>
 </div>
 </footer>
 
