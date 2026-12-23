@@ -14,13 +14,13 @@
 #include <soc/samsung/exynos/debug-snapshot.h>
 #include <linux/of.h>
 #include <linux/delay.h>
-#include <linux/dma-mapping.h>
 
 #include <ufs/ufshcd.h>
 #include <scsi/scsi_cmnd.h>
 
 #include "ufs-exynos.h"
 #include "ufs-exynos-dbg.h"
+#include "exynos-fmp-kw.h"
 
 #ifdef CONFIG_KEYS_IN_PRDT
 #include <linux/unaligned.h>
@@ -32,9 +32,6 @@
 #include "../../crypto/fmp/fmp_fips.h"
 #endif
 
-#ifdef CONFIG_HW_KEYS_IN_CUSTOM_KEYSLOT
-static struct device dev_fmp;
-#endif
 #define MAX_RETRY_COUNT 0x10
 
 void exynos_ufs_fmp_retry_selftest(struct ufs_hba *hba)
@@ -341,6 +338,22 @@ disable:
 	hba->caps &= ~UFSHCD_CAP_CRYPTO;
 }
 #endif /* CONFIG_KEYS_IN_PRDT */
+/* msoc: who makes the wrapped keys, exynos-fmp-kw.h. With raw keys nobody asks. */
+static const struct exynos_fmp_kw_ops *fmp_kw_ops;
+
+int exynos_fmp_kw_register(const struct exynos_fmp_kw_ops *ops)
+{
+	return cmpxchg(&fmp_kw_ops, NULL, ops) ? -EBUSY : 0;
+}
+EXPORT_SYMBOL_GPL(exynos_fmp_kw_register);
+
+/* scripts/vendor_boot_build.sh reads it: the fstab has to ask for the same kind of keys */
+#ifdef CONFIG_HW_KEYS_IN_CUSTOM_KEYSLOT
+MODULE_INFO(fmp_keys, "wrapped");
+#else
+MODULE_INFO(fmp_keys, "raw");
+#endif
+
 #ifdef CONFIG_HW_KEYS_IN_CUSTOM_KEYSLOT
 static int fmp_program_key(struct ufs_hba *hba,
 			const u32* fmp_key,
@@ -422,6 +435,7 @@ static int exynos_ufs_fmp_keyslot_program(struct blk_crypto_profile *profile,
 					 unsigned int slot)
 {
 	struct ufs_hba *hba = container_of(profile, struct ufs_hba, crypto_profile);
+	struct exynos_ufs *ufs = to_exynos_ufs(hba);
 	u32 secret_size = BLK_CRYPTO_SW_SECRET_SIZE + AES_GCM_TAG_SIZE;
 	union exynos_ufs_crypto_cfg_entry cfg = {};
 	union {
@@ -444,22 +458,33 @@ static int exynos_ufs_fmp_keyslot_program(struct blk_crypto_profile *profile,
 	}
 
 	/* In XTS mode, the blk_crypto_key's size is already doubled */
-	memcpy(fmp_key.bytes, key->raw, key->size - secret_size);
+	memcpy(fmp_key.bytes, key->bytes, sizeof(fmp_key.bytes));
 
 	/* Set crypto config register.*/
 	cfg.data_unit_size = FMP_DATA_UNIT_SIZE / 512;
 	cfg.crypto_cap_idx = 1;
 	cfg.config_enable = UFS_CRYPTO_CONFIGURATION_ENABLE;
 
+	ufshcd_hold(hba);
 	err = fmp_program_key(hba, fmp_key.words, &cfg, slot, false);
 	if (err) {
 		dev_err(hba->dev, "%s key program failed: %d\n", __func__, err);
 #if !IS_ENABLED(CONFIG_SAMSUNG_PRODUCT_SHIP)
 		dbg_snapshot_expire_watchdog_with_msg("PROGRAM FAIL");
 #endif
+		/*
+		 * msoc: blk-crypto takes the slot to hold its former key still, and uses it
+		 * without programming it again. Put that key back.
+		 */
+		if (test_bit(slot, &ufs->fmp_slots_used) &&
+		    memcmp(ufs->fmp_slot_key[slot], fmp_key.bytes, sizeof(fmp_key)) &&
+		    fmp_program_key(hba, (u32 *)ufs->fmp_slot_key[slot], &cfg, slot, false))
+			dev_err(hba->dev, "the former key of slot %d is lost\n", slot);
+	} else {
+		memcpy(ufs->fmp_slot_key[slot], fmp_key.bytes, sizeof(fmp_key));
+		set_bit(slot, &ufs->fmp_slots_used);
 	}
-
-	memzero_explicit(&fmp_key, key->size - secret_size);
+	ufshcd_release(hba);
 	return err;
 }
 
@@ -473,65 +498,72 @@ static int exynos_ufs_fmp_keyslot_evict(struct blk_crypto_profile *profile,
 	u32 fmp_key[(AES_256_XTS_KEY_SIZE + AES_GCM_TAG_SIZE) / sizeof(u32)] = {};
 	int err = 0;
 
+	ufshcd_hold(hba);
 	err = fmp_program_key(hba, fmp_key, &cfg, slot, true);
+	ufshcd_release(hba);
+	clear_bit(slot, &to_exynos_ufs(hba)->fmp_slots_used);
 
 	return err;
 }
 
+/*
+ * msoc: the vendor's driver asks the monitor for the software secret (SMC_CMD_FMP_SECRET) and
+ * has none of the operations that came with the kernel's ioctls for wrapped keys. Here all four
+ * go to the module that registered for them, see exynos-fmp-kw.h.
+ */
+#define fmp_kw_call(op, ...)						\
+({									\
+	const struct exynos_fmp_kw_ops *__ops = READ_ONCE(fmp_kw_ops);	\
+									\
+	if (!__ops)							\
+		pr_err("FMP: nobody to " #op " wrapped keys\n");	\
+	__ops ? __ops->op(__VA_ARGS__) : -EIO;				\
+})
+
 static int exynos_ufs_fmp_derive_sw_secret(struct blk_crypto_profile *profile,
-				const u8 *wrapped_key,
-				size_t wrapped_key_size,
+				const u8 *eph_key, size_t eph_key_size,
 				u8 sw_secret[BLK_CRYPTO_SW_SECRET_SIZE])
 {
-	struct ufs_hba *hba = container_of(profile, struct ufs_hba, crypto_profile);
-	unsigned long smc_ret = 0;
-	int ret = 0;
-	u8 *fmp_key;
-	dma_addr_t fmp_key_pa;
-	u8 *secret_key;
-	dma_addr_t secret_key_pa;
+	BUILD_BUG_ON(FMP_KW_SECRET_SIZE != BLK_CRYPTO_SW_SECRET_SIZE);
 
-	/* Allocate key buffer as non-cacheable */
-	fmp_key = dmam_alloc_coherent(&dev_fmp, wrapped_key_size, &fmp_key_pa, GFP_KERNEL);
-	if (!fmp_key) {
-		dev_err(hba->dev, "Fail to allocate memory for fmp_key\n");
-		ret = -ENOMEM;
-		goto out;
-	}
+	if (eph_key_size != FMP_KW_EPH_KEY_SIZE)
+		return -EBADMSG;
+	return fmp_kw_call(derive_sw_secret, eph_key, sw_secret);
+}
 
-	/* Allocate secret buffer as non-cacheable */
-	secret_key = dmam_alloc_coherent(&dev_fmp, BLK_CRYPTO_SW_SECRET_SIZE, &secret_key_pa, GFP_KERNEL);
-	if (!secret_key) {
-		dev_err(hba->dev, "Fail to allocate memory for secret_key\n");
-		ret = -ENOMEM;
-		goto free_fmp_key;
-	}
+static int exynos_ufs_fmp_import_key(struct blk_crypto_profile *profile,
+				const u8 *raw_key, size_t raw_key_size,
+				u8 lt_key[BLK_CRYPTO_MAX_HW_WRAPPED_KEY_SIZE])
+{
+	if (raw_key_size != FMP_KW_RAW_KEY_SIZE)
+		return -EINVAL;
+	return fmp_kw_call(import, raw_key, lt_key) ?: FMP_KW_LT_KEY_SIZE;
+}
 
-	memcpy(fmp_key, wrapped_key, wrapped_key_size);
+static int exynos_ufs_fmp_generate_key(struct blk_crypto_profile *profile,
+				u8 lt_key[BLK_CRYPTO_MAX_HW_WRAPPED_KEY_SIZE])
+{
+	return fmp_kw_call(generate, lt_key) ?: FMP_KW_LT_KEY_SIZE;
+}
 
-	smc_ret = exynos_smc(SMC_CMD_FMP_SECRET, fmp_key_pa, secret_key_pa, BLK_CRYPTO_SW_SECRET_SIZE);
-	if (smc_ret) {
-		dev_err(hba->dev, "SMC_CMD_FMP_SECRET failed: %ld\n", smc_ret);
-		ret = -EINVAL;
-		goto free_secret_key;
-	}
+static int exynos_ufs_fmp_prepare_key(struct blk_crypto_profile *profile,
+				const u8 *lt_key, size_t lt_key_size,
+				u8 eph_key[BLK_CRYPTO_MAX_HW_WRAPPED_KEY_SIZE])
+{
+	BUILD_BUG_ON(FMP_KW_EPH_KEY_SIZE > BLK_CRYPTO_MAX_HW_WRAPPED_KEY_SIZE);
 
-	memcpy(sw_secret, secret_key, BLK_CRYPTO_SW_SECRET_SIZE);
-
-free_secret_key:
-	memzero_explicit(secret_key, BLK_CRYPTO_SW_SECRET_SIZE);
-	dmam_free_coherent(&dev_fmp, BLK_CRYPTO_SW_SECRET_SIZE, secret_key, secret_key_pa);
-free_fmp_key:
-	memzero_explicit(fmp_key, wrapped_key_size);
-	dmam_free_coherent(&dev_fmp, wrapped_key_size, fmp_key, fmp_key_pa);
-out:
-	return ret;
+	if (lt_key_size != FMP_KW_LT_KEY_SIZE)
+		return -EBADMSG;
+	return fmp_kw_call(prepare, lt_key, eph_key) ?: FMP_KW_EPH_KEY_SIZE;
 }
 
 static const struct blk_crypto_ll_ops exynos_ufs_fmp_crypto_ll_ops = {
 	.keyslot_program	= exynos_ufs_fmp_keyslot_program,
 	.keyslot_evict		= exynos_ufs_fmp_keyslot_evict,
 	.derive_sw_secret	= exynos_ufs_fmp_derive_sw_secret,
+	.import_key		= exynos_ufs_fmp_import_key,
+	.generate_key		= exynos_ufs_fmp_generate_key,
+	.prepare_key		= exynos_ufs_fmp_prepare_key,
 };
 
 /**
@@ -577,6 +609,13 @@ int exynos_ufs_fmp_init_crypto_capabilities(struct ufs_hba *hba)
 		goto out;
 	}
 
+	ufs->fmp_slot_key = devm_kcalloc(hba->dev, hba->crypto_capabilities.config_count + 1,
+					 sizeof(*ufs->fmp_slot_key), GFP_KERNEL);
+	if (!ufs->fmp_slot_key) {
+		err = -ENOMEM;
+		goto out;
+	}
+
 	hba->crypto_profile.ll_ops = exynos_ufs_fmp_crypto_ll_ops;
 	/* UFS only supports 8 bytes for any DUN */
 	hba->crypto_profile.max_dun_bytes_supported = 8;
@@ -597,16 +636,42 @@ out:
 
 
 
+/*
+ * msoc: the wrapping key is written by the secure side that makes it, not by the monitor, which
+ * only looks whether it is there. It is made while the secure OS starts, long before this.
+ */
+#define FMP_KW_WAIT_MS		5000
+#define FMP_KW_POLL_MS		50
+
+static int fmp_wait_wrapping_key(void)
+{
+	int ret;
+
+	for (int ms = 0; ; ms += FMP_KW_POLL_MS) {
+		ret = exynos_smc(SMC_CMD_FMP_KW_SYSREG, 0, 0, 0);
+		if (ret != FMP_KW_SYSREG_NOT_YET || ms >= FMP_KW_WAIT_MS)
+			return ret;
+		msleep(FMP_KW_POLL_MS);
+	}
+}
+
 void exynos_ufs_fmp_init(struct ufs_hba *hba)
 {
 	unsigned long ret;
+	bool no_monitor;
 	int err;
 
 	dev_info(hba->dev, "Exynos FMP Version: %s\n", FMP_DRV_VERSION);
 	dev_info(hba->dev, "HW_KEYS_IN_CUSTOM_KEYSLOT FMP_MODE: %d\n", FMP_MODE);
 
 	ret = exynos_smc(SMC_CMD_FMP, 0, FMP_EMBEDDED, FMP_MODE);
-	if (ret) {
+	/*
+	 * msoc: "unknown function" and the block in this mode: a machine without a secure world
+	 * (secure=off). scripts/ufs_test.sh has set mode and wrapping key then.
+	 */
+	no_monitor = (int)ret == SMCCC_RET_NOT_SUPPORTED &&
+		     ufsp_readl(&to_exynos_ufs(hba)->handle, FMP_KWMODE) == FMP_MODE;
+	if (ret && !no_monitor) {
 		dev_warn(hba->dev, "SMC_CMD_FMP failed on init: %ld\n", ret);
 		goto disable;
 	}
@@ -618,23 +683,15 @@ void exynos_ufs_fmp_init(struct ufs_hba *hba)
 	hba->quirks |= UFSHCD_QUIRK_CUSTOM_CRYPTO_PROFILE;
 	dev_info(hba->dev, "Exynos FMP quirks: 0x%x\n", hba->quirks);
 
-	/* Write Perboot key, IV and Valid bit setting */
-	ret = exynos_smc(SMC_CMD_FMP_KW_SYSREG, 0, 0, 0);
-	if (ret) {
-		dev_err(hba->dev, "SMC_CMD_FMP_KW_SYSREG failed: %ld\n", ret);
+	err = no_monitor ? 0 : fmp_wait_wrapping_key();
+	if (err) {
+		dev_err(hba->dev, "FMP has no wrapping key: %d\n", err);
 		goto disable;
 	}
 
 	err = exynos_ufs_fmp_init_crypto_capabilities(hba);
 	if (err) {
 		dev_warn(hba->dev, "exynos_ufs_fmp_init_crypto_capabilities failed: %d\n", err);
-		goto disable;
-	}
-
-	device_initialize(&dev_fmp);
-	err = dma_coerce_mask_and_coherent(&dev_fmp, DMA_BIT_MASK(36));
-	if (err) {
-		dev_warn(hba->dev, "No suitable DMA available: %d\n", err);
 		goto disable;
 	}
 

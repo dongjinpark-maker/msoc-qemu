@@ -83,7 +83,7 @@ die() { echo "$*" >&2; exit 1; }
 # what the set is made from: small files by content, the stock super image by size and time
 inputs() {   # <configuration>
   echo "configuration $1"
-  ( cd $ROOT && sha256sum scripts/trusty_hals_build.sh android/odm-trusty/* android/secretkeeper/* \
+  ( cd $ROOT && sha256sum scripts/trusty_hals_build.sh scripts/fstab_ufs.sh android/odm-trusty/* android/secretkeeper/* \
       ${AB#$ROOT/}/vbmeta.img ${KEY#$ROOT/} )
   stat -c '%s %Y %n' $CF/super.img
   sha256sum $SPD $SKHAL $SECILC
@@ -240,21 +240,20 @@ odm/bin/storageproxyd                                                       tee_
 odm/etc/init                                                                vendor_configs_file          0 0    755
 odm/etc/ueventd.rc                                                          vendor_configs_file          0 0    644
 EOF
-# The stock fstab with one line more: vold's sdcard on UFS unit 2, next to the one for the
-# virtio-blk disk. fs_mgr looks in /odm/etc first. The stock file is the one of the vendor
-# ramdisk, the same as in /vendor/etc.
+# The fstab for disks on UFS (scripts/fstab_ufs.sh): under the stock name for raw keys, as
+# fstab.msoc.ufs for hardware-wrapped keys. fs_mgr looks in /odm/etc first. The stock file is
+# the one of the vendor ramdisk, the same as in /vendor/etc.
 FSTAB=fstab.cf.f2fs.hctr2
 cat >> $W/table <<EOF
 odm/etc/$FSTAB                                                      vendor_configs_file          0 0    644
+odm/etc/fstab.msoc.ufs                                                      vendor_configs_file          0 0    644
 EOF
 mkdir -p $W/vb
 $CF/bin/unpack_bootimg --boot_img $CF/vendor_boot.img --out $W/vb > /dev/null
 $CF/bin/lz4 -dc $W/vb/vendor_ramdisk00 2>/dev/null | ( cd $W/vb && cpio -idu --quiet "*/etc/$FSTAB" )
 fstab=$(find $W/vb -name $FSTAB)
-sdline='/devices/*/block/vdc auto auto defaults voldmanaged=sdcard1:auto,encryptable=userdata'
-[ "$(grep -cxF "$sdline" "$fstab")" = 1 ] || die "the stock fstab has no line for the sdcard this script knows"
-awk -v old="$sdline" -v new="/devices/platform/38100000.ufs/*:2/block/sd* ${sdline#* }" \
-  '{ print } $0 == old { print new }' "$fstab" > $W/root/odm/etc/$FSTAB
+$ROOT/scripts/fstab_ufs.sh raw < "$fstab" > $W/root/odm/etc/$FSTAB
+$ROOT/scripts/fstab_ufs.sh wrapped < "$fstab" > $W/root/odm/etc/fstab.msoc.ufs
 mkdir -p $W/root/odm/bin $W/root/odm/etc/init
 install -m 755 $SPD $W/root/odm/bin/storageproxyd
 cp $SRC/ueventd.rc $W/root/odm/etc/ueventd.rc

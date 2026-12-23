@@ -28,7 +28,7 @@ iROM → BL1 → EPBL → BL2 → EL3_Monitor → Hafnium (S-EL2) → Trusty (S-
 | `overview/index.html` | 아래 세 페이지의 목록과 읽는 순서. `python3 -m http.server -d overview 8000`으로 열면 세 페이지가 모두 동작 |
 | `overview/roundtrip/index.html` | `createOperation` 한 번의 App → TEE 호출 경로: EL 전환, 실행 함수, 메시지 크기 (같은 폴더의 `path.json`을 읽으므로 web server로 연다) |
 | `overview/authmgr/index.html` | AuthMgr가 VM을 인증하고(1단계) TA의 Trusted HAL 연결을 승인하는(2단계) 과정: 메시지의 보낸 쪽·받는 쪽, 크기, 시각, DICE 값의 이동 (같은 폴더의 `flow.json`을 읽으므로 web server로 연다) |
-| `overview/keyflow/index.html` | FMP key와 RPMB key가 만들어지고 이동하고 쓰이는 과정을 단계별로 재생: 평문 key의 위치, register, RPMB frame의 값 (browser에서 직접 연다) |
+| `overview/keyflow/index.html` | FMP의 HW-wrapped key와 RPMB key가 만들어지고 이동하고 쓰이는 과정을 단계별로 재생: 평문 key의 위치, register, RPMB frame의 값 (browser에서 직접 연다) |
 | `overview/brief/index.html` | 한 장 요약: 구성, 주요 성과, 해결한 이슈, 현재 한계, 다음 단계 (browser에서 직접 연다) |
 
 이어서 작업할 때는 `plan.md` 5절과 6절의 "작업 규칙"을 먼저 읽는다.

@@ -81,7 +81,7 @@ sparse_repo external/rust/android-crates-io platform/external/rust/android-crate
   $(for c in $CRATES; do echo crates/$c; done)
 # for scripts/gatekeeper_storage_build.sh, what the Trusty tree does not have: libfstab, the GSI
 # header, the wakelock library and the vold and suspend interfaces
-sparse_repo system/fs/fs_mgr platform/system/fs/fs_mgr libfstab include
+sparse_repo system/fs/fs_mgr platform/system/fs/fs_mgr libfstab include libdm libstorage_literals
 sparse_repo system/gsid platform/system/gsid include
 sparse_repo hardware/libhardware_legacy platform/hardware/libhardware_legacy include
 sparse_repo system/hardware/interfaces platform/system/hardware/interfaces suspend/aidl vold
@@ -105,6 +105,11 @@ sparse_repo tools/security platform/tools/security remote_provisioning/hwtrust
 sparse_repo external/rust/cxx platform/external/rust/cxx
 sparse_repo external/libxml2 platform/external/libxml2 include
 sparse_repo system/hardware/interfaces platform/system/hardware/interfaces keystore2/aidl
+# the VTS test of the storage encryption, and what it links besides (scripts/vts_build.sh)
+sparse_repo test/vts-testcase/kernel platform/test/vts-testcase/kernel encryption
+sparse_repo system/extras platform/system/extras ext4_utils
+sparse_repo external/lz4 platform/external/lz4 lib
+sparse_repo external/lzma platform/external/lzma C
 
 mkdir -p $A17/crates.io
 echo "$CRATES_IO" | while read -r name ver sum; do

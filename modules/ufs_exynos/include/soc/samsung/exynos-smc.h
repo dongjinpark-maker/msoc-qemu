@@ -9,6 +9,8 @@
 #include <linux/arm-smccc.h>
 
 #define SMC_CMD_SMU			(0x82001850)
+#define SMC_CMD_FMP_KW_SYSREG		(0x820018B0)
+#define FMP_KW_SYSREG_NOT_YET		(-11)	/* msoc: no wrapping key so far, ask again */
 #define SMC_CMD_FMP_RESUME		(0x820018F0)
 #define SMC_CMD_FMP			(0x820018F1)
 

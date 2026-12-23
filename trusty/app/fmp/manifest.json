@@ -1,0 +1,15 @@
+{
+    "app_name": "fmp",
+    "uuid": "534de04d-ef8b-41d2-8c25-963fb90818c7",
+    "min_heap": 32768,
+    "min_stack": 32768,
+    "mem_map": [
+        {
+            "id": 1,
+            "addr": "0x38021000",
+            "size": "0x1000",
+            "type": "uncached_device",
+            "non_secure": false
+        }
+    ]
+}

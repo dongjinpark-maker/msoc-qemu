@@ -1,0 +1,33 @@
+hwkey: let the FMP app of msoc derive a key
+
+The service answers only the apps in its list. The FMP app (trusty/app/fmp) derives the key that
+its storage keys are wrapped with, from the device key like everyone else; the derivation takes
+the app's UUID in, so it cannot get another app's key. It has no key slot.
+
+diff --git a/hwcrypto/hwkey_srv_fake_provider.c b/hwcrypto/hwkey_srv_fake_provider.c
+index 8d058a6..7a2fc70 100644
+--- a/hwcrypto/hwkey_srv_fake_provider.c
++++ b/hwcrypto/hwkey_srv_fake_provider.c
+@@ -816,6 +816,13 @@ static struct hwkey_opaque_handle_data
+ #endif
+ 
+ static const uuid_t gatekeeper_uuid = GATEKEEPER_APP_UUID;
++/* trusty/app/fmp of the msoc project, manifest.json */
++static const uuid_t msoc_fmp_uuid = {
++        0x534de04d,
++        0xef8b,
++        0x41d2,
++        {0x8c, 0x25, 0x96, 0x3f, 0xb9, 0x08, 0x18, 0xc7},
++};
+ static const uuid_t hwbcc_uuid = SAMPLE_HWBCC_APP_UUID;
+ static const uuid_t hwbcc_unittest_uuid = HWBCC_UNITTEST_APP_UUID;
+ 
+@@ -836,6 +843,8 @@ static const uuid_t* allowed_clients[] = {
+         &hwaes_uuid,
+         /* Needs to derive keys */
+         &gatekeeper_uuid,
++        /* Needs to derive a key */
++        &msoc_fmp_uuid,
+ 
+ #if defined(APPLOADER_HAS_SIGNING_KEYS) || \
+         defined(APPLOADER_HAS_ENCRYPTION_KEYS)

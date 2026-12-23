@@ -50,4 +50,16 @@
     managed-exit-virq;
 
     boot-order = <0>;
+
+    device-regions {
+        compatible = "arm,ffa-manifest-device-regions";
+
+        /* wrapping key of FMP, for trusty/app/fmp (machine/include/hw/arm/msoc_ufs.h) */
+        fmp-kw {
+            description = "fmp-kw";
+            base-address = <0x0 0x38021000>;
+            pages-count = <1>;
+            attributes = <0x3>; /* read, write, secure */
+        };
+    };
 };

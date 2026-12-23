@@ -1,0 +1,261 @@
+hw/ufs: keys that the host controller model puts into the slots
+
+A host controller can have another way for keys into the key slots than x-CRYPTOCFG: FMP of the
+Exynos UFS controller takes wrapped keys and unwraps them into a slot. In that mode software
+writes no keys, it only turns a slot on (dword 16, with a capability of its own).
+
+"The slot has a key" and "the slot is on" become two states. The host's hook crypto_reset says
+that the slots were emptied, and that there is a second capability for such keys.
+
+diff --git a/hw/arm/meson.build b/hw/arm/meson.build
+--- a/hw/arm/meson.build
++++ b/hw/arm/meson.build
+@@ -1,5 +1,5 @@
+ arm_common_ss = ss.source_set()
+-arm_common_ss.add(when: 'CONFIG_ARM_VIRT', if_true: files('virt.c', 'msoc.c', 'msoc_subsys.c', 'msoc_mbox.c', 'msoc_pmu.c', 'msoc_ufs.c'))
++arm_common_ss.add(when: 'CONFIG_ARM_VIRT', if_true: files('virt.c', 'msoc.c', 'msoc_subsys.c', 'msoc_mbox.c', 'msoc_pmu.c', 'msoc_ufs.c', 'msoc_fmp_siv.c'))
+ arm_common_ss.add(when: 'CONFIG_ACPI', if_true: files('virt-acpi-build.c'))
+ arm_common_ss.add(when: 'CONFIG_DIGIC', if_true: files('digic_boards.c'))
+ arm_common_ss.add(when: 'CONFIG_EMCRAFT_SF2', if_true: files('msf2-som.c'))
+diff --git a/hw/ufs/crypto.c b/hw/ufs/crypto.c
+--- a/hw/ufs/crypto.c
++++ b/hw/ufs/crypto.c
+@@ -25,7 +25,6 @@
+ #include "trace.h"
+ 
+ #define UFS_CRYPTO_UNIT         4096
+-#define UFS_CRYPTO_KEY_BYTES    64      /* data key, then tweak key */
+ #define AES256_ROUNDS           14
+ #define XTS_BLOCKS              8       /* handled at once */
+ 
+@@ -36,8 +35,14 @@
+ #define CFG_CAPIDX(v)           (((v) >> 8) & 0xff)
+ #define CFG_DUSIZE(v)           ((v) & 0xff)
+ 
+-/* CCAP, and the capability x-CRYPTOCAP number 0 */
+-#define CCAP_VALUE(slots)       (1U | ((slots) - 1) << 8 | \
++/*
++ * CCAP, and the capabilities x-CRYPTOCAP: number 0 for keys that software writes into the
++ * slots. A host controller model that puts keys into the slots has another one of the same
++ * kind for those, number 1.
++ */
++#define CAPIDX_SOFTWARE         0
++#define CAPIDX_HOST             1
++#define CCAP_VALUE(caps, slots) ((caps) | ((slots) - 1) << 8 | \
+                                  (uint32_t)(UFS_CRYPTO_CFG_OFFSET / 0x100) << 24)
+ #define CRYPTOCAP_AES_XTS       0U
+ #define CRYPTOCAP_KEY_256       3U
+@@ -56,10 +61,11 @@
+ };
+ 
+ struct UfsCrypto {
+-    bool refuse_keys;
++    bool host_keys;                     /* the host controller model installs the keys */
+     struct {
+         uint32_t cfg[CFG_DWORDS];
+-        UfsCryptoKey *key;              /* NULL: the slot is not enabled */
++        UfsCryptoKey *key;
++        bool enabled;                   /* requests may use the key */
+     } slot[UFS_CRYPTO_MAX_SLOTS];
+ };
+ 
+@@ -205,35 +211,56 @@
+     }
+ }
+ 
++static void slot_set_key(UfsHc *u, int slot, const uint8_t *bytes)
++{
++    UfsCrypto *c = u->crypto;
++    UfsCryptoKey *key = NULL;
++
++    if (bytes) {
++        key = g_rc_box_new(UfsCryptoKey);
++        expand_key(key->enc, bytes, true);
++        expand_key(key->dec, bytes, false);
++        expand_key(key->tweak, bytes + UFS_CRYPTO_KEY_BYTES / 2, true);
++        trace_ufs_crypto_key(slot);
++    }
++    key_unref(c->slot[slot].key);
++    c->slot[slot].key = key;
++    c->slot[slot].enabled = false;
++}
++
++/* Dword 16 was written: it turns the slot on or off. */
+ static void slot_update(UfsHc *u, int slot)
+ {
+     UfsCrypto *c = u->crypto;
+     uint32_t *cfg = c->slot[slot].cfg;
+     uint32_t enable = cfg[CFG_ENABLE];
+     uint8_t bytes[UFS_CRYPTO_KEY_BYTES];
+-    UfsCryptoKey *key;
+ 
+-    key_unref(c->slot[slot].key);
+-    c->slot[slot].key = NULL;
++    c->slot[slot].enabled = false;
++    if (!c->host_keys) {
++        slot_set_key(u, slot, NULL);
++    }
+     if (!(enable & CFG_CFGE)) {
+         return;
+     }
+-    if (c->refuse_keys || CFG_CAPIDX(enable) != 0 ||
++    if (CFG_CAPIDX(enable) != (c->host_keys ? CAPIDX_HOST : CAPIDX_SOFTWARE) ||
+         CFG_DUSIZE(enable) != UFS_CRYPTO_UNIT / 512) {
+-        qemu_log_mask(LOG_GUEST_ERROR, "ufs: crypto configuration %d not accepted: 0x%08x%s\n",
+-                      slot, enable, c->refuse_keys ? ", keys from software are refused" : "");
++        qemu_log_mask(LOG_GUEST_ERROR, "ufs: crypto configuration %d not accepted: 0x%08x\n",
++                      slot, enable);
+         return;
+     }
+-    for (int i = 0; i < UFS_CRYPTO_KEY_BYTES / 4; i++) {
+-        stl_le_p(bytes + i * 4, cfg[i]);
++    if (!c->host_keys) {
++        for (int i = 0; i < UFS_CRYPTO_KEY_BYTES / 4; i++) {
++            stl_le_p(bytes + i * 4, cfg[i]);
++        }
++        slot_set_key(u, slot, bytes);
++        memset(bytes, 0, sizeof(bytes));
++    } else if (!c->slot[slot].key) {
++        qemu_log_mask(LOG_GUEST_ERROR, "ufs: crypto configuration %d enabled without a key\n",
++                      slot);
++        return;
+     }
+-    key = g_rc_box_new(UfsCryptoKey);
+-    expand_key(key->enc, bytes, true);
+-    expand_key(key->dec, bytes, false);
+-    expand_key(key->tweak, bytes + UFS_CRYPTO_KEY_BYTES / 2, true);
+-    memset(bytes, 0, sizeof(bytes));
+-    c->slot[slot].key = key;
+-    trace_ufs_crypto_key(slot);
++    c->slot[slot].enabled = true;
+ }
+ 
+ /* The key can be written, not read. */
+@@ -257,6 +284,11 @@
+                       slot);
+         return;
+     }
++    if (dword < CFG_ENABLE && u->crypto->host_keys) {
++        qemu_log_mask(LOG_GUEST_ERROR, "ufs: crypto configuration %d takes no key from software\n",
++                      slot);
++        return;
++    }
+     cfg[dword] = value;
+     if (dword == CFG_ENABLE) {
+         slot_update(u, slot);
+@@ -282,11 +314,27 @@
+     return valid;
+ }
+ 
+-/* For a host controller whose slots take keys from software only in one of its modes. */
+-void ufs_crypto_refuse_keys(UfsHc *u, bool refuse)
++/*
++ * For a host controller model that has another way for keys into the slots: with @on, software
++ * can no longer write them to x-CRYPTOCFG, only enable a slot that ufs_crypto_host_key() has
++ * filled (capability number 1). A change empties the slots.
++ */
++void ufs_crypto_set_host_keys(UfsHc *u, bool on)
++{
++    if (u->crypto && u->crypto->host_keys != on) {
++        ufs_crypto_reset(u);
++        u->crypto->host_keys = on;
++    }
++}
++
++/*
++ * Puts a key (data key, then tweak key) into a slot, or with NULL takes it out. The slot is off
++ * until software enables it. Requests that have started keep the key they started with.
++ */
++void ufs_crypto_host_key(UfsHc *u, int slot, const uint8_t *key)
+ {
+-    if (u->crypto) {
+-        u->crypto->refuse_keys = refuse;
++    if (u->crypto && u->crypto->host_keys && slot < u->params.crypto_slots) {
++        slot_set_key(u, slot, key);
+     }
+ }
+ 
+@@ -297,17 +345,25 @@
+         key_unref(u->crypto->slot[i].key);
+         memset(&u->crypto->slot[i], 0, sizeof(u->crypto->slot[i]));
+     }
++    if (u->crypto && u->host_ops && u->host_ops->crypto_reset) {
++        u->host_ops->crypto_reset(u);
++    }
+ }
+ 
+ void ufs_crypto_init(UfsHc *u, Object *owner)
+ {
++    int caps;
++
+     if (!u->params.crypto_slots) {
+         return;
+     }
+     u->crypto = g_new0(UfsCrypto, 1);
+     u->reg.cap = FIELD_DP32(u->reg.cap, CAP, CS, 1);
+-    u->reg.ccap = CCAP_VALUE(u->params.crypto_slots);
+-    u->reg.cryptocap = CRYPTOCAP_VALUE;
++    caps = u->host_ops && u->host_ops->crypto_reset ? 2 : 1;
++    u->reg.ccap = CCAP_VALUE(caps, u->params.crypto_slots);
++    for (int i = 0; i < caps; i++) {
++        u->reg.cryptocap[i] = CRYPTOCAP_VALUE;
++    }
+     memory_region_init_io(&u->crypto_iomem, owner, &ufs_crypto_cfg_ops, u, "ufs-crypto-cfg",
+                           u->params.crypto_slots * UFS_CRYPTO_CFG_SIZE);
+ }
+@@ -332,7 +388,7 @@
+         return UFS_REQUEST_SUCCESS;
+     }
+     if (!u->crypto || !FIELD_EX32(u->reg.hce, HCE, CGE) || slot >= u->params.crypto_slots ||
+-        !u->crypto->slot[slot].key) {
++        !u->crypto->slot[slot].enabled) {
+         trace_ufs_err_crypto_config(req->slot, slot);
+         return UFS_REQUEST_INVALID_CRYPTO_CONFIG;
+     }
+diff --git a/hw/ufs/ufs.h b/hw/ufs/ufs.h
+--- a/hw/ufs/ufs.h
++++ b/hw/ufs/ufs.h
+@@ -28,6 +28,7 @@
+ #define UFS_CRYPTO_MAX_SLOTS 32
+ #define UFS_CRYPTO_CFG_OFFSET 0x2000
+ #define UFS_CRYPTO_CFG_SIZE 0x80
++#define UFS_CRYPTO_KEY_BYTES 64 /* AES-256-XTS: data key, then tweak key */
+ 
+ typedef struct UfsBusClass {
+     BusClass parent_class;
+@@ -208,6 +209,11 @@
+     bool (*link_startup)(struct UfsHc *u);
+     /* the link entered or left the hibernate state (DME_HIBERNATE_ENTER, _EXIT) */
+     void (*hibernate)(struct UfsHc *u, bool enter);
++    /*
++     * The key slots were emptied. A host that has this also puts keys into them
++     * (ufs_crypto_host_key).
++     */
++    void (*crypto_reset)(struct UfsHc *u);
+ } UfsHostOps;
+ 
+ typedef struct UfsHc {
+@@ -405,7 +411,8 @@
+ void ufs_crypto_exit(UfsHc *u);
+ void ufs_crypto_reset(UfsHc *u);
+ uint32_t ufs_crypto_valid_slots(UfsHc *u);
+-void ufs_crypto_refuse_keys(UfsHc *u, bool refuse);
++void ufs_crypto_set_host_keys(UfsHc *u, bool on);
++void ufs_crypto_host_key(UfsHc *u, int slot, const uint8_t *key);
+ UfsReqResult ufs_crypto_start_req(UfsRequest *req);
+ void ufs_crypto_end_req(UfsRequest *req);
+ bool ufs_crypto_check_len(UfsRequest *req, uint64_t len);
+diff --git a/include/block/ufs.h b/include/block/ufs.h
+--- a/include/block/ufs.h
++++ b/include/block/ufs.h
+@@ -46,8 +46,8 @@
+     uint32_t rsvd7[4];
+     uint32_t rsvd8[16];
+     uint32_t ccap;
+-    uint32_t cryptocap; /* the first one: no more are modelled */
+-    uint32_t rsvd9[126];
++    uint32_t cryptocap[2]; /* no more are modelled */
++    uint32_t rsvd9[125];
+     uint32_t config;
+     uint32_t rsvd10[3];
+     uint32_t rsvd11[28];

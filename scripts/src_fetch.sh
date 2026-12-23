@@ -83,6 +83,7 @@ for n in "${want[@]}"; do
                link qemu/hw/arm/msoc_mbox.c machine/hw/arm/msoc_mbox.c
                link qemu/hw/arm/msoc_pmu.c machine/hw/arm/msoc_pmu.c
                link qemu/hw/arm/msoc_ufs.c machine/hw/arm/msoc_ufs.c
+               link qemu/hw/arm/msoc_fmp_siv.c machine/hw/arm/msoc_fmp_siv.c
                link qemu/include/hw/arm/msoc.h machine/include/hw/arm/msoc.h
                link qemu/include/hw/arm/msoc_ufs.h machine/include/hw/arm/msoc_ufs.h ;;
     # upstream LK, base of the bootloader (S3b/S3c). Build: scripts/lk_build.sh

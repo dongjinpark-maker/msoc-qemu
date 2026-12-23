@@ -11,7 +11,7 @@ ADB="$ROOT/cf/arm64/bin/adb -s 127.0.0.1:6620"
 V=$ROOT/build/vts
 D=/data/local/tmp/vts
 tests=("$@")
-[ ${#tests[@]} -gt 0 ] || tests=($(cd $V && ls -1 | grep -E '^Vts' ))
+[ ${#tests[@]} -gt 0 ] || tests=($(cd $V && ls -1 | grep -E '^(Vts|vts_)' ))
 mkdir -p $V/results
 $ADB shell "su 0 mkdir -p $D" || exit 2
 for t in "${tests[@]}"; do

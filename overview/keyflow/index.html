@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FMP와 RPMB key 흐름</title>
-<meta name="claude:search" content="msoc QEMU 머신의 UFS에서 FMP(inline encryption) key와 RPMB key가 만들어지고, 이동하고, 쓰이는 과정을 단계별로 재생하는 페이지입니다. secure world, normal world, UFS hardware를 층으로 나눈 그림 위에서 key, 암호문, MAC, counter가 움직이고, 단계마다 평문 key가 어디에 있는지와 register, RPMB frame의 field 값을 보여 줍니다. sequence를 고르고 재생, 이전, 다음으로 넘깁니다. 빨간색이 평문 key인 기술 설명용 animation입니다.">
+<meta name="claude:search" content="msoc QEMU 머신의 UFS에서 FMP(inline encryption)의 HW-wrapped key와 RPMB key가 만들어지고, 이동하고, 쓰이는 과정을 단계별로 재생하는 페이지입니다. secure world, normal world, UFS hardware를 층으로 나눈 그림 위에서 key, 암호문, MAC, counter가 움직이고, 단계마다 평문 key가 어디에 있는지와 register, RPMB frame의 field 값을 보여 줍니다. sequence를 고르고 재생, 이전, 다음으로 넘깁니다. 빨간색이 평문 key인 기술 설명용 animation입니다.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
 <style>
@@ -138,28 +138,30 @@ dt{font-weight:800;margin-bottom:2px}dd{margin:0;color:var(--mute)}
 <section class="facts"><div class="wrap">
   <h2>실제 제품과 다른 점</h2>
   <dl>
-    <div><dt>FMP는 raw key mode</dt><dd>key 원본이 kernel memory에 있습니다. kernel에도 key를 보이지 않게 하는 HW-wrapped key는 구현하지 않았습니다.</dd></div>
+    <div><dt>wrapping key를 Trusty가 만듦</dt><dd>FMP TA가 만들어 FMP에 씁니다. 나중에 RoT sub-system으로 옮길 부분입니다.</dd></div>
     <div><dt>device key가 고정값</dt><dd>Trusty의 hwkey가 AOSP의 fake 구현이라 source에 적힌 값을 씁니다. OTP나 RoT 모델이 생기면 바꿀 부분입니다.</dd></div>
-    <div><dt>RPMB key를 Android 첫 부팅 때 기록</dt><dd>PROGRAM_KEY frame에는 key가 평문으로 들어갑니다. 제품에서는 보통 공장 단계에서 기록합니다.</dd></div>
+    <div><dt>RPMB key를 Android 첫 부팅 때 기록</dt><dd>PROGRAM_KEY frame에는 key가 평문으로 들어갑니다. Exynos의 LK는 RPMB가 key 없음(<code>0x0007</code>)으로 답하면 bootloader에서 기록합니다.</dd></div>
     <div><dt>RPMB 상태가 host 파일</dt><dd>key와 write counter가 <code>ufs_rpmb.img</code> 앞 4 KiB에 평문으로 있습니다. 기기를 새로 만들면 key도 새로 정해집니다.</dd></div>
-    <div><dt>FMP mode register의 offset</dt><dd>공개 source에는 이름만 있고 주소가 없습니다. <code>0xA000</code>은 모델이 정한 값입니다.</dd></div>
+    <div><dt>모델이 정한 FMP 부분</dt><dd>공개 source에는 driver가 쓰는 register와 blob의 배치만 있습니다. mode register의 offset <code>0xA000</code>, wrapping key page <code>0x38021000</code>, AES-256-GCM-SIV는 모델이 정했습니다.</dd></div>
   </dl>
-  <p class="note">순서, register, SMC 번호, frame 형식은 저장소의 코드(QEMU 모델, EL3_Monitor, kernel driver, Trusty storage app) 기준입니다. key, nonce, counter 값은 예시이고, 암호문과 MAC은 그 예시 key로 AES-256-XTS와 HMAC-SHA-256을 실제로 계산한 앞 6 byte입니다.</p>
+  <p class="note">순서, register, SMC 번호, frame 형식은 저장소의 코드(QEMU 모델, EL3_Monitor, kernel driver, FMP TA, Trusty storage app) 기준입니다. 난수, nonce, counter 값은 예시이고, 유도한 key와 blob, 암호문, MAC은 그 예시로 실제로 계산한 앞 6 byte입니다.</p>
 </div></section>
 
 <script>
 {
 /* ---- example values: ciphertext and MACs are computed from the sample keys ---- */
-const V={mk:"51 b6 09 4d 58 cd …",fk:"b2 26 83 90 a0 2f …",pt:"ec 95 88 eb 85 95 …",ct:"d1 b1 f1 72 46 02 …",dun:"0x2c4100000000",
+const V={mk:"21 8f d8 7b 6f 8b …",fk:"e5 c3 54 de fe a6 …",fs:"4a 3c 34 00 8e 64 …",mcl:"04 1e 0a 39 ed 8a …",pbk:"6a 3f 7e 03 91 13 …",iv:"a5 68 71 c7 ca 68 …",
+mlt:"c1 40 c3 7b 2e 8f …",me:"04 98 3b 60 22 f2 …",fe:"23 63 af 6c 8b 8f …",tag:"f9 ff 44 3f 46 4c …",me2:"bb 1a be 56 fc e1 …",meb:"05 98 3b 60 22 f2 …",
+pt:"ec 95 88 eb 85 95 …",ct:"92 68 1b 43 7c 33 …",dun:"0x2c4100000000",
 seed:"4f d6 80 0b 5d df …",rk:"fe a4 78 75 c1 ee …",m_seedw:"b7 ed 47 d2 2b 49 …",n1:"3e 9c c8 74 c4 3c …",m_seedr:"c4 3e 1c 0d af 3b …",
 plain:"50 49 4e 20 ec 83 …",enc:"93 1e e8 25 5c 5a …",m_w:"0a 7f df 51 f8 8d …",m_wr:"51 5b de 92 69 b7 …",enc_t:"6c 1e e8 25 5c 5a …",
 m_t:"3b 7d 4f f1 91 a8 …",n2:"7e 42 2b a9 d3 96 …",n3:"e1 29 f2 51 71 99 …",m_r:"cd 5b 8e a0 19 6c …"};
 
 /* ---- places: [id, name, sub, column span] by zone ---- */
 const MAPS={
-fmp:[["sec","Secure world","",[["el3","EL3_Monitor","SiP service (EL3)",1],["km","KeyMint","TEE 구성은 Trusty의 TA, VM 구성은 security VM 안",2]]],
- ["ns","Normal world","",[["drv","UFS driver","ufs-exynos, ufshcd",1],["kern","Kernel memory","f2fs, dm-default-key, blk-crypto",1],["vold","vold","user space",1]]],
- ["hw","UFS block"," · SoC 안",[["mode","FMP key mode","register 0x381BA000",1],["slot","Key slot 32개","HCI + 0x2000, 0x80씩",1],["xts","AES-256-XTS engine","4096 byte 단위",1]]],
+fmp:[["sec","Secure world","",[["el3","EL3_Monitor","SiP service (EL3)",1],["ta","FMP TA","Trusty. wrapping key 관리",1],["km","KeyMint","Trusty 또는 security VM",1]]],
+ ["ns","Normal world","",[["drv","UFS driver","ufs-exynos, fmp_kw",1],["kern","Kernel memory","f2fs, dm-default-key, blk-crypto",1],["vold","vold","user space",1]]],
+ ["hw","UFS block"," · SoC 안",[["mode","Key mode, wrapping key","0x381BA000, 0x38021000. secure만 씀",1],["slot","Key slot 32개","HCI + 0x2000, 0x80씩",1],["xts","AES-256-XTS engine","4096 byte 단위",1]]],
  ["dev","UFS device"," · SoC 밖",[["meta","/metadata partition","암호화하지 않음",1],["data","/data partition","userdata",2]]]],
 rpmb:[["sec","Secure world"," · Trusty",[["hwk","hwkey service","device key 보관",1],["app","storage app","RPMB frame을 만들고 검증",1],["cli","Gatekeeper, KeyMint","저장을 요청하는 app",1]]],
  ["ns","Normal world","",[["via","storageproxyd","/dev/sg1, UFS driver. frame을 전달만 함",2],["copy","남겨 둔 사본","normal world가 볼 수 있던 frame",1]]],
@@ -167,32 +169,45 @@ rpmb:[["sec","Secure world"," · Trusty",[["hwk","hwkey service","device key 보
 
 /* items: [kind, label, value]. step: t title, d text, h how (function, command), mv moves, s changed places, f fields */
 const K=(l,v)=>["key",l,v],W=(l,v)=>["wkey",l,v],D=(l,v)=>["data",l,v],E=(l,v)=>["enc",l,v],M=(l,v)=>["mac",l,v],C=(l,v)=>["ctl",l,v],X=(l,v)=>["no",l,v],N=l=>["nil",l];
-const mkS=K("metadata key",V.mk),fkS=K("파일 key",V.fk),RAW=C("raw key mode","1"),FULL={mode:[RAW],slot:[mkS,fkS],kern:[mkS,fkS],data:[E("/data block")],meta:[W("암호화된 key")]};
+const mkS=K("metadata key",V.mk),fkS=K("파일 key",V.fk),PBK=K("wrapping key",V.pbk),SEC=K("secret용 key"),NAME=K("파일 이름 key"),CLS=K("class key",V.mcl);
+const LT=W("저장용 blob",V.mlt),mW=W("metadata key blob",V.me),fW=W("파일 key blob",V.fe),WM=C("HW-wrapped mode","0"),BASE={mode:[WM,PBK],ta:[PBK,SEC]};
+const FULL={...BASE,slot:[mkS,fkS],kern:[mW,fW,NAME],data:[E("/data block")],meta:[W("암호화된 key")]};
 const DK=K("device key"),SK=K("storage 암호화 key"),RK=K("RPMB key",V.rk),dn=["app","via","chk"],up=["chk","via","app"];
 const frame=(t,o)=>[t,[["key / MAC (32)",o.m||"0",o.mk],["data (256)",o.d||"0",o.dk],["nonce (16)",o.n||"0"],["write counter (4)",o.c||"0"],["address (2)",o.a||"0"],["block count (2)",o.b||"0"],["result (2)",o.r||"0"],["request / response (2)",o.q]].filter(x=>x[1]!=="0")];
 
 const SEQ=[
-{id:"fmp-mode",m:"fmp",n:"key mode 선택",i:{mode:[C("HW-wrapped","0")],slot:[N("비어 있음")],meta:[W("암호화된 key")],data:[E("/data block")]},s:[
- {t:"reset 직후 상태",d:"FMP의 key mode는 reset 값이 HW-wrapped입니다. 이 mode의 slot은 software가 쓰는 key를 받지 않습니다.",h:"mode register reset 값 0",s:{}},
- {t:"driver가 EL3_Monitor에 raw key mode 요청",d:"UFS driver가 초기화하면서 SMC를 호출합니다. 넘기는 것은 mode 번호뿐이고 key는 없습니다.",h:"exynos_ufs_fmp_init() → SMC",mv:[["drv","el3",C("mode = 1")]],s:{el3:[C("요청","mode 1")]},
-  f:["SMC 인자",[["function","SMC_CMD_FMP 0x820018F1"],["x1","0"],["x2","0 (FMP_EMBEDDED)"],["x3","1 (KEYS_IN_KEYSLOT)"]]]},
- {t:"EL3_Monitor가 mode register 기록",d:"mode register는 secure 접근만 받습니다. EL3_Monitor가 1을 쓰고 다시 읽어 확인합니다.",h:"mmio_write_32(0x381BA000, 1), mmio_read_32()",mv:[["el3","mode",C("1")]],s:{mode:[RAW],el3:[C("확인","1")]}},
- {t:"slot이 key를 받는 상태로 변경",d:"이제 kernel이 slot에 raw key를 쓸 수 있습니다. slot은 아직 비어 있습니다.",h:"FMP mode → key slot",mv:[["mode","slot",C("software key 허용")]],s:{slot:[C("software key 허용"),N("비어 있음")],el3:[]}},
- {t:"driver가 self-test를 확인하고 기능 등록",d:"FMP의 self-test 결과를 읽고, key slot 32개와 AES-256-XTS를 block layer에 알립니다.",h:"FMP_SELFTESTSTAT0 → UFSHCD_CAP_CRYPTO",mv:[["xts","drv",C("self-test 완료")]],s:{drv:[C("slot 32개 등록")]}}]},
+{id:"fmp-mode",m:"fmp",n:"wrapping key 준비",i:{mode:[N("wrapping key 없음")],slot:[N("비어 있음")],meta:[W("암호화된 key")],data:[E("/data block")]},s:[
+ {t:"FMP TA가 wrapping key 생성",d:"Trusty가 시작할 때 FMP TA가 난수로 만듭니다. 부팅마다 새로 만들고 어디에도 저장하지 않습니다.",h:"난수: wrapping key 32 byte, IV 12 byte, secret용 key 32 byte",s:{ta:[PBK,SEC,C("IV",V.iv)]}},
+ {t:"FMP에 wrapping key 기록",d:"이 register는 secure world만 쓸 수 있고, 쓴 key는 다시 읽히지 않습니다. 마지막에 VALID를 켜고 읽어서 확인합니다.",h:"FMP TA의 MMIO 쓰기, page 0x38021000",mv:[["ta","mode",PBK]],s:{ta:[PBK,SEC],mode:[PBK,C("VALID","1")]},
+  f:["wrapping key page",[["KW_PBK0 ~ 7 (+0x00)",V.pbk,"key"],["KW_IV0 ~ 2 (+0x20)",V.iv],["KW_VALID (+0x30)","1"]]]},
+ {t:"driver가 HW-wrapped mode 요청",d:"UFS driver가 초기화하면서 SMC를 호출합니다. 넘기는 것은 mode 번호뿐이고 key는 없습니다.",h:"exynos_ufs_fmp_init() → SMC",mv:[["drv","el3",C("mode = 0")]],s:{el3:[C("요청","mode 0")]},
+  f:["SMC 인자",[["function","SMC_CMD_FMP 0x820018F1"],["x1","0"],["x2","0 (FMP_EMBEDDED)"],["x3","0 (HW-wrapped key)"]]]},
+ {t:"EL3_Monitor가 mode register 기록",d:"mode register도 secure 접근만 받습니다. 이 mode의 slot은 software가 쓴 평문 key를 받지 않습니다.",h:"mmio_write_32(0x381BA000, 0), mmio_read_32()",mv:[["el3","mode",C("0")]],s:{mode:[WM,PBK],el3:[C("확인","0")]}},
+ {t:"wrapping key가 있는지 확인",d:"EL3_Monitor는 VALID bit만 보고 답합니다. key 값은 다루지 않습니다. 아직 없으면 driver가 5초까지 다시 묻습니다.",h:"SMC_CMD_FMP_KW_SYSREG 0x820018B0 → 0",mv:[["mode","el3",C("VALID 1")],["el3","drv",C("있음")]],s:{el3:[],drv:[C("wrapping key 있음")]}},
+ {t:"driver가 self-test를 확인하고 기능 등록",d:"FMP의 self-test 결과를 읽고, key slot 32개와 AES-256-XTS, HW-wrapped key 지원을 block layer에 알립니다.",h:"FMP_SELFTESTSTAT0 → BLK_CRYPTO_KEY_TYPE_HW_WRAPPED",mv:[["xts","drv",C("self-test 완료")]],s:{drv:[C("slot 32개 등록")]}}]},
 
-{id:"fmp-key",m:"fmp",n:"key를 slot까지",i:{mode:[RAW],slot:[N("비어 있음")],meta:[W("암호화된 key","92 byte"),W("KeyMint key blob")],data:[E("/data block")]},s:[
- {t:"저장된 상태",d:"/data의 metadata key는 암호화된 채 /metadata에 있습니다. 이 key를 푸는 key도 KeyMint만 열 수 있는 blob입니다.",h:"/metadata/vold/metadata_encryption/key/",s:{},f:["저장된 파일",[["encrypted_key","nonce 12 + key 64 + tag 16 = 92 byte"],["keymaster_key_blob","KeyMint가 감싼 AES-256-GCM key"],["secdiscardable","16 KiB. hash가 key 사용 조건"]]]},
- {t:"vold가 암호화된 key를 읽음",d:"아직 평문 key는 어디에도 없습니다.",h:"KeyStorage::retrieveKey()",mv:[["meta","vold",W("암호화된 key, blob")]],s:{vold:[W("암호화된 key"),W("KeyMint key blob")]}},
- {t:"KeyMint에 복호화 요청",d:"keystore2를 거쳐 KeyMint로 blob과 암호문을 보냅니다. KeyMint(TEE 구성은 Trusty, VM 구성은 security VM)가 blob을 풀어 AES-GCM key를 얻고, 그 key로 암호문을 풉니다.",h:"IKeyMintDevice begin → finish (AES-256-GCM)",mv:[["vold","km",W("암호화된 key, blob")]],s:{km:[K("GCM key (blob에서)"),K("metadata key",V.mk)]}},
- {t:"평문 metadata key가 vold로",d:"이 시점부터 평문 key가 normal world에 있습니다. raw key mode에서는 피할 수 없는 구간입니다.",h:"64 byte = AES-256-XTS key 2개",mv:[["km","vold",mkS]],s:{km:[],vold:[mkS]}},
- {t:"vold가 kernel에 넘기고 사본 삭제",d:"dm-default-key table에 key를 실어 kernel에 넘깁니다. vold의 사본은 buffer를 해제할 때 지워집니다.",h:"DM_TABLE_LOAD: default-key, aes-xts-plain64, sector_size 4096",mv:[["vold","kern",mkS]],s:{kern:[mkS],vold:[]}},
- {t:"driver가 key를 slot에 기록",d:"첫 I/O 때 blk-crypto가 빈 slot을 고르고 driver가 register에 key를 씁니다. 활성화 bit가 있는 dword 16을 마지막에 씁니다.",h:"ufshcd_program_key()",mv:[["kern","drv",mkS],["drv","slot",mkS]],s:{slot:[mkS],drv:[C("slot 0 사용")]},
-  f:["x-CRYPTOCFG, slot 0 (HCI + 0x2000)",[["dword 16","0 (먼저 비활성화)"],["dword 0 ~ 15",V.mk,"key"],["dword 17","0"],["dword 16","CFGE = 1, CAPIDX = 0, data unit 4096"]]]},
- {t:"slot의 key는 다시 읽히지 않음",d:"slot을 읽으면 0이 나옵니다. software가 볼 수 있는 것은 key가 들어 있는지 여부(KEYVALID)뿐입니다.",h:"read HCI + 0x2000 → 0, KEYVALID (0x381BA00C) bit 0 = 1",mv:[["slot","drv",C("0x00000000")]],s:{drv:[C("읽은 값","0")]}},
- {t:"파일 내용의 key도 같은 길로",d:"vold가 DE, CE key를 같은 방식으로 풀어 넘기면 fscrypt가 파일 key를 유도해 다른 slot에 넣습니다. CE key는 PIN 입력 뒤에만 풀립니다.",h:"FS_IOC_ADD_ENCRYPTION_KEY → HKDF-SHA512 → slot 1",mv:[["vold","kern",K("CE / DE key")],["kern","drv",fkS],["drv","slot",fkS]],s:{kern:[mkS,K("CE / DE key"),fkS],slot:[mkS,fkS],drv:[C("slot 1 사용")]}}]},
+{id:"fmp-make",m:"fmp",n:"첫 부팅: key 만들기",i:{...BASE,slot:[N("비어 있음")],meta:[N("비어 있음")],data:[N("비어 있음")]},s:[
+ {t:"vold가 key 생성을 요청",d:"fstab에 wrappedkey가 있으면 vold는 key를 직접 만들지 않습니다. kernel을 거쳐 FMP TA에 맡깁니다.",h:"ioctl BLKCRYPTOGENERATEKEY → fmp_kw.ko → TIPC",mv:[["vold","drv","ta",C("GENERATE")]],s:{ta:[PBK,SEC,C("요청","GENERATE")]}},
+ {t:"FMP TA가 class key 생성",d:"난수 32 byte입니다. 실제로 쓰는 key는 모두 여기서 유도합니다. 이 값은 TA 밖으로 나가지 않습니다.",h:"RAND_bytes(32)",s:{ta:[PBK,SEC,CLS]}},
+ {t:"저장용 blob으로 감싸서 반환",d:"device key에서 유도한 key로 암호화합니다. 재부팅한 뒤에도 같은 key를 유도하므로 다시 풀 수 있습니다.",h:"hwkey_derive() → AES-256-GCM",mv:[["ta","drv","vold",LT]],s:{ta:[PBK,SEC],vold:[LT]},
+  f:["저장용 blob (64 byte)",[["version (4)","1"],["nonce (12)","난수"],["암호화된 class key (32)",V.mlt],["tag (16)","version까지 함께 인증"]]]},
+ {t:"KeyMint key로 한 번 더 암호화해 저장",d:"vold가 key를 저장하는 방식은 다른 key와 같습니다. 이미 암호화된 blob을 KeyMint가 한 번 더 암호화합니다.",h:"/metadata/vold/metadata_encryption/key/",mv:[["vold","km",LT],["km","vold",W("암호화된 key")],["vold","meta",W("암호화된 key","92 byte")]],s:{vold:[],meta:[W("암호화된 key","92 byte"),W("KeyMint key blob")]}}]},
+
+{id:"fmp-key",m:"fmp",n:"key를 slot까지",i:{...BASE,slot:[N("비어 있음")],meta:[W("암호화된 key","92 byte"),W("KeyMint key blob")],data:[E("/data block")]},s:[
+ {t:"vold가 저장된 key를 읽음",d:"부팅할 때마다 하는 일입니다. /metadata에는 두 번 암호화된 key가 있습니다.",h:"KeyStorage::retrieveKey()",mv:[["meta","vold",W("암호화된 key, blob")]],s:{vold:[W("암호화된 key"),W("KeyMint key blob")]},f:["저장된 파일",[["encrypted_key","nonce 12 + 저장용 blob 64 + tag 16 = 92 byte"],["keymaster_key_blob","KeyMint가 감싼 AES-256-GCM key"],["secdiscardable","16 KiB. hash가 key 사용 조건"]]]},
+ {t:"KeyMint가 바깥 암호화를 풂",d:"나온 것은 평문 key가 아니라 저장용 blob입니다. KeyMint도 평문 key를 보지 못합니다.",h:"IKeyMintDevice begin → finish (AES-256-GCM)",mv:[["vold","km",W("암호화된 key, blob")],["km","vold",LT]],s:{vold:[LT]}},
+ {t:"FMP TA가 저장용 blob을 풂",d:"class key를 얻고, 거기서 inline key 64 byte와 software secret 32 byte를 유도합니다.",h:"ioctl BLKCRYPTOPREPAREKEY → AES-256-CMAC KDF",mv:[["vold","drv","ta",LT]],s:{ta:[PBK,SEC,CLS,mkS]}},
+ {t:"이번 부팅용 blob으로 감싸서 반환",d:"앞부분은 FMP가, 뒷부분은 FMP TA가 풉니다. wrapping key가 부팅마다 바뀌므로 이 blob은 다음 부팅에 쓸 수 없습니다.",h:"AES-256-GCM-SIV",mv:[["ta","drv","vold",mW]],s:{ta:[PBK,SEC],vold:[mW]},
+  f:["부팅용 blob (128 byte)",[["암호화된 XTS key (64)",V.me],["tag (16)",V.tag],["암호화된 software secret (32)","FMP TA만 풂"],["tag (16)","앞의 80 byte까지 함께 인증"]]]},
+ {t:"vold가 kernel에 넘김",d:"dm-default-key table에 blob을 싣습니다. kernel memory에 있는 것은 암호화된 key입니다.",h:"DM_TABLE_LOAD: default-key, aes-xts-plain64, sector_size 4096, wrappedkey_v0",mv:[["vold","kern",mW]],s:{kern:[mW],vold:[]}},
+ {t:"driver가 blob을 FMP에 기록",d:"첫 I/O 때 blk-crypto가 빈 slot을 고릅니다. driver는 blob의 앞 80 byte를 쓰고 unwrap을 시작시킵니다.",h:"exynos_ufs_fmp_keyslot_program()",mv:[["kern","drv",mW],["drv","slot",mW]],s:{slot:[mW],drv:[C("slot 0 사용")]},
+  f:["FMP register, slot 0",[["SECUREKEY 0x381B8000","암호화된 XTS key 64 byte"],["TAG 0x381B8040",V.tag],["KW_CONTROL 0x381BA008","bit 0 = 1 (unwrap)"]]]},
+ {t:"FMP가 key를 풀어 slot에 넣음",d:"tag가 맞으면 KEYVALID가 켜지고, driver가 slot을 활성화합니다. software는 key가 들어 있는지만 알 수 있습니다.",h:"KEYVALID (0x381BA00C) bit 0 = 1 → CFGE = 1",mv:[["mode","slot",PBK],["slot","drv",C("KEYVALID 1")]],s:{slot:[mkS]}},
+ {t:"파일 내용의 key도 같은 길로",d:"vold가 DE, CE key도 부팅용 blob으로 바꿔 fscrypt에 넘깁니다. CE key는 PIN 입력 뒤에만 풀립니다.",h:"FS_IOC_ADD_ENCRYPTION_KEY (HW_WRAPPED) → slot 1",mv:[["vold","kern",fW],["kern","drv",fW],["drv","slot",fW]],s:{kern:[mW,fW],slot:[mkS,fkS],drv:[C("slot 1 사용")]}},
+ {t:"파일 이름 key는 kernel이 가짐",d:"파일 이름은 kernel이 CPU로 암호화합니다. fscrypt가 FMP TA에서 software secret을 받아 이름용 key를 유도합니다. 이 값으로 파일 내용의 key를 알아낼 수는 없습니다.",h:"derive_sw_secret → HKDF-SHA512 → AES-256-HCTR2",mv:[["kern","drv","ta",fW],["ta","drv","kern",K("software secret",V.fs)]],s:{kern:[mW,fW,NAME]}}]},
 
 {id:"fmp-write",m:"fmp",n:"/data에 쓰기",i:FULL,s:[
- {t:"app이 파일을 씀",d:"page cache에는 평문이 있습니다. f2fs가 I/O에 파일 key와 data unit number(DUN)를 붙입니다.",h:"DUN = (inode 번호 << 32) | 파일 안의 block 번호",s:{kern:[mkS,fkS,D("파일 data",V.pt)]}},
+ {t:"app이 파일을 씀",d:"page cache에는 평문이 있습니다. f2fs가 I/O에 파일 key와 data unit number(DUN)를 붙입니다.",h:"DUN = (inode 번호 << 32) | 파일 안의 block 번호",s:{kern:[mW,fW,NAME,D("파일 data",V.pt)]}},
  {t:"driver가 descriptor 작성",d:"key가 들어 있는 slot 번호와 DUN을 descriptor에 적습니다. descriptor에 key는 없습니다.",h:"ufshcd_prepare_req_desc_hdr_crypto()",mv:[["kern","drv",C("slot 1, DUN")]],s:{drv:[C("descriptor","slot 1")]},
   f:["UTP transfer request descriptor",[["CE (crypto enable)","1"],["CCI (slot 번호)","1"],["DUN",V.dun],["PRDT","평문이 있는 page의 주소"]]]},
  {t:"doorbell",d:"engine이 descriptor를 가져가 slot 번호와 DUN을 읽습니다.",h:"UTRLDBR",mv:[["drv","xts",C("slot 1, DUN")]],s:{xts:[C("slot 1, DUN")]}},
@@ -204,21 +219,23 @@ const SEQ=[
  {t:"driver가 같은 slot과 DUN으로 요청",d:"쓸 때와 같은 key와 DUN이어야 원래 data가 나옵니다.",h:"SCSI READ + CCI 1 + DUN",mv:[["drv","xts",C("slot 1, DUN")]],s:{drv:[C("descriptor","slot 1")],xts:[C("slot 1, DUN")]},f:["UTP transfer request descriptor",[["CE (crypto enable)","1"],["CCI (slot 번호)","1"],["DUN",V.dun],["PRDT","평문을 받을 page의 주소"]]]},
  {t:"flash에서 암호문이 올라옴",d:"device에서 host controller까지는 암호문입니다.",h:"4096 byte",mv:[["data","xts",E("암호문",V.ct)]],s:{xts:[C("slot 1, DUN"),E("암호문",V.ct)]}},
  {t:"slot의 key로 복호화",d:"engine이 slot 1의 key로 풉니다. CPU는 관여하지 않습니다.",h:"AES-256-XTS, tweak = DUN",mv:[["slot","xts",fkS]],s:{xts:[C("slot 1, DUN"),fkS,D("파일 data",V.pt)]},f:["4096 byte block 하나",[["암호문",V.ct,"data"],["tweak (DUN)",V.dun],["평문",V.pt,"data"]]]},
- {t:"평문을 DMA로 memory에",d:"page cache에 평문이 놓이고 app이 읽습니다.",h:"PRDT가 가리키는 page",mv:[["xts","kern",D("파일 data",V.pt)]],s:{xts:[],kern:[mkS,fkS,D("파일 data",V.pt)],drv:[C("완료","OCS 0")]}}]},
+ {t:"평문을 DMA로 memory에",d:"page cache에 평문이 놓이고 app이 읽습니다.",h:"PRDT가 가리키는 page",mv:[["xts","kern",D("파일 data",V.pt)]],s:{xts:[],kern:[mW,fW,NAME,D("파일 data",V.pt)],drv:[C("완료","OCS 0")]}}]},
 
-{id:"fmp-refuse",m:"fmp",n:"거부와 reset",i:{mode:[C("HW-wrapped","0")],slot:[N("비어 있음")],kern:[mkS],data:[E("/data block")],meta:[W("암호화된 key")]},s:[
- {t:"normal world가 mode를 직접 바꾸려 함",d:"non-secure 쓰기는 무시되고 mode는 그대로입니다.",h:"non-secure write 0x381BA000 → 무시",mv:[["drv","mode",C("mode = 1")]],s:{mode:[C("HW-wrapped","0"),X("쓰기 무시")]}},
- {t:"SMC 없이 slot에 key를 씀",d:"HW-wrapped mode에서는 software가 쓴 key를 받지 않습니다. KEYVALID는 0입니다.",h:"KEYVALID bit 0 = 0",mv:[["drv","slot",mkS]],s:{slot:[X("key 거부"),N("비어 있음")],mode:[C("HW-wrapped","0")]}},
- {t:"빈 slot을 가리킨 I/O는 실패",d:"평문이 그대로 나가지 않고 오류로 끝납니다. 실제 driver는 SMC가 실패하면 FMP를 쓰지 않고, kernel이 software로 암호화합니다.",h:"OCS = INVALID_CRYPTO_CONFIG",mv:[["drv","xts",C("slot 0, DUN")],["xts","drv",X("INVALID_CRYPTO_CONFIG")]],s:{drv:[X("I/O 오류")]}},
- {t:"정상 상태에서 controller reset",d:"raw key mode로 동작하던 중에 reset이 일어난 경우입니다. HCE가 1에서 0이 되면 slot의 key가 모두 지워집니다.",h:"HCE 1 → 0",mv:[["drv","slot",C("reset")]],s:{mode:[RAW],slot:[N("모두 지워짐")],drv:[C("controller reset")]}},
- {t:"kernel이 key를 다시 기록",d:"kernel memory의 key로 slot을 다시 채웁니다. key 원본이 kernel에 남아 있어야 하는 이유입니다.",h:"blk_crypto_reprogram_all_keys()",mv:[["kern","drv",mkS],["drv","slot",mkS]],s:{slot:[mkS],drv:[C("slot 0 복구")]}}]},
+{id:"fmp-refuse",m:"fmp",n:"거부와 reset",i:FULL,s:[
+ {t:"normal world가 wrapping key를 쓰려 함",d:"wrapping key page와 mode register는 secure 접근만 받습니다. non-secure 쓰기는 무시되고, 이 page를 읽으면 0이 나옵니다.",h:"non-secure write 0x38021000 → 무시",mv:[["drv","mode",K("다른 key")]],s:{mode:[WM,PBK,X("쓰기 무시")]}},
+ {t:"blob을 1 bit 바꿔서 넣음",d:"tag가 맞지 않아 FMP가 key를 받지 않습니다. 그 key를 쓰는 I/O는 오류로 끝나고, 그 slot에 이전 key가 있었다면 driver가 되돌립니다.",h:"TAGABORT (0x381BA010) bit 2 = 1, KEYVALID bit 2 = 0",mv:[["kern","drv",W("바뀐 blob",V.meb)],["drv","slot",W("바뀐 blob",V.meb)]],s:{mode:[WM,PBK],slot:[mkS,fkS,X("slot 2: tag 불일치")]},
+  f:["blob 비교",[["원래 blob",V.me],["바뀐 blob",V.meb],["결과","tag 불일치, slot은 빈 채로 유지"]]]},
+ {t:"지난 부팅의 blob을 넣음",d:"wrapping key가 부팅마다 다르므로 풀리지 않습니다. kernel memory의 blob을 복사해 두어도 재부팅한 뒤에는 쓸 수 없습니다.",h:"FMP와 FMP TA 모두 거부",mv:[["kern","drv",W("지난 부팅의 blob",V.me2)],["drv","slot",W("지난 부팅의 blob",V.me2)]],s:{slot:[mkS,fkS,X("slot 2: tag 불일치")]},
+  f:["같은 metadata key의 blob",[["이번 부팅",V.me],["지난 부팅",V.me2]]]},
+ {t:"controller reset",d:"HCE가 1에서 0이 되면 slot의 key가 모두 지워집니다. wrapping key는 system reset 때까지 남습니다.",h:"HCE 1 → 0",mv:[["drv","slot",C("reset")]],s:{slot:[N("모두 지워짐")],drv:[C("controller reset")]}},
+ {t:"kernel이 blob을 다시 기록",d:"kernel memory의 blob을 다시 쓰면 FMP가 풀어서 slot에 넣습니다. kernel에 평문 key가 없어도 복구됩니다.",h:"blk_crypto_reprogram_all_keys()",mv:[["kern","drv",mW],["drv","slot",mW],["mode","slot",PBK]],s:{slot:[mkS,fkS],drv:[C("slot 0, 1 복구")]}}]},
 
 {id:"rpmb-first",m:"rpmb",n:"첫 부팅: key 만들기",i:{hwk:[DK],kreg:[N("key 없음")],chk:[C("write counter","0")],blk:[N("block 0 비어 있음")]},s:[
  {t:"storage app이 block 0을 읽음",d:"block 0은 RPMB key의 seed를 두는 자리입니다. 이 읽기로 key가 이미 있는지 알 수 있습니다.",h:"rpmb_read_no_mac(block 0)",mv:[[...dn,C("READ block 0")]],s:{chk:[C("write counter","0"),C("READ 요청")]},f:frame("요청 frame",{n:V.n1,b:"1",q:"0x0004 READ"})},
  {t:"장치가 key 없음으로 응답",d:"key를 쓴 적이 없는 장치이므로 읽기가 실패합니다. storage app은 key를 새로 만듭니다.",h:"result 0x0007",mv:[[...up,X("0x0007 key 없음")]],s:{app:[X("0x0007 key 없음")],chk:[C("write counter","0")]},f:frame("응답 frame",{n:V.n1,b:"1",r:"0x0007 NO_KEY",q:"0x0400"})},
  {t:"난수 seed 생성",d:"seed는 비밀이 아닙니다. 나중에 RPMB에 그대로 저장합니다.",h:"RAND_bytes(32)",s:{app:[C("seed",V.seed)]}},
  {t:"hwkey가 RPMB key를 유도",d:"device key와 seed가 모두 있어야 같은 key가 나옵니다. device key는 hwkey service 밖으로 나가지 않습니다.",h:"hwkey_derive(): HKDF-SHA256",mv:[["app","hwk",C("seed",V.seed)],["hwk","app",RK]],s:{app:[C("seed",V.seed),RK]},f:["HKDF-SHA256",[["입력 key","device key","key"],["salt","storage app의 UUID"],["info","고정 prefix 32 byte + block 0 내용(seed)"],["출력의 앞 32 byte",V.rk,"key"]]]},
- {t:"PROGRAM_KEY frame 전송",d:"이 frame에는 key가 평문으로 들어 있고 normal world를 지나갑니다. 장치마다 한 번뿐인 구간이고, 제품에서는 보통 공장에서 처리합니다.",h:"SECURITY PROTOCOL OUT (0xB5), 512 byte",mv:[[...dn,RK]],s:{via:[RK],chk:[C("write counter","0"),RK]},f:frame("요청 frame",{m:V.rk,mk:"key",q:"0x0001 PROGRAM_KEY"})},
+ {t:"PROGRAM_KEY frame 전송",d:"이 frame에는 key가 평문으로 들어 있고 normal world를 지나갑니다. 장치마다 한 번뿐인 구간입니다. Exynos의 LK는 이 일을 Android보다 앞서 bootloader에서 합니다.",h:"SECURITY PROTOCOL OUT (0xB5), 512 byte",mv:[[...dn,RK]],s:{via:[RK],chk:[C("write counter","0"),RK]},f:frame("요청 frame",{m:V.rk,mk:"key",q:"0x0001 PROGRAM_KEY"})},
  {t:"장치가 key를 저장",d:"key 영역은 한 번만 쓸 수 있고 읽는 명령은 없습니다. 이후로 양쪽이 같은 key를 가집니다.",h:"result 0x0000",mv:[["chk","kreg",RK],[...up,C("0x0000 성공")]],s:{kreg:[RK],via:[],chk:[C("write counter","0")]},f:frame("응답 frame (RESULT_READ 뒤)",{r:"0x0000 OK",q:"0x0100"})},
  {t:"seed를 block 0에 기록",d:"counter를 읽은 뒤, 새 key로 MAC을 붙여 씁니다. 저장하는 것은 RPMB key가 아니라 seed입니다.",h:"WRITE, 한 block",mv:[[...dn,C("seed + MAC")],["chk","blk",C("seed",V.seed)]],s:{blk:[C("block 0: seed",V.seed)],chk:[C("write counter","1")]},f:frame("요청 frame",{m:V.m_seedw,mk:"mac",d:V.seed,c:"0",b:"1",q:"0x0003 WRITE"})}]},
 
@@ -279,7 +296,8 @@ function fill(s,mark){
     el(id).querySelector(".its").innerHTML=now.map(x=>chip(x,mark&&!old.includes(x.join("|"))?"new":"")).join("")}
   shown=s;
   const cells=[["Normal world",["ns"]],["Secure world",["sec"]],["UFS",["hw","dev"]]].map(([t,zs])=>{
-    const a=zones().filter(z=>zs.includes(z[0])).flatMap(z=>z[3]).filter(p=>(s[p[0]]||[]).some(x=>x[0]==="key")).map(p=>p[1].replace(/ 32개/,""));
+    const a=zones().filter(z=>zs.includes(z[0])).flatMap(z=>z[3]).map(p=>[p,(s[p[0]]||[]).filter(x=>x[0]==="key").map(x=>x[1])]).filter(x=>x[1].length)
+      .map(([p,k])=>p[0]==="mode"?"FMP wrapping key register":p[1].replace(/ 32개/,"")+(t[0]==="N"?` (${k.join(", ")})`:""));
     return `<div><b>${t}</b><span class="${a.length&&t[0]==="N"?"hot":""}">${a.join(", ")||"없음"}</span></div>`});
   $("where").innerHTML="<b>평문 key가 있는 곳</b>"+cells.join("");
 }

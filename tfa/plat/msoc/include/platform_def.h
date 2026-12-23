@@ -294,6 +294,8 @@
 #define MSOC_TZPC_UFS_NONSECURE		BIT_32(0)
 /* FMP: which keys the key slots take, 0 wrapped by hardware (out of reset), 1 raw */
 #define MSOC_UFS_FMP_KWMODE		0x381BA000
+/* bit 0: FMP has a wrapping key. The FMP trusted app sets it */
+#define MSOC_UFS_KW_VALID		0x38021030
 
 /*
  * GIC related constants

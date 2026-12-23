@@ -89,6 +89,10 @@ MODULES += $(MSOC_TRUSTY_PROJECT_DIR)/msoc-selftest
 # VirtioVsockOverVirtioMsgFFATargetTest does against the TEE.
 TRUSTY_BUILTIN_USER_TASKS += trusty/user/base/lib/tipc/test/srv
 
+# FMP trusted app: wrapping keys of the UFS inline encryption, for Android's hardware-wrapped
+# keys. Its registers are a device region in msoc-hafnium/{trusty,tos_fw_config}.dts.
+TRUSTY_BUILTIN_USER_TASKS += $(realpath $(MSOC_TRUSTY_PROJECT_DIR)/../app/fmp)
+
 # Hafnium for msoc: GICv3 and console UART of the machine, loaded at the start of the
 # secure OS memory (tfa/plat/msoc/include/platform_def.h: SEC_DRAM_BASE)
 HAFNIUM_PLATFORM := secure_qemu_aarch64

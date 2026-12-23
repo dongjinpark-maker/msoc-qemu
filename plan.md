@@ -526,7 +526,20 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
   - 한도를 넘은 측정: VM 구성의 새 기기에서 첫 KeyMint 측정이 170.8 ms(한도 170)였다. 바로 이어 잰 120회의 중앙값은 111 ~ 128 ms다. 12-22 밤에는 KeyMint 580 ms(TEE), key 5개에 111초, FMP를 켠 부팅만 60초 느린 결과가 있었다. host에서 다른 작업이 끝난 뒤에는 번갈아 재부팅 6회, key 400개로도 재현되지 않았다. 원인을 따로 확인한 것은 아니다.
 - **알아 둘 것**: UFS는 sector가 4096 byte라 wrapper가 overlay의 GPT를 다시 쓴다. RPMB 명령은 `CAP_SYS_RAWIO`가 필요하다. kernel은 HCE를 올리기 전에 key slot을 쓰므로 slot은 HCE가 내려갈 때 지운다. virtio로 돌아가려면 `config.sh`의 `STORAGE_SELECT=virtio`.
 - **시험**: `scripts/ufs_test.sh`(기기 없이), `scripts/msoc_tamper_test.sh`(UFS와 flash), `scripts/regress.sh`.
-- **남은 것**: MCQ와 queue별 SPI(5단계), 정리(6단계). HW-wrapped key는 승인 전.
+- **남은 것**: MCQ와 queue별 SPI(5단계), 정리(6단계).
+
+### 2026-12-23 — FMP의 HW-wrapped key: Trusty의 FMP TA, AOSP `wrappedkey`
+
+사용자 지시: "wrapping key를 설정하는 부분은 Trusty에 FMP TA를 만들어서 수행하자. 이건 결국은 RoT로 옮길거야", "HW-wrapped key 동작은 AOSP 표준에 따르도록 하자". 계획과 검토(Astra 6.3, Fable 5.2) `reports/fmp_wrapped_key_plan.md`, 구성 `architecture.md` 3절.
+
+- **한 것**: FMP의 unwrap과 wrapping key register(`msoc_ufs.c`, `msoc_fmp_siv.c`, QEMU patch `0018`), FMP TA(`trusty/app/fmp`), TIPC client(`modules/fmp_kw`), UFS driver의 key 생성·준비 함수, `wrappedkey` fstab(`fstab.msoc.ufs`). 다른 root of trust는 그대로다.
+- **결과**: 두 구성 모두 Home까지 뜨고, `/data`의 metadata key와 파일 내용 key의 평문이 normal world에 없다.
+  - guest의 normal world RAM 4 GiB에서 slot에 든 key 4개를 검색: wrapped 0건(TEE, VM 구성 각각), 같은 검색이 raw key에서는 16건.
+  - VTS `vts_kernel_encryption_test` 27개 통과. HW-wrapped 시험(`TestHwWrappedKey`, `kHwWrapped` 4개, `TestHwWrappedKeyCorruption`)이 실행됐다. 건너뛴 6개는 이전 방식(`wrappedkey_v0`)용이다.
+  - `regress.sh sanity` 두 구성 통과, PIN을 건 재부팅 3회씩 정상.
+  - 부팅(TEE 구성, 재부팅 3회): launcher까지 wrapped 187 ~ 192초, raw 180 ~ 194초. zygote까지 36.5 ~ 37.0초, 36.3 ~ 37.4초. 차이를 말할 수 없는 범위다.
+  - TA 없는 firmware: `FMP has no wrapping key: -11`을 남기고 recovery로 간다. `STORAGE_SELECT=virtio`는 이전과 같이 부팅한다.
+- **알아 둘 것**: 파일 이름 key는 kernel memory에 있다(AOSP의 표준 동작). storage 종류나 key 방식을 바꾸면 기기를 새로 만들어야 한다. `sda`, `sdb`의 순서는 부팅마다 다를 수 있어 시험은 unit 번호로 disk를 찾는다. Trusty project의 app 목록만 바꾸면 make가 다시 link하지 않으므로 `lk.elf`를 지우고 빌드한다.
 
 ## 5. 현재 상태와 다음 할 일
 
@@ -542,7 +555,7 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
   | (없음) | EL3_Monitor만 | S3f까지의 구성 |
 
   값을 바꾸면 기기를 내린 뒤 다시 빌드하고 다시 띄운다. `MACHINE_SELECT=virt`로 바꾸면 S3d 구성이다.
-- **기기 상태** (2026-12-23 00:40): 기기가 떠 있다(12-23 00:22에 새로 만듦, security VM 구성, UFS boot unit으로 부팅, attestation key 넣고 재부팅함, vCPU 8개). 이미지 셋은 둘 다 UFS 4단계의 것이라 다시 빌드하지 않고 바꿀 수 있다.
+- **기기 상태** (2026-12-23 11:20): 기기가 떠 있다(12-23 11:01에 새로 만듦, security VM 구성, UFS, HW-wrapped key, attestation key 넣고 재부팅함, vCPU 8개). 이미지 셋은 둘 다 wrapped key용이라 다시 빌드하지 않고 바꿀 수 있다.
   - VM 구성(`build/android-secvm`): `MSOC_TRUSTY_HALS_OUT=$PWD/build/android-secvm scripts/s1_launch.sh`
   - TEE 구성(`build/android-trusty`, 기본): `scripts/s1_launch.sh`
   - 새 기기마다 `scripts/attestation_provision.sh` 뒤 `adb reboot`. 내릴 때 상태를 남기려면 `cvd stop`, 올릴 때는 만들 때와 같은 flag를 준 `cvd start`(4절 "부팅 시간 확인과 `cvd start`").
@@ -689,11 +702,13 @@ cvd fleet                       # 기기 상태
 - `machine/`: QEMU 머신 소스(`hw/arm/msoc.c`, UFS block `msoc_ufs.c`, sub-system 모델 `msoc_subsys.c`, `msoc_mbox.c`, `msoc_pmu.c`, `include/hw/arm/msoc.h`). `src/qemu` 안으로 symlink
 - `subsys/esca/`: always-on sub-system(APM0, ASM)의 ESCA firmware. `scripts/esca_fw_build.sh`
 - `tests/ufs/`: UFS 시험의 init(`scripts/ufs_test.sh`)
+- `tests/fmp/`: HW-wrapped key 시험. register 순서(`fmp_regs_test.py`), 기기에서 key ioctl부터 FMP까지(`fmp_kw_device_test.py`, `fmp_kw_test.c`), key 형식의 host 구현(`fmp_kw.py`)
+- `trusty/app/`: Trusty app 소스. `fmp`(FMP의 wrapping key와 `/data`의 wrapped key)
 - `tests/subsys/`: sub-system 모델과 ESCA firmware의 qtest(`scripts/subsys_test.sh`)
 - `tfa/`: TF-A 플랫폼(`plat/msoc`). `src/tfa` 안으로 symlink
 - `trusty/project/`: Hafnium 구성용 Trusty project 파일(`msoc-trusty-hafnium.mk`, `src/trusty` 안으로 symlink)과 Trusty를 partition으로 쓸 때의 manifest(`msoc-hafnium/`), Trusty image에 들어가는 부팅 자가 시험 module(`msoc-selftest/`)
 - `secure/testsp/`: Hafnium 아래에서 도는 test partition(소스, manifest)
-- `modules/<name>/`: kernel module 소스(`Kbuild` 포함) 또는 `module.conf`(kernel tree의 driver를 module로 빌드, 의존 관계). `msoc_test`(sample), `arm_ffa`(kernel의 FF-A driver), `msoc_ffa_test`(test partition의 FF-A client), `msoc_trusty_test`(Trusty partition의 FF-A client), `trusty`(Trusty의 Linux driver. 소스는 `src/kernel/trusty-modules`, `module.conf`의 `EXT_SRC`), `esca`(ESCA driver), `ufs_exynos`(UFS host driver와 FMP), `sg`(kernel tree의 SCSI generic driver. RPMB용)
+- `modules/<name>/`: kernel module 소스(`Kbuild` 포함) 또는 `module.conf`(kernel tree의 driver를 module로 빌드, 의존 관계). `msoc_test`(sample), `arm_ffa`(kernel의 FF-A driver), `msoc_ffa_test`(test partition의 FF-A client), `msoc_trusty_test`(Trusty partition의 FF-A client), `trusty`(Trusty의 Linux driver. 소스는 `src/kernel/trusty-modules`, `module.conf`의 `EXT_SRC`), `esca`(ESCA driver), `ufs_exynos`(UFS host driver와 FMP), `fmp_kw`(FMP TA의 client), `msoc_fmp_test`(Trusty 없는 시험 머신에서 wrapping key를 넣음), `sg`(kernel tree의 SCSI generic driver. RPMB용)
 - `android/odm-trusty/`: KeyMint, Gatekeeper를 Trusty로 돌릴 때 odm partition에 넣는 파일(init rc, SELinux label, device node 권한). `scripts/trusty_hals_build.sh`가 쓴다
 - `apps/<name>/`: test program 소스. 같은 이름의 module이 있으면 그 디렉터리의 header를 같이 쓴다
 - `patches/`: `src/` 아래 upstream 트리에 적용하는 패치(`patches/<name>/*.patch`). `patches/trusty-external-hafnium/`은 `src/trusty/external/hafnium`에 적용한다(`scripts/trusty_fetch.sh`). `patches/kernel-trusty-modules/`는 `src/kernel/trusty-modules`에(`scripts/kernel_fetch.sh`), `patches/qemu/`는 `src/qemu`에(`scripts/src_fetch.sh`) 적용한다

@@ -17,6 +17,9 @@
 #                     (boot image v4, type dlkm, name "msoc_dlkm") with
 #                       lib/modules/<the .ko files>
 #                       lib/modules/modules.load, modules.dep   the stock lists + these modules
+#                       first_stage_ramdisk/system/etc/fstab.msoc.ufs   the fstab for wrapped keys
+#                                                     (scripts/fstab_ufs.sh; used when
+#                                                     scripts/s1_launch.sh selects it)
 #                     The bootloader hands every fragment to the kernel, the kernel unpacks
 #                     them in order, so the two lists of the fragment replace the stock ones.
 #                     First-stage init loads what modules.load names, in that order.
@@ -28,7 +31,8 @@
 #                     refuses --vendor_boot_image unless a kernel and an initramfs are given
 #                     as well, so the images are not passed as flags.)
 #   autoload.conf     what the image holds, which firmware it needs (AUTOLOAD_NEEDS of the
-#                     module.conf files), the hashes of the two images
+#                     module.conf files), which keys the UFS driver takes, the hashes of the
+#                     two images
 #   inputs.txt        what the set was made from: module selection and configuration, hashes
 #                     of the stock images, the key, this script and the .ko files. --check
 #                     makes the list again and compares.
@@ -50,6 +54,7 @@ CF=$ROOT/cf/arm64
 OUT=${MSOC_ANDROID_OUT:-$ROOT/build/android}
 KEY=$ROOT/src/avb/test/data/testkey_rsa4096.pem
 FRAG_NAME=msoc_dlkm
+FSTAB=first_stage_ramdisk/system/etc/fstab.cf.f2fs.hctr2     # of the stock vendor ramdisk
 
 VBMETA_SIZE=65536      # what cvd pads a vbmeta image to
 die() { echo "$*" >&2; exit 1; }
@@ -131,7 +136,7 @@ inputs() {
   printf '%s' "$cfg"
   echo "cf/arm64 entries: $(ls $CF | paste -sd' ')"
   ( cd $ROOT && sha256sum cf/arm64/vendor_boot.img ${KEY#$ROOT/} \
-      scripts/vendor_boot_build.sh $(for k in "${kos[@]}"; do echo ${kopath[$k]#$ROOT/}; done) 2>&1 ) || true
+      scripts/vendor_boot_build.sh scripts/fstab_ufs.sh $(for k in "${kos[@]}"; do echo ${kopath[$k]#$ROOT/}; done) 2>&1 ) || true
   # cvd pads the vbmeta images of the directory it is started with to 64 KiB, in place, the
   # first time it uses them. The padding is not part of what the set is made from.
   echo "$(python3 -c 'import sys, hashlib; print(hashlib.sha256(open(sys.argv[1], "rb").read().rstrip(b"\0")).hexdigest())' \
@@ -242,7 +247,7 @@ for f in $W/unpacked/vendor_ramdisk[0-9][0-9]; do
   $CF/bin/lz4 -dc $f > $W/stock.cpio 2>/dev/null \
     || die "$(basename $f) of the stock vendor_boot is not lz4: not handled"
   cpio -t --quiet < $W/stock.cpio | sed 's#^\./##' >> $W/stock_files.txt
-  ( cd $W/stock && cpio -idu --quiet lib/modules/modules.load lib/modules/modules.dep < $W/stock.cpio )
+  ( cd $W/stock && cpio -idu --quiet lib/modules/modules.load lib/modules/modules.dep $FSTAB < $W/stock.cpio )
 done
 odd=$(grep -E '(^|/)modules\.(load|dep)' $W/stock_files.txt | grep -vxE 'lib/modules/modules\.(load|dep)' || true)
 [ -z "$odd" ] || die "the stock vendor ramdisk has module lists this script does not handle: $(echo $odd)"
@@ -262,6 +267,9 @@ for k in "${kos[@]}"; do
   for d in $(echo ${kodeps[$k]} | tr ' ' '\n' | tac); do line="$line /lib/modules/$d"; done
   echo "$line" >> $W/frag/lib/modules/modules.dep
 done
+[ -f $W/stock/$FSTAB ] || die "the stock vendor ramdisk has no $FSTAB"
+mkdir -p $W/frag/$(dirname $FSTAB)
+$ROOT/scripts/fstab_ufs.sh wrapped < $W/stock/$FSTAB > $W/frag/$(dirname $FSTAB)/fstab.msoc.ufs
 find $W/frag -type d -exec chmod 755 {} +
 find $W/frag -type f -exec chmod 644 {} +
 find $W/frag -exec touch -h -d @0 {} +
@@ -326,6 +334,8 @@ for f in $CF/*; do
 done
 ln -s ../vendor_boot.img ../vbmeta.img $S/product/
 inputs > $S/inputs.txt
+fmp_keys=
+[ -z "${kopath[ufs-exynos-core.ko]:-}" ] || fmp_keys=$(modinfo -F fmp_keys ${kopath[ufs-exynos-core.ko]})
 cat > $S/autoload.conf <<EOF
 # written by scripts/vendor_boot_build.sh: what vendor_boot.img of this directory loads at boot
 AUTOLOAD_SELECTION=$selection
@@ -333,6 +343,8 @@ AUTOLOAD_MODULES="${mods[*]}"
 AUTOLOAD_KO="${kos[*]}"
 # settings of build/msoc/machine.conf this needs (--check compares)
 AUTOLOAD_NEEDS="$needs"
+# the keys the UFS driver takes, wrapped or raw (modules/ufs_exynos/module.conf)
+AUTOLOAD_FMP_KEYS=$fmp_keys
 # the two images of this directory (sha256 of the files): --check refuses a set that is mixed
 AUTOLOAD_VENDOR_BOOT_SHA256=$(sha256sum < $S/vendor_boot.img | cut -d' ' -f1)
 AUTOLOAD_VBMETA_SHA256=$(sha256sum < $S/vbmeta.img | cut -d' ' -f1)
@@ -355,6 +367,7 @@ rm -rf $OUT.old
 
 echo "modules at boot : ${kos[*]}"
 echo "needs           : ${needs:-nothing}"
+echo "keys of FMP     : ${fmp_keys:-no UFS driver}"
 echo "fragment        : $FRAG_NAME, $(stat -c %s $W/frag.lz4) bytes ($(stat -c %s $W/frag.cpio) unpacked)"
 echo "vendor_boot     : $(echo "$ninfo" | awk '/^Original image size:/ {print $4}') bytes of $psize (partition)"
 echo "vendor_boot hash: $digest"

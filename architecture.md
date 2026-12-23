@@ -906,7 +906,7 @@ channel 번호가 실제 channel 수 이상이면(FRAMEWORK 등 16번부터) 번
 
 **같이 고친 것.** firmware가 STOP 요청에 답한 뒤에 interrupt를 꺼서, 답 직후에 온 요청을 받는 경우가 있었다. 최고 속도에서는 그 틈이 짧아 시험에 걸리지 않았고 단계 3에서 드러났다. 답하기 전에 끈다(`subsys/esca/ipc.c`).
 
-### UFS: 부팅, RPMB, FMP — 2026-12-22
+### UFS: 부팅, RPMB, FMP — 2026-12-22, HW-wrapped key 2026-12-23
 
 **구성.** 저장 장치를 virtio-blk에서 Exynos 2600의 UFS로 바꿨다. iROM이 UFS의 boot unit에서 첫 이미지를 읽는 것부터 Android의 disk 셋, Trusty의 RPMB, `/data`의 암호화까지 모두 UFS controller를 지난다. 계획과 결정은 `reports/ufs_plan.md`.
 
@@ -919,13 +919,15 @@ iROM, EPBL (EL3)          LK (EL1)              GKI: ufs-exynos (EL2)           
 
 | 구성 요소 | 위치 | 내용 |
 |---|---|---|
-| 표준 controller와 장치 | QEMU `hw/ufs`, `patches/qemu/0013` ~ `0017` | upstream v11.2.0의 것에 boot unit, Exynos용 hook, RPMB(`ufs-rpmb`), inline encryption(`crypto.c`)을 더함 |
+| 표준 controller와 장치 | QEMU `hw/ufs`, `patches/qemu/0013` ~ `0018` | upstream v11.2.0의 것에 boot unit, Exynos용 hook, RPMB(`ufs-rpmb`), inline encryption(`crypto.c`)을 더함 |
 | Exynos 부분 | `machine/hw/arm/msoc_ufs.c` | HCI vendor register, UniPro, PHY의 lock bit, FMP, `SYSREG_UFS`, controller의 DMA 속성(`D_TZPC_UFS`) |
 | iROM, EPBL | `tfa/plat/msoc/msoc_ufs.c` | TF-A의 UFS driver 앞의 초기화와 boot unit 읽기. 어느 storage에서 읽을지는 PMU의 `OM_STAT`로 정함 |
-| EL3_Monitor | `tfa/plat/msoc/msoc_sip_svc.c` | driver가 요청하는 FMP mode 설정(`SMC_CMD_FMP`) |
+| EL3_Monitor | `tfa/plat/msoc/msoc_sip_svc.c` | driver가 요청하는 FMP mode 설정(`SMC_CMD_FMP`), wrapping key가 있는지 답함(`SMC_CMD_FMP_KW_SYSREG`) |
+| FMP TA | `trusty/app/fmp/` (Trusty) | 부팅마다 wrapping key를 만들어 FMP에 쓰고, `/data`의 wrapped key를 만들고 준비함. key 처리는 `fmp_kw.c`, Trusty 호출은 `main.c`와 `fmp_crypto.c` |
 | LK | `bootloader/dev/ufs/` | polling driver. unit마다 `bio` 장치(`ufs0`, `ufs1`) |
 | kernel | `modules/ufs_exynos/` → `ufs-exynos-core.ko` | Galaxy S26 source의 host driver, CAL, FMP. first-stage init이 적재. `sg.ko`는 RPMB용 |
-| Android | `android/odm-trusty/`, `scripts/trusty_hals_build.sh` | sdcard 줄을 바꾼 fstab, RPMB 장치 선택, SELinux 규칙 |
+| | `modules/fmp_kw/` → `fmp_kw.ko` | FMP TA의 client. UFS driver에 key 처리 함수 넷을 등록 |
+| Android | `android/odm-trusty/`, `scripts/trusty_hals_build.sh`, `scripts/fstab_ufs.sh` | sdcard 줄과 `wrappedkey`를 넣은 fstab(`fstab.msoc.ufs`), RPMB 장치 선택, SELinux 규칙 |
 | host | `scripts/qemu-wrap/`, `scripts/disk_sector_size.py` | `STORAGE_SELECT=ufs`, `BOOT_STORAGE_SELECT=ufs`가 기본. UFS는 sector가 4096 byte라 overlay 안의 GPT를 4K 기준으로 다시 씀 |
 
 **unit.**
@@ -942,9 +944,29 @@ iROM, EPBL (EL3)          LK (EL1)              GKI: ufs-exynos (EL2)           
 
 **FMP(표준 이름 ICE).** controller가 disk로 가는 data를 AES-256-XTS로 암호화하고 오는 data를 푼다. data unit은 4096 byte, key slot은 32개다.
 
-1. driver가 `SMC_CMD_FMP`로 raw key mode를 요청하면 EL3_Monitor가 FMP의 mode register를 쓴다. reset 값은 HW-wrapped key라서 이 호출이 없으면 slot이 key를 받지 않는다.
-2. f2fs와 dm-default-key가 request에 key와 data unit number(DUN)를 붙인다. kernel의 `ufshcd-crypto.c`가 key를 slot에 쓰고, request의 descriptor에 slot 번호와 DUN을 넣는다.
-3. 모델은 slot의 key로 data를 변환해 host 파일에 쓴다. guest memory의 원본은 그대로다. key가 없는 slot을 가리키면 `INVALID_CRYPTO_CONFIG`로 끝난다. key는 다시 읽을 수 없고, controller가 reset되면 지워진다(kernel이 다시 쓴다).
+`/data`의 key는 Android 17의 HW-wrapped key(fstab의 `wrappedkey`)다. 평문 key는 FMP TA와 FMP 안에만 있고, kernel은 암호화된 key(blob)만 다룬다. 설계와 검토는 `reports/fmp_wrapped_key_plan.md`.
+
+```
+vold ─ ioctl(generate, prepare) ─ blk-crypto ─ ufs-exynos ─ fmp_kw.ko ── TIPC ── FMP TA
+                                                   │ blob의 앞 80 byte              │ wrapping key, IV (부팅마다 새로)
+                                                   ▼                               ▼
+                                          FMP: unwrap ─ key slot ◀──── 0x38021000 (쓰기 전용, secure만)
+```
+
+| blob | 크기 | 내용 | 유효 기간 |
+|---|---|---|---|
+| 저장용 | 64 byte | class key. TA가 device key에서 유도한 key로 암호화(AES-256-GCM). vold가 KeyMint key로 한 번 더 암호화해 `/metadata`와 `/data/misc/vold`에 보관 | 계속 |
+| 부팅용 | 128 byte | XTS key(FMP가 풂)와 software secret(TA만 풂). AES-256-GCM-SIV | 그 부팅 |
+
+1. TA가 시작하면서 wrapping key를 만들어 FMP에 쓴다. LK보다 먼저다.
+2. driver가 `SMC_CMD_FMP`로 mode 0(HW-wrapped)을 고르고 wrapping key가 있는지 확인한다.
+3. vold가 저장용 blob을 부팅용으로 바꿔 받아(`PREPARE`) dm-default-key(metadata)와 fscrypt(파일)에 넘긴다. fscrypt는 software secret을 TA에 요청해 key의 이름과 파일 이름 key를 만든다.
+4. f2fs와 dm-default-key가 request에 blob과 data unit number(DUN)를 붙인다. driver가 blob을 FMP에 쓰면 FMP가 tag를 확인하고 푼 key를 slot에 넣는다. tag가 틀리거나 wrapping key가 없으면 거부하고, driver는 그 slot의 이전 key를 되돌린다.
+5. 모델은 slot의 key로 data를 변환해 host 파일에 쓴다. guest memory의 원본은 그대로다. key가 없는 slot을 가리키면 `INVALID_CRYPTO_CONFIG`로 끝난다. controller가 reset되면 slot이 비고 kernel이 다시 넣는다. wrapping key는 system reset까지 남는다.
+
+raw key(mode 1)는 비교용으로 남겼다: `MSOC_FMP_KEYS=raw scripts/ko_build.sh ufs_exynos` 뒤 `scripts/vendor_boot_build.sh`, `scripts/trusty_hals_build.sh`, 새 기기. key 방식이나 storage를 바꾸면 `/data`를 읽을 수 없어 기기를 새로 만들어야 한다.
+
+FMP TA가 하는 일은 나중에 RoT sub-system으로 옮긴다. 그때 바뀌는 것은 `fmp_kw.c`가 도는 곳, `fmp_kw.ko`의 전송, wrapping key를 쓰는 경로, 저장용 key의 출처다.
 
 **2600에서 가져온 것과 모델이 정한 것.**
 
@@ -952,14 +974,16 @@ iROM, EPBL (EL3)          LK (EL1)              GKI: ufs-exynos (EL2)           
 |---|---|
 | register 영역의 주소, SPI 829, driver가 쓰는 vendor register, FMP의 self-test와 `KEYVALID` | `D_TZPC_UFS`의 주소(Exynos850의 배치 규칙)와 bit 0의 뜻 |
 | RPMB frame, crypto capability, key slot과 descriptor의 형식(JEDEC) | FMP mode register의 offset(`0xA000`), key slot 수(32) |
+| wrapped key를 slot에 넣는 register(`SECUREKEY`, tag, 제어, 결과)와 blob의 배치 | wrapping key register(`0x38021000`), wrapping 알고리즘(AES-256-GCM-SIV) |
 | SMC 번호와 인자 | PHY는 lock bit만. eye monitor, gear별 특성은 없음 |
 
-**시험.** 기기 없이: `scripts/ufs_test.sh`(읽기와 쓰기, 동시 접근, hibernate, RPMB, 암호화. 암호화한 disk 이미지는 host에서 Python `cryptography`로 풀어 비교), QEMU의 `ufs-test`(qtest), `scripts/msoc_tamper_test.sh`(boot unit 변조, `BOOT_STORAGE=flash`로 flash도). 기기에서: `scripts/regress.sh`.
+**시험.** 기기 없이: `scripts/ufs_test.sh`(읽기와 쓰기, 동시 접근, hibernate, RPMB, 암호화. 암호화한 disk 이미지는 host에서 Python `cryptography`로 풀어 비교), `tests/fmp/fmp_regs_test.py`(wrapped key register), QEMU의 `ufs-test`(qtest), `scripts/msoc_tamper_test.sh`(boot unit 변조, `BOOT_STORAGE=flash`로 flash도). 기기에서: `scripts/regress.sh`, `tests/fmp/fmp_kw_device_test.py`(kernel의 key ioctl부터 FMP까지, host 구현과 비교), VTS `vts_kernel_encryption_test`.
 
 **한계.**
 
 - queue는 single doorbell 하나다. MCQ는 다음 단계다.
-- HW-wrapped key는 없다. `/data`의 key는 kernel memory에 있다.
+- 파일 이름의 암호화는 kernel이 한다. 그 key(software secret에서 유도)는 kernel memory에 있다. AOSP의 표준 동작이다.
+- FMP TA가 같은 부팅에서 다시 시작하면 새 key를 준비하지 못한다(이미 slot에 든 key는 계속 쓴다). 전원 차단 뒤 wrapping key를 되살리는 기능은 없다.
 - boot unit 선택(`bBootLunEn`)은 저장하지 않는다. QEMU가 다시 뜨면 A다.
 - `D_TZPC_UFS`는 UFS 하나의 bit다. 세 가지 security domain은 정의가 정해지면 같은 자리에 넣는다.
 

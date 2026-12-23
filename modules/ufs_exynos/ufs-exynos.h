@@ -274,6 +274,10 @@ struct exynos_ufs {
 
 	u32 mcq_not_supported;
 	u32 lsdb_supported;
+
+	/* msoc: what the key slots of FMP were filled from (wrapped key and tag), ufs-exynos-fmp.c */
+	u8 (*fmp_slot_key)[64 + 16];
+	unsigned long fmp_slots_used;
 };
 
 static inline struct exynos_ufs *to_exynos_ufs(struct ufs_hba *hba)

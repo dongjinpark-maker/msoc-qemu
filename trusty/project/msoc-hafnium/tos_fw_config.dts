@@ -90,6 +90,11 @@
         reg = <0x0 0x02020000 0x0 0x0dfe0000>;
         device_type = "memory";
     };
+    /* msoc: device registers that a partition may have: the wrapping key of FMP */
+    secure-devices@38021000 {
+        reg = <0x0 0x38021000 0x0 0x1000>;
+        device_type = "device-memory";
+    };
     /* msoc: DRAM from 0x80000000 (4 GiB described) */
     ns-memory@80000000 {
         reg = <0x0 0x80000000 0x1 0x00000000>;

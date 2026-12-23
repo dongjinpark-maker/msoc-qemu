@@ -1,0 +1,4 @@
+# fmp_kw.ko: client of the FMP trusted app. See module.conf.
+obj-m := fmp_kw.o
+ccflags-y := -I$(src)/../../trusty/app/fmp/include -I$(src)/../ufs_exynos/include \
+	-I$(srctree)/../trusty-modules/include

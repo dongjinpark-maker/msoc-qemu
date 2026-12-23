@@ -27,6 +27,7 @@
 | `0015` | UFS: boot LU와 Boot W-LU, `UTRLCLR`, host controller 모델(`msoc_ufs.c`)을 위한 hook (`0013` 필요) | |
 | `0016` | UFS: RPMB well-known unit (`-device ufs-rpmb`, key·write counter·data를 drive에 보관) (`0015` 필요) | |
 | `0017` | UFS: controller의 inline encryption (`crypto-slots=<n>`, AES-256-XTS, key slot; FMP의 표준 부분) (`0016` 필요) | |
+| `0018` | UFS: slot의 key를 controller model이 직접 넣음(HW-wrapped key용). key가 있는 상태와 slot이 켜진 상태를 분리, capability 둘 (`0017` 필요) | |
 | **`lk/`** | **upstream LK `40e76e4`** | |
 | `0001` | 블록 계층의 64비트 offset (4 GB 뒤를 잘못 읽음) | |
 | `0002` | PSCI를 SMC로 부를지 platform이 고름 | |
@@ -86,6 +87,7 @@
 | `0003` | VM TA의 연결 수 5 → 16 |
 | `0004` | unlocked 기기의 verified boot key를 0으로 |
 | **`trusty-trusty-user-app-authmgr/`** `0001` | 연결 handover의 대기를 2초로 제한, 실패하면 FE가 다시 요청 (AuthMgr BE와 trusted HAL의 상호 대기 해소) |
+| **`trusty-trusty-user-app-sample/`** `0001` | hwkey가 key 유도를 허용하는 app에 FMP TA를 추가 |
 | **`trusty-frameworks-native/`** `0001` | Trusty binder의 message 대기 시간을 정하는 함수 (위 patch가 사용) |
 | **`trusty-hardware-interfaces/`** `0001` | release 설정에서 고정된 이전 AIDL version 사용 |
 | **`trusty-system-core/`** `0001` | security VM의 KeyMint HAL이 준비 속성을 세움 |

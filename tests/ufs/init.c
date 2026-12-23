@@ -308,6 +308,15 @@ int main(void)
     setvbuf(stdout, NULL, _IOLBF, 0);
     read_text("/proc/cmdline", cmdline, sizeof(cmdline));
 
+    /* the wrapping key of FMP, before the UFS driver looks for it */
+    fd = open("/msoc_fmp_test.ko", O_RDONLY);
+    if (fd >= 0) {
+        static char args[256];
+
+        read_text("/fmp_args", args, sizeof(args));
+        n = syscall(SYS_finit_module, fd, args, 0);
+        result("load msoc_fmp_test.ko", !n, n ? strerror(errno) : "");
+    }
     fd = open("/ufs-exynos-core.ko", O_RDONLY);
     n = syscall(SYS_finit_module, fd, "", 0);
     result("load ufs-exynos-core.ko", !n, n ? strerror(errno) : "");

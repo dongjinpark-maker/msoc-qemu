@@ -20,6 +20,9 @@ fi
 #   MSOC_AUTOLOAD=0 scripts/s1_launch.sh    stock images whatever is built
 AB=${MSOC_ANDROID_OUT:-$ROOT/build/android}
 PRODUCT=$CF
+BOOTCONFIG=""     # what Android gets on top of Cuttlefish's androidboot values
+AUTOLOAD_FMP_KEYS=""
+AUTOLOAD_KO=""
 if [ "${MSOC_AUTOLOAD:-1}" != "0" ] && [ -e $AB ]; then
   why=$($ROOT/scripts/vendor_boot_build.sh --check); rc=$?
   case $rc in
@@ -56,10 +59,8 @@ if [ "${MSOC_TRUSTY_HALS:-1}" != "0" ] && [ "$PRODUCT" = "$AB/product" ] && [ -e
     EXTRA="$EXTRA --secure_hals=oemlock,host_keymint_secure,host_gatekeeper_secure"
     if [ "$cfg" = vm ]; then
       # the security VM serves KeyMint and Gatekeeper; no package of Cuttlefish declares them
-      # (bootconfig ro.boot.vendor.apex.*, ":=" replaces what Cuttlefish sets; base64 because
-      # the command goes through three shells)
-      args="androidboot.vendor.apex.com.android.hardware.keymint:=none androidboot.vendor.apex.com.android.hardware.gatekeeper:=none"
-      EXTRA="$EXTRA --extra_bootconfig_args_base64=$(printf '%s' "$args" | base64 -w0)"
+      # (bootconfig ro.boot.vendor.apex.*, ":=" replaces what Cuttlefish sets)
+      BOOTCONFIG="$BOOTCONFIG androidboot.vendor.apex.com.android.hardware.keymint:=none androidboot.vendor.apex.com.android.hardware.gatekeeper:=none"
       echo "KeyMint, Gatekeeper: in the security VM ($TH)" >&2
     else
       echo "KeyMint, Gatekeeper: in Trusty ($TH)" >&2
@@ -68,6 +69,34 @@ if [ "${MSOC_TRUSTY_HALS:-1}" != "0" ] && [ "$PRODUCT" = "$AB/product" ] && [ -e
 else
   echo "KeyMint, Gatekeeper: as in the stock image" >&2
 fi
+# Keys of /data. The UFS driver as built by default takes hardware-wrapped keys only, and an
+# fstab of its own asks vold for them (scripts/fstab_ufs.sh; it is in the two sets above). Not
+# on virtio-blk, not with a driver built for raw keys, not on a UFS device without key slots.
+STORAGE=$(. $ROOT/scripts/qemu-wrap/config.sh; echo "${STORAGE_SELECT:-virtio} ${UFS_OPTS:-}")
+case "$STORAGE $AUTOLOAD_KO " in
+  ufs*" ufs-exynos-core.ko "*|virtio*) ;;
+  *) echo "The disks are on UFS (STORAGE_SELECT in scripts/qemu-wrap/config.sh), and the vendor_boot" >&2
+     echo "chosen above has no driver for it: Android would not find them. Use the set of" >&2
+     echo "scripts/vendor_boot_build.sh with the firmware it needs, or STORAGE_SELECT=virtio." >&2
+     exit 1 ;;
+esac
+case "$STORAGE" in
+  ufs*crypto-slots=0*) echo "keys of /data: raw, no inline encryption (UFS_OPTS)" >&2 ;;
+  ufs*)
+    if [ "$AUTOLOAD_FMP_KEYS" != wrapped ]; then
+      echo "keys of /data: raw" >&2
+    elif [ "$PRODUCT" = "$TH/product" ]; then
+      BOOTCONFIG="$BOOTCONFIG androidboot.fstab_suffix:=msoc.ufs"
+      echo "keys of /data: hardware-wrapped" >&2
+    else
+      echo "The UFS driver of $AB takes hardware-wrapped keys only; the fstab for them is in $TH," >&2
+      echo "which is not used. Run scripts/trusty_hals_build.sh, or build the driver for raw keys" >&2
+      echo "(MSOC_FMP_KEYS=raw scripts/ko_build.sh ufs_exynos, scripts/vendor_boot_build.sh)." >&2
+      exit 1
+    fi ;;
+esac
+# base64 because the command goes through three shells
+[ -z "$BOOTCONFIG" ] || EXTRA="$EXTRA --extra_bootconfig_args_base64=$(printf '%s' "${BOOTCONFIG# }" | base64 -w0)"
 # Number of CPUs: what the msoc firmware was built for (build/msoc/machine.conf, written by
 # scripts/tfa_build.sh msoc); 4 for the other machines.
 CPUS=4

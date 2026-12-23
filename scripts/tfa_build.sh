@@ -263,5 +263,9 @@ MSOC_SP=$SP}
 MSOC_SIGN_ALG=$SIGN_ALG
 MSOC_ESCA=1
 CONF
+# the trusted app that makes the wrapping keys of FMP (trusty/app/fmp): modules/fmp_kw needs it
+if [ "$SECURE_OS" = "hafnium" ] && grep -q com.android.trusty.fmp "$SP_BIN"; then
+  echo "MSOC_FMP_TA=1" >> $MS/machine.conf
+fi
 cat $MS/machine.conf
 ls -la $REL/bl1.bin $REL/bl2.bin $REL/bl31.bin $LK_BIN $MS/rom.bin $MS/boot0.img

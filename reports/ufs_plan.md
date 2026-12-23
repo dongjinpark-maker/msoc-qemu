@@ -7,7 +7,7 @@
 - **목표**: iROM이 UFS boot LU에서 첫 이미지를 읽는 것부터 Android Home까지, disk 접근이 모두 UFS를 지나는 상태. RPMB는 UFS의 RPMB LU, `/data` 암호화는 FMP(표준 이름 ICE)의 raw key slot.
 - **대상**: VM 구성(security VM)과 TEE 구성 둘 다. VM 구성에서 먼저 올리고 TEE 구성을 확인.
 - **기존 `/data`는 보존하지 않는다.**
-- **이번 범위에 넣지 않는 것**: HW-wrapped key(FMP mode 0), TZPC/TZASC의 본격 구현, CMU와 DVFS(gear scaling 포함), suspend 중 전원 차단, PHY의 아날로그 동작(eye monitor, gear별 SNR).
+- **이번 범위에 넣지 않는 것**: HW-wrapped key(FMP mode 0. 2026-12-23에 따로 함, `reports/fmp_wrapped_key_plan.md`), TZPC/TZASC의 본격 구현, CMU와 DVFS(gear scaling 포함), suspend 중 전원 차단, PHY의 아날로그 동작(eye monitor, gear별 SNR).
 
 ## 2. 결정
 
@@ -101,6 +101,8 @@ UFS의 DMA 속성 bit는 "TZ를 모르는 master의 secure 속성을 TZPC 값으
 
 ### 4단계. FMP (raw key)
 
+이 단계의 raw key는 2026-12-23에 HW-wrapped key로 바뀌었다(`reports/fmp_wrapped_key_plan.md`). 아래는 raw key 때의 구성이고, 비교용으로 남아 있다.
+
 - **QEMU**: patch `0017`(표준 부분)과 `msoc_ufs.c`(FMP). `CAP.CS`, CCAP, crypto capability, configuration array(`0x2000`, slot마다 `0x80`, 32개), key mode register, `FMP_KW_KEYVALID`. AES-256-XTS, data unit 4096. 암호화는 UFS와 host 이미지 사이에서만 하고 guest memory의 원본은 건드리지 않음(bounce buffer). host AES 명령을 쓰는 QEMU 내부 함수 사용.
 - **EL3_Monitor**: `tfa/plat/msoc/msoc_sip_svc.c`. `SMC_CMD_FMP`, `SMC_CMD_FMP_RESUME`, `SMC_CMD_SMU`. FMP mode register는 secure에서만 쓸 수 있고 reset 값은 HW-wrapped key라서, 이 호출 없이는 key slot이 raw key를 받지 않음. 이 register의 offset은 공개된 source에 없어 모델에서 정함.
 - **kernel**: vendor의 `ufs-exynos-fmp.c`를 `CONFIG_KEYS_IN_CUSTOM_KEYSLOT`(raw key)으로 module에 넣음. mode 요청, self-test 확인, resume 뒤 복구는 vendor code가, key slot 쓰기는 GKI 표준 경로(`ufshcd-crypto.c`)가 맡음. vendor의 `program_key` op은 6.18에 없음.
@@ -148,4 +150,5 @@ UFS의 DMA 속성 bit는 "TZ를 모르는 master의 secure 속성을 TZPC 값으
 | 2a, 2b | 완료. 두 storage의 tamper 시험, VM 구성의 `regress.sh sanity` 통과 |
 | 3단계 | 완료. RPMB 시험(`scripts/ufs_test.sh rpmb`)과 재시작 뒤 유지, Trusty 시험 통과 |
 | 4단계 | 완료. `/data`가 FMP의 key slot으로 암호화되고 Home까지 뜬다. 두 구성의 sanity, 재부팅 뒤 PIN 유지, virtio 구성 확인. 값은 `plan.md` 4절 2026-12-22 |
+| HW-wrapped key | 2026-12-23에 따로 완료(`reports/fmp_wrapped_key_plan.md`) |
 | 5단계, 6단계 | 시작 전 |

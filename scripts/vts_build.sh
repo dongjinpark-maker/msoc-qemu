@@ -6,6 +6,9 @@
 #   VtsAidlKeyMintTargetTest        hardware/interfaces/security/keymint/aidl/vts/functional
 #   VtsHalRemotelyProvisionedComponentTargetTest   .../security/rkp/aidl/vts/functional
 #   VtsAidlSecureClockTargetTest   (Rust) hardware/interfaces/security/secureclock/aidl/vts/functional
+#   vts_kernel_encryption_test      test/vts-testcase/kernel/encryption: the encryption of /data as
+#                                   the kernel and the storage controller do it, checked against
+#                                   the disk's content (hardware-wrapped keys included)
 # The Rust parts come from scripts/security_vm_android_build.sh vts, which this script runs first:
 # the SecureClock test and the Rust half of hwtrust (DICE chain and CSR checks of the KeyMint and
 # RKP tests). AuthTest's fallback to the HIDL Gatekeeper (devices without the AIDL one, before
@@ -182,6 +185,28 @@ EXTRA="-I $SEC/keymint/aidl/vts/functional"   # keymint_vts_defaults: libkeymint
 compile VtsHalRemotelyProvisionedComponentTargetTest $SEC/rkp/aidl/vts/functional/VtsRemotelyProvisionedComponentTests.cpp \
   $GT/googletest/src/gtest_main.cc   # cc_test links gtest_main unless the test has its own main
 
+# The encryption test. Its libraries are static in the platform as well (libdm, libext4_utils,
+# lz4, lzma, keystore2's interface). The NDK's kernel headers are older than the ioctls for
+# wrapped keys: those two headers come from the device's kernel.
+ENC=$A17/test/vts-testcase/kernel/encryption
+KS2=$A17/system/hardware/interfaces/keystore2/aidl
+DM=$A17/system/fs/fs_mgr/libdm
+E4=$A17/system/extras/ext4_utils
+LZMA=$A17/external/lzma/C
+UAPI=$ROOT/src/kernel/common/include/uapi/linux
+for f in $ENC/utils.cpp $DM/dm.cpp $E4/ext4_utils.cpp $LZMA/LzmaLib.c $A17/external/lz4/lib/lz4.c $UAPI/blk-crypto.h; do
+  [ -e $f ] || { echo "missing $f (scripts/keymint_hal_fetch.sh, scripts/kernel_fetch.sh)" >&2; exit 1; }
+done
+mkdir -p $GEN/uapi/linux
+ln -s $UAPI/blk-crypto.h $UAPI/fscrypt.h $GEN/uapi/linux/
+aidl_gen ndk $KS2/aidl_api/android.system.keystore2/6 6 $SEC/keymint/aidl $SC
+EXTRA="-I $GEN/uapi -I $DM/include -I $A17/system/fs/fs_mgr/libstorage_literals -I $E4/include
+  -I $A17/external/lz4/lib -I $LZMA -I $ROOT/android/vts -DZ7_ST -D_7ZIP_ST -DKEYMINT_HAL_V4 -DKEYMINT_HAL_V5 -DKEYMINT_HAL_V6"
+compile vts_kernel_encryption_test $ENC/*.cpp $GT/googletest/src/gtest_main.cc \
+  $(find $GEN/aidl/ndk -path '*keystore2*' -name '*.cpp') \
+  $DM/{dm,dm_table,dm_target,loop_control,utility}.cpp $E4/{ext4_utils,wipe,ext4_sb}.cpp \
+  $A17/external/lz4/lib/lz4.c $LZMA/{Alloc,CpuArch,LzFind,LzmaDec,LzmaEnc,LzmaLib}.c
+
 cp $SYSLIBS/*.so $GEN/devlibs/
 link() {   # <test> [object set shared with other tests]
   local extra=()
@@ -197,3 +222,4 @@ link VtsAidlSharedSecretTargetTest
 link VtsHalGatekeeperTargetTest
 link VtsAidlKeyMintTargetTest keymint_common
 link VtsHalRemotelyProvisionedComponentTargetTest keymint_common
+link vts_kernel_encryption_test keymint_common

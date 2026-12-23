@@ -6,13 +6,14 @@
  *
  *   0x38010000  D_TZPC_UFS   the TrustZone attribute of the controller's DMA
  *   0x38020000  SYSREG_UFS   I/O coherency setting, only stored
+ *   0x38021000               wrapping key of FMP, for secure software only
  *   0x38100000  HCI          0x000..0x0fff standard registers (hw/ufs), 0x1000..0x2fff vendor
  *   0x38104000  M-PHY PMA    stored, except the calibration done bits
  *   0x38180000  UniPro       the attributes of the DME commands as registers
  *   0x381a0000  CPORT        log memory, stored
- *   0x381b0000  FMP          UFS protector: key mode and key status of the inline encryption,
- *                            self-test status. The encryption is that of the standard
- *                            controller (hw/ufs/crypto.c)
+ *   0x381b0000  FMP          UFS protector: takes wrapped keys and unwraps them into the key
+ *                            slots; key mode, self-test status. The encryption is that of the
+ *                            standard controller (hw/ufs/crypto.c)
  *   0x381d0000  M-PHY PCS    stored
  *
  * Sources: the device tree (s5e9965-ufs.dtsi) and the UFS driver of the Galaxy S26 kernel
@@ -21,8 +22,10 @@
  * D_TZPC, SYSREG, 0x10000 apart), and the meaning of its bit is this model's: while the
  * controller's DMA is secure, its registers can only be reached by secure software. The key
  * mode of FMP is a register of the monitor's, which the source knows by name only ("Kwmode");
- * its offset is this model's. The number of key slots is not in the source either: 32 is what
- * the key status register has room for.
+ * its offset is this model's. So are the registers of the wrapping key and the algorithm, of
+ * which the source shows the sizes: a key of 64 bytes and a tag of 16 for each slot, no nonce.
+ * The model uses AES-256-GCM-SIV, which allows one IV for all keys of a boot. The number of
+ * key slots is not in the source either: 32 is what the key status register has room for.
  *
  * The link is digital only: it always comes up with two lanes and high speed gear 5. What
  * drivers write to the PHY has no effect.
@@ -64,7 +67,14 @@
 #define FMP_SELFTESTSTAT0       0x0084
 #define FMP_SELFTESTSTAT1       0x0088
 #define FMP_SELFTEST_DONE       (1U << 0)
+#define FMP_KW_SECUREKEY        0x8000      /* wrapped key of a slot, 16 words, write only */
+#define FMP_KW_TAG              0x8040      /* and its tag, 4 words */
+#define FMP_KW_SLOT_SIZE        0x80
+#define FMP_KW_SLOTS_END        (FMP_KW_SECUREKEY + UFS_CRYPTO_MAX_SLOTS * FMP_KW_SLOT_SIZE)
+#define FMP_KW_CONTROL          0xa008      /* write: unwrap the keys of these slots */
 #define FMP_KW_KEYVALID         0xa00c      /* one bit per key slot */
+#define FMP_KW_TAGABORT         0xa010      /* the same, write 1 to clear: wrong tag */
+#define FMP_KW_PBKABORT         0xa014      /* bit 0, write 1 to clear: no wrapping key */
 
 /* UniPro attributes of the PHY adapter layer (MIPI UniPro 1.8 / 2.0) */
 #define PA_AVAILTXDATALANES     0x1520
@@ -178,11 +188,22 @@ static void msoc_ufs_hibernate(UfsHc *u, bool enter)
     container_of(u, MsocUfsState, ufs)->hibernated = enter;
 }
 
+/* The controller has emptied its key slots: FMP forgets what they were filled from. */
+static void msoc_ufs_crypto_reset(UfsHc *u)
+{
+    MsocUfsState *s = container_of(u, MsocUfsState, ufs);
+
+    memset(&s->fmp[FMP_KW_SECUREKEY / 4], 0, FMP_KW_SLOTS_END - FMP_KW_SECUREKEY);
+    s->fmp[FMP_KW_TAGABORT / 4] = 0;
+    s->fmp[FMP_KW_PBKABORT / 4] = 0;
+}
+
 static const UfsHostOps msoc_ufs_host_ops = {
     .dme_get = msoc_ufs_dme_get,
     .dme_set = msoc_ufs_dme_set,
     .link_startup = msoc_ufs_link_startup,
     .hibernate = msoc_ufs_hibernate,
+    .crypto_reset = msoc_ufs_crypto_reset,
 };
 
 /* D_TZPC_UFS */
@@ -353,10 +374,95 @@ static const MemoryRegionOps msoc_ufs_hci_ops = {
 
 /* FMP */
 
+/* On a machine without a secure world everyone may do what only secure software may do. */
+static bool msoc_ufs_is_secure(MsocUfsState *s, MemTxAttrs attrs)
+{
+    return attrs.secure || s->no_secure_world;
+}
+
+static uint64_t msoc_ufs_kw_read(MsocUfsState *s, hwaddr offset, MemTxAttrs attrs)
+{
+    return offset == MSOC_UFS_KW_VALID && msoc_ufs_is_secure(s, attrs) ? s->kw_valid : 0;
+}
+
+/* The value of a write is a secret: no message names it. */
+static void msoc_ufs_kw_write(MsocUfsState *s, hwaddr offset, uint32_t value, MemTxAttrs attrs)
+{
+    if (!msoc_ufs_is_secure(s, attrs)) {
+        qemu_log_mask(LOG_GUEST_ERROR, "msoc-ufs: non-secure write to the wrapping key, "
+                      "offset 0x%x\n", (unsigned)offset);
+        return;
+    }
+    switch (offset) {
+    case MSOC_UFS_KW_PBK0 ... MSOC_UFS_KW_PBK0 + MSOC_FMP_PBK_BYTES - 4:
+        stl_le_p(s->kw_pbk + offset - MSOC_UFS_KW_PBK0, value);
+        s->kw_valid = false;
+        break;
+    case MSOC_UFS_KW_IV0 ... MSOC_UFS_KW_IV0 + MSOC_FMP_IV_BYTES - 4:
+        stl_le_p(s->kw_iv + offset - MSOC_UFS_KW_IV0, value);
+        s->kw_valid = false;
+        break;
+    case MSOC_UFS_KW_VALID:
+        s->kw_valid = value & 1;
+        break;
+    }
+}
+
+static MemTxResult msoc_ufs_kw_mr_read(void *opaque, hwaddr offset, uint64_t *data,
+                                       unsigned size, MemTxAttrs attrs)
+{
+    *data = msoc_ufs_kw_read(opaque, offset, attrs);
+    return MEMTX_OK;
+}
+
+static MemTxResult msoc_ufs_kw_mr_write(void *opaque, hwaddr offset, uint64_t value,
+                                        unsigned size, MemTxAttrs attrs)
+{
+    msoc_ufs_kw_write(opaque, offset, value, attrs);
+    return MEMTX_OK;
+}
+
+static const MemoryRegionOps msoc_ufs_kw_ops = {
+    .read_with_attrs = msoc_ufs_kw_mr_read,
+    .write_with_attrs = msoc_ufs_kw_mr_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid.min_access_size = 4,
+    .valid.max_access_size = 4,
+};
+
 static void msoc_ufs_fmp_set_mode(MsocUfsState *s, uint32_t mode)
 {
     s->fmp[MSOC_UFS_FMP_KWMODE / 4] = mode;
-    ufs_crypto_refuse_keys(&s->ufs, mode != MSOC_UFS_FMP_KW_RAW);
+    ufs_crypto_set_host_keys(&s->ufs, mode != MSOC_UFS_FMP_KW_RAW);
+}
+
+/*
+ * Unwraps what software has written for a slot. The two halves of the key lie the other way
+ * round in the registers: the driver swaps them ("Swap File key and Tweak key").
+ */
+static void msoc_ufs_fmp_unwrap(MsocUfsState *s, int slot)
+{
+    const uint32_t *regs = &s->fmp[(FMP_KW_SECUREKEY + slot * FMP_KW_SLOT_SIZE) / 4];
+    const uint32_t *tag_regs = &s->fmp[(FMP_KW_TAG + slot * FMP_KW_SLOT_SIZE) / 4];
+    uint8_t key[UFS_CRYPTO_KEY_BYTES], tag[MSOC_FMP_TAG_BYTES];
+    int words = UFS_CRYPTO_KEY_BYTES / 4;
+
+    if (!s->kw_valid) {
+        s->fmp[FMP_KW_PBKABORT / 4] |= 1;
+        return;
+    }
+    for (int i = 0; i < words; i++) {
+        stl_le_p(key + i * 4, regs[(i + words / 2) % words]);
+    }
+    for (int i = 0; i < MSOC_FMP_TAG_BYTES / 4; i++) {
+        stl_le_p(tag + i * 4, tag_regs[i]);
+    }
+    if (msoc_fmp_siv_open(s->kw_pbk, s->kw_iv, key, sizeof(key), tag)) {
+        ufs_crypto_host_key(&s->ufs, slot, key);
+    } else {
+        s->fmp[FMP_KW_TAGABORT / 4] |= 1U << slot;
+    }
+    memset(key, 0, sizeof(key));
 }
 
 static MemTxResult msoc_ufs_fmp_read(void *opaque, hwaddr offset, uint64_t *data,
@@ -364,7 +470,17 @@ static MemTxResult msoc_ufs_fmp_read(void *opaque, hwaddr offset, uint64_t *data
 {
     MsocUfsState *s = opaque;
 
-    *data = offset == FMP_KW_KEYVALID ? ufs_crypto_valid_slots(&s->ufs) : s->fmp[offset / 4];
+    switch (offset) {
+    case FMP_KW_KEYVALID:
+        *data = ufs_crypto_valid_slots(&s->ufs);
+        break;
+    case FMP_KW_SECUREKEY ... FMP_KW_SLOTS_END - 1:
+        *data = 0;
+        break;
+    default:
+        *data = s->fmp[offset / 4];
+        break;
+    }
     return MEMTX_OK;
 }
 
@@ -375,11 +491,30 @@ static MemTxResult msoc_ufs_fmp_write(void *opaque, hwaddr offset, uint64_t valu
 
     switch (offset) {
     case MSOC_UFS_FMP_KWMODE:
-        if (attrs.secure) {
+        if (msoc_ufs_is_secure(s, attrs)) {
             msoc_ufs_fmp_set_mode(s, value);
         } else {
             qemu_log_mask(LOG_GUEST_ERROR, "msoc-ufs: non-secure write to the FMP key mode\n");
         }
+        break;
+    case FMP_KW_SECUREKEY ... FMP_KW_SLOTS_END - 1:
+        /* what the slot was filled from changes: its key is gone */
+        s->fmp[offset / 4] = value;
+        ufs_crypto_host_key(&s->ufs, (offset - FMP_KW_SECUREKEY) / FMP_KW_SLOT_SIZE, NULL);
+        break;
+    case FMP_KW_CONTROL:
+        if (s->fmp[MSOC_UFS_FMP_KWMODE / 4] != MSOC_UFS_FMP_KW_WRAPPED) {
+            break;
+        }
+        for (int i = 0; i < s->ufs.params.crypto_slots; i++) {
+            if (value & (1U << i)) {
+                msoc_ufs_fmp_unwrap(s, i);
+            }
+        }
+        break;
+    case FMP_KW_TAGABORT:
+    case FMP_KW_PBKABORT:
+        s->fmp[offset / 4] &= ~value;
         break;
     case FMP_KW_KEYVALID:
         break;
@@ -471,6 +606,8 @@ static void msoc_ufs_realize(DeviceState *dev, Error **errp)
                        s->secure_memory ? s->secure_memory : get_system_memory(),
                        "msoc-ufs-secure");
 
+    memory_region_init_io(&s->kw_mr, OBJECT(s), &msoc_ufs_kw_ops, s, "msoc-ufs.kw", 0x1000);
+    memory_region_add_subregion(&s->iomem, MSOC_UFS_KW_BASE - MSOC_BLK_UFS_BASE, &s->kw_mr);
     memory_region_init_io(&s->tzpc_mr, OBJECT(s), &msoc_ufs_tzpc_ops, s, "msoc-ufs.tzpc",
                           0x1000);
     memory_region_add_subregion(&s->iomem, MSOC_UFS_TZPC_BASE - MSOC_BLK_UFS_BASE,
@@ -534,6 +671,9 @@ static void msoc_ufs_reset_hold(Object *obj, ResetType type)
     memset(s->cport, 0, sizeof(s->cport));
     memset(s->fmp, 0, sizeof(s->fmp));
     memset(s->sysreg, 0, sizeof(s->sysreg));
+    memset(s->kw_pbk, 0, sizeof(s->kw_pbk));
+    memset(s->kw_iv, 0, sizeof(s->kw_iv));
+    s->kw_valid = false;
     msoc_ufs_selftest(s);
     msoc_ufs_fmp_set_mode(s, s->no_secure_world ? MSOC_UFS_FMP_KW_RAW : MSOC_UFS_FMP_KW_WRAPPED);
     s->decprot0 = s->secure_memory ? 0 : MSOC_TZPC_UFS_EMBD_MASTER;

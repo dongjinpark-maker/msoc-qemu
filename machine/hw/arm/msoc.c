@@ -76,6 +76,7 @@ struct MsocMachineState {
     MsocPmuState pmu;
     MsocAlive alive;
     MsocUfsState ufs_dev;
+    MemoryRegion no_ufs_kw;
     bool subsys;
     bool ufs;
     char *boot_storage;
@@ -339,7 +340,7 @@ static void msoc_fdt_add_ufs(void *fdt)
     qemu_fdt_setprop_sized_cells(fdt, node, "reg",
                                  2, MSOC_UFS_HCI_BASE, 2, 0x3000,
                                  2, MSOC_UFS_UNIPRO_BASE, 2, 0x8000,
-                                 2, MSOC_UFS_FMP_BASE, 2, 0xA014,
+                                 2, MSOC_UFS_FMP_BASE, 2, 0xA018,
                                  2, MSOC_UFS_PHY_BASE, 2, 0x4000,
                                  2, MSOC_UFS_CPORT_BASE, 2, 0x9000,
                                  2, MSOC_UFS_PCS_BASE, 2, 0x9400,
@@ -361,6 +362,22 @@ static void msoc_fdt_add_ufs(void *fdt)
     /* one doorbell and one interrupt, not the queues of UFSHCI 4.0 */
     qemu_fdt_setprop(fdt, node, "samsung,mcq-not-supported", NULL, 0);
 }
+
+/* The page of the FMP wrapping key on a machine without the UFS block: reads 0, keeps nothing. */
+static uint64_t msoc_no_ufs_kw_read(void *opaque, hwaddr offset, unsigned size)
+{
+    return 0;
+}
+
+static void msoc_no_ufs_kw_write(void *opaque, hwaddr offset, uint64_t value, unsigned size)
+{
+}
+
+static const MemoryRegionOps msoc_no_ufs_kw_ops = {
+    .read = msoc_no_ufs_kw_read,
+    .write = msoc_no_ufs_kw_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+};
 
 static void msoc_create_ufs(MsocMachineState *s, MemoryRegion *sysmem)
 {
@@ -414,6 +431,13 @@ static void msoc_init(MachineState *machine)
     if (!s->ufs) {
         /* EL3_Monitor looks for the block when the normal world asks it to set up FMP */
         create_unimplemented_device("msoc-ufs", MSOC_BLK_UFS_BASE, MSOC_BLK_UFS_SIZE);
+        /*
+         * The FMP trusted app writes its wrapping key before it can see that nothing keeps it.
+         * The device above would log the values.
+         */
+        memory_region_init_io(&s->no_ufs_kw, OBJECT(machine), &msoc_no_ufs_kw_ops, NULL,
+                              "msoc-ufs.no-kw", 0x1000);
+        memory_region_add_subregion(sysmem, MSOC_UFS_KW_BASE, &s->no_ufs_kw);
     } else {
         msoc_create_ufs(s, sysmem);
     }
