@@ -123,7 +123,7 @@ footer{color:var(--mute);font-size:14px}
   <div><b>32 / 32</b><span>서명 검증 시험 통과 (이미지 변조, 단계의 역할, UFS boot unit 선택과 손상)</span></div>
   <div><b>0.41 s</b><span>firmware, iROM → LK, UFS boot (처음 3.55 s). sub-system 둘의 적재와 시작 8 ms 포함</span></div>
   <div><b>113 ~ 127 s</b><span>reboot → <code>sys.boot_completed</code>, TEE 구성 (처음 268.6 s). launcher까지는 187 ~ 192 s, VM 구성 192 ~ 213 s</span></div>
-  <div><b>1,362 / 3</b><span>CTS Keystore 통과 / 실패, TEE 구성, 12-24 (처음 1,302 / 63). VM 구성은 1,344 / 21(12-17, provisioning 전): 15건은 그때 TEE 구성과 같고 6건은 시간 제한</span></div>
+  <div><b>1,362 / 3</b><span>CTS Keystore 통과 / 실패, TEE 구성, 12-24 (처음 1,302 / 63). VM 구성은 1,359 / 6: 3건은 TEE 구성과 같고 3건은 시간 제한</span></div>
   <div><b>7.8 ms</b><span>Android ↔ Trusty TIPC 왕복</span></div>
   <div><b>0.6 ms</b><span>kernel ↔ sub-system firmware IPC 왕복 (ESCA v3 loopback 1,000회 평균 0.5 ~ 0.8 ms, timeout 0. core가 512 MHz 단계, 최고 속도에서는 0.15 ms)</span></div>
   <div><b>0건</b><span>normal world RAM 4 GiB에서 찾은 FMP slot key의 평문, 두 구성 모두 (같은 검색이 비교용 raw key에서는 16건)</span></div>
@@ -217,7 +217,7 @@ footer{color:var(--mute);font-size:14px}
   <li><b>RPMB의 상태는 host file</b>key와 counter가 host 파일에 평문. bootloader는 RPMB를 쓰지 않아 lock state, rollback index 저장 없음</li>
   <li><b>BL1·BL2는 단계 자리만</b>jump와 출력 한 줄. clock·PMIC·DRAM 초기화 없음</li>
   <li><b>CTS 실패 3건 (TEE 구성)</b>locked 기기 조건의 attestation 2(개발 기기는 unlocked), 잠금 해제 시험 1(TCG에서 SystemUI frame 2~4초, 시험 대기 5초)</li>
-  <li><b>VM 구성의 호출 지연</b>key blob을 여는 KeyMint 호출(<code>begin</code>)이 약 0.12초(TEE 구성 0.012초), 나머지는 5~8 ms. 12-19에 VM console, ID register trap, TEE console, 공유 page, VM↔TEE 대기를 고쳐 0.195초에서 줄임(VTS KeyMint 2시간 2분 → 23분). 남은 것은 TEE hwcrypto 호출과 VM의 10 ms poll 대기. 부팅은 TEE 구성보다 길다(zygote까지 9초, launcher까지 15초쯤). CTS Keystore는 12-17 값(63분 → 9시간 25분, 실패 6건 증가: 대량 import와 긴 메시지 서명의 시간 제한 5, 잠금 해제 1)</li>
+  <li><b>VM 구성의 호출 지연</b>key blob을 여는 KeyMint 호출(<code>begin</code>)이 약 0.12초(TEE 구성 0.012초), 나머지는 5~8 ms. 12-19에 VM console, ID register trap, TEE console, 공유 page, VM↔TEE 대기를 고쳐 0.195초에서 줄임(VTS KeyMint 2시간 2분 → 23분). 남은 것은 TEE hwcrypto 호출과 VM의 10 ms poll 대기. 부팅은 TEE 구성보다 길다(zygote까지 9초, launcher까지 15초쯤). CTS Keystore는 3시간 12분(TEE 구성 1시간)이고 시간 제한 실패가 3건 더 있음: 대량 import 2(EC, RSA), 잠금 해제 1. 긴 메시지 서명은 50분 제한에 46분으로 통과</li>
   <li><b>VTS 실패</b>VM 구성: RKP 8(release open-dice의 DICE profile이 vendor API 허용 범위 밖), SecureClock 간헐(왕복 50~170 ms, 허용 100 ms). TEE 구성: RKP 2(TEE KeyMint의 DICE chain이 UDS 하나뿐, sample hwbcc가 normal world에 chain을 주지 않음). KeyMint는 두 구성 모두 0</li>
   <li><b>host가 느릴 때의 재부팅</b>host가 몇 분씩 2~3배 느려질 때가 있음(원인 미확인). 그때 재부팅 중 Trusty가 1초 제한을 넘겨 panic하고 기기가 멈춘 적이 한 번 있음</li>
   <li><b>Android는 사전 빌드 이미지</b>AOSP 빌드 없음. 수정 범위는 vendor module, odm, vendor_boot, vbmeta</li>

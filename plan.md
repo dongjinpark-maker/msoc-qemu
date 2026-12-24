@@ -546,6 +546,7 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
 - **찾은 것**: CTS 중 `rkpdapp`이 native crash. 메모리 시험(`tests/mem/memstress.c`)을 만들어 보니 swap된 page에 이전 내용이 돌아왔다. `FEAT_S1PIE`에서 clean page를 읽을 때 만든 TLB entry가 쓰기도 허용해 dirty 표시가 빠지는 QEMU의 문제다(수정 전 v11.1.4에서도 재현). `rkpdapp`의 crash가 이것 때문이라는 것은 경로가 맞는다는 추정이다.
 - **한 것**: QEMU patch `0019`. `regress.sh`에 메모리 시험과 native crash 확인 추가. monitor의 `info cpus`가 sub-system core에서 QEMU를 abort시키던 것 수정(`msoc.c`), ESCA 속도 시험은 세 번 중 가장 짧은 값으로 비교.
 - **결과**: 기기의 메모리 시험(40초)에서 잘못된 page가 211개에서 0개. Host 시험, 두 구성의 `regress.sh full`과 재부팅 3회, TEE 구성의 CTS Keystore(통과 1,362, 실패 3은 모두 알던 것) 통과. VTS 결과는 수정 전과 시험별로 같다.
+- **VM 구성의 CTS Keystore**: 3시간 12분, 통과 1,359, 실패 6(12-17: 9시간 25분, 1,344 / 21). 3건은 TEE 구성과 같고 3건은 시간 제한이다: `importLargeNumberOfKeys_success_EC`, `_RSA`(4분에 1,200개 중 1,039, 999개), `testKeyguardLockAndUnlock`(단독으로 3회 중 2회 통과). `testLongMsgKat`은 46분 12초로 통과했지만 제한이 50분이라 host가 느리면 다시 실패할 수 있다.
 - **속도**: 이전 QEMU와 번갈아 부팅해 차이 없음(host 속도가 같을 때 launcher까지 197, 201초와 199초).
 - **알아 둘 것**: host가 몇 분씩 2 ~ 3배 느려질 때가 있다(WSL 안의 부하는 없었고 원인은 모른다). 그때 재부팅 중 Trusty가 1초 제한을 넘겨 panic하고(`unable to shutdown tx thread: -13`) 기기가 멈춘 적이 한 번 있다. 시간을 비교할 때는 host 속도를 함께 잰다.
 

@@ -206,7 +206,7 @@ AVF APEX의 `etc/u-boot.bin`을 bootloader로, 메모리 64 MiB로 띄웠다.
   | KeyMint (355) | 7분. 실패 3: attestation ID 미설치(`CANNOT_ATTEST_IDS`) | 2시간 2분. 실패 2: AuthTest(Gatekeeper verify 약 5초, 허용 3초). 12-19 호출 시간을 줄인 뒤 23분, 실패 0 |
   | RKP default | CSR 시험 5건 실패(manufacturer 비어 있음) | 같은 5건 실패(release open-dice의 profile "android.18") |
   | RKP avf | RKP VM이 뜨지 않아 멈춤: TEE 셋에는 pvmfw 경로가 없다(P1a는 VM 셋의 `system_ext`에만) | 실패 3(VM DICE chain의 같은 profile) |
-  | CTS Keystore | 63분. 1,350 / 15 | 9시간 25분. 1,344 / 21 |
+  | CTS Keystore | 63분. 1,350 / 15. 12-24: 1시간, 1,362 / 3 | 9시간 25분. 1,344 / 21. 12-24: 3시간 12분, 1,359 / 6(늘어난 3건은 시간 제한, `plan.md` 4절) |
 
   - 기능으로는 VM 구성이 TEE 구성보다 나쁘지 않다. CTS의 실패 15건과 RKP default 5건은 두 구성에서 같다. VM 구성에만 있는 실패는 모두 시간 제한이다.
   - 수치로는 CTS가 기준보다 6건 많다. 5건은 고정이다: 대량 import 4건, 긴 메시지 서명 1건. 잠금 해제 1건은 혼자 돌리면 통과한다. 원인은 key blob을 여는 호출의 고정 비용(0.25 ~ 0.3초)이다. 줄이는 방법은 6절에 둔다.
