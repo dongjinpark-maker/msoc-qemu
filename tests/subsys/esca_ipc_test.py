@@ -335,11 +335,13 @@ def burn(qemu, extra, image, shift, rounds):
 
 def test_speed(qemu, extra, image):
     """The speed step of the cores: the same loop at full speed, at the default step and at
-    two steps set by hand."""
+    two steps set by hand. Each is the shortest of three runs: one run of 40 ms can fall into a
+    moment in which the host is slower."""
+    best = lambda shift: min(burn(qemu, extra, image, shift, rounds) for _ in range(3))
     ticks, _ = burn(qemu, extra, image, 0, 2000000)
     rounds = max(2000000, int(2000000 * 1300 / max(ticks, 1)))     # about 40 ms at full speed
-    full, _ = burn(qemu, extra, image, 0, rounds)
-    res = {s: burn(qemu, extra, image, s, rounds) for s in (None, 3, 1)}
+    full, _ = best(0)
+    res = {s: best(s) for s in (None, 3, 1)}
     ms = lambda t: t * 30.517 / 1000
     ratio = {s: res[s][0] / max(full, 1) for s in res}
     # the pacing sleeps for the time the core ran, times 2^n - 1; a thread that mostly sleeps

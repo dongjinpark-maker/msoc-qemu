@@ -204,6 +204,13 @@ def main():
               and q.readl(SUBSYS["asm"]["mbox"] + ISSR + 20) == 2)
     finally:
         q.close()
+    # msoc itself: the monitor lists the sub-system cores too
+    p = subprocess.run([args.qemu, "-M", "msoc", "-cpu", "max", "-smp", "8", "-S", "-display",
+                        "none", "-nodefaults", "-monitor", "stdio"], input="info cpus\nquit\n",
+                       capture_output=True, text=True, timeout=30)
+    n = p.stdout.count("CPU #")
+    check("msoc: monitor lists the cores of AP and sub-systems", p.returncode == 0 and n == 11,
+          "%d cores, exit status %d" % (n, p.returncode))
     print("%d passed, %d failed" % (results.count(True), results.count(False)))
     return 0 if all(results) else 1
 

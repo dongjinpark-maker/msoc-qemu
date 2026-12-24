@@ -203,6 +203,7 @@ static void msoc_soc_blocks(Object *owner, MemoryRegion *sysmem, MemoryRegion *c
 
 static void (*virt_machine_init)(MachineState *machine);
 static const CPUArchIdList *(*virt_possible_cpu_arch_ids)(MachineState *machine);
+static CpuInstanceProperties (*virt_cpu_index_to_props)(MachineState *machine, unsigned index);
 
 /*
  * The CPUs of the AP have the affinity values of the SoC's device tree: CPU n is 0x<n>00,
@@ -215,6 +216,13 @@ static const CPUArchIdList *msoc_possible_cpu_arch_ids(MachineState *machine)
         machine->possible_cpus->cpus[n].arch_id = (uint64_t)n << 8;
     }
     return machine->possible_cpus;
+}
+
+/* The monitor asks for every CPU, also for the cores of the sub-systems: they have no place there */
+static CpuInstanceProperties msoc_cpu_index_to_props(MachineState *machine, unsigned index)
+{
+    return index < machine->possible_cpus->len ? virt_cpu_index_to_props(machine, index)
+                                               : (CpuInstanceProperties) { };
 }
 
 /*
@@ -531,6 +539,8 @@ static void msoc_class_init(ObjectClass *oc, const void *data)
     mc->init = msoc_init;
     virt_possible_cpu_arch_ids = mc->possible_cpu_arch_ids;
     mc->possible_cpu_arch_ids = msoc_possible_cpu_arch_ids;
+    virt_cpu_index_to_props = mc->cpu_index_to_instance_props;
+    mc->cpu_index_to_instance_props = msoc_cpu_index_to_props;
     /* the cores of the sub-systems, which -smp does not count (patches/qemu/0011) */
     mc->num_aux_cpus = MSOC_ALIVE_NUM_CPUS;
 

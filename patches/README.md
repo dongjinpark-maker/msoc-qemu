@@ -28,6 +28,7 @@
 | `0016` | UFS: RPMB well-known unit (`-device ufs-rpmb`, key·write counter·data를 drive에 보관) (`0015` 필요) | |
 | `0017` | UFS: controller의 inline encryption (`crypto-slots=<n>`, AES-256-XTS, key slot; FMP의 표준 부분) (`0016` 필요) | |
 | `0018` | UFS: slot의 key를 controller model이 직접 넣음(HW-wrapped key용). key가 있는 상태와 slot이 켜진 상태를 분리, capability 둘 (`0017` 필요) | |
+| `0019` | 간접 권한(`FEAT_S1PIE`)에서 clean page의 TLB entry에 쓰기 권한을 넣지 않음. 없으면 dirty 표시가 빠져 swap된 page에 쓴 내용이 사라짐 | v11.2.0과 master(2026-12-23)에도 없음 |
 | **`lk/`** | **upstream LK `40e76e4`** | |
 | `0001` | 블록 계층의 64비트 offset (4 GB 뒤를 잘못 읽음) | |
 | `0002` | PSCI를 SMC로 부를지 platform이 고름 | |

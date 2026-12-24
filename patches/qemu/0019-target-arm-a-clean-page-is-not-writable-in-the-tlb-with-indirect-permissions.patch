@@ -1,0 +1,59 @@
+target/arm: a clean page is not writable in the tlb with indirect permissions
+
+Project patch for v11.1.4, not from upstream. master, v11.2.0 and stable-11.1 have the same
+code (looked at on 2026-12-23).
+
+With FEAT_HAFDBS the page table walker marks a page dirty when it walks for a store. For that
+to happen, a tlb entry made by a load of a clean page must not allow stores. With direct
+permissions it does not: AP[2] of a clean page says read-only. With FEAT_S1PIE the permissions
+come from PIR_EL1 / PIRE0_EL1 and say that the page is writable, whatever bit 7 (nDirty) of the
+descriptor says. The entry then allowed stores, later stores did not walk, and the descriptor
+stayed clean.
+
+Linux uses FEAT_S1PIE when the CPU has it (-cpu max). When it reclaims a page that came back
+from swap, was read and then written, it found the page clean and dropped it: the next access
+got the older content from swap. On the Android device this hits apps whose memory is swapped
+out when they are frozen: com.android.rkpdapp crashed in ART on an object whose class pointer
+read as 0, 0.14 s after it was let run again.
+
+Leave write permission out of the entry when the page is clean and the access is not a store,
+for stage 1 (nDirty) and stage 2 (Dirty, FEAT_S2PIE). The first store walks again and marks the
+page dirty, or faults when the hardware does not manage the dirty state.
+
+Test: scripts/mem_test.sh. 15 s of threads that check and rewrite 16 MiB while another thread
+swaps it out: 104 to 206 pages with old content before, also with unpatched v11.1.4 and with one
+CPU; none after. None with -cpu cortex-a76, which has FEAT_HAFDBS and no FEAT_S1PIE.
+
+diff --git a/target/arm/ptw.c b/target/arm/ptw.c
+--- a/target/arm/ptw.c
++++ b/target/arm/ptw.c
+@@ -2489,15 +2489,25 @@
+     }
+ 
+     /* S1PIE and S2PIE both have a bit for software dirty page tracking. */
+-    if (access_type == MMU_DATA_STORE && param.pie) {
++    if (param.pie) {
+         /*
+          * For S1PIE, bit 7 is nDirty and both HA and HD are checked.
+          * For S2PIE, bit 7 is Dirty and only HD is checked.
+          */
+         bool bit7 = extract64(attrs, 7, 1);
+-        if (regime_is_stage2(mmu_idx)
+-            ? !bit7 && !param.hd
+-            : bit7 && !(param.ha && param.hd)) {
++        bool clean = regime_is_stage2(mmu_idx) ? !bit7 : bit7;
++
++        if (clean && access_type != MMU_DATA_STORE) {
++            /*
++             * The permissions come from PIR and allow writes to a clean
++             * page.  Leave them out of the tlb entry, so that the first
++             * store walks the tables again and marks the page dirty (or
++             * faults), as it does with AP[2] and direct permissions.
++             */
++            result->f.prot &= ~PAGE_WRITE;
++            result->s2prot &= ~PAGE_WRITE;
++        } else if (clean && !(param.hd &&
++                              (regime_is_stage2(mmu_idx) || param.ha))) {
+             fi->type = ARMFault_Permission;
+             fi->dirtybit = true;
+             goto do_fault;

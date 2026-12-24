@@ -8,7 +8,9 @@
 #       scripts/trusty_hals_test.sh (KeyMint, Gatekeeper, PIN, use from several clients);
 #       adb and the launcher (scripts/s1_smoke.sh --quick); IPC with the firmware of the
 #       always-on sub-systems through the kernel's ESCA driver (scripts/ko_test.sh
-#       msoc_esca_test, skipped if the test module is not built)
+#       msoc_esca_test, skipped if the test module is not built); pages keep their content while
+#       they are swapped out, moved and protected (tests/mem/memstress.c, 20 s). Every mode ends
+#       with a look for native crashes (new files in /data/tombstones)
 #   scripts/regress.sh full              security VM configuration about 35 minutes, TEE about 20
 #       sanity with trusty_hals_test.sh --reboot (the PIN opens the user's storage after a
 #       reboot); scripts/pvmfw_test.sh; scripts/trusty_vm_test.sh; VTS: Gatekeeper, SharedSecret,
@@ -42,7 +44,7 @@ ADB_BIN=$ROOT/cf/arm64/bin/adb
 ADB="$ADB_BIN -s 127.0.0.1:6620"
 cd "$ROOT"
 
-usage() { sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '2,38p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 MODE=; BOOTS=0; LAUNCH=
 while [ $# -gt 0 ]; do
   case $1 in
@@ -151,6 +153,27 @@ t_esca() {
   note "$(echo "$out" | grep -a -c '^ *PASS') items passed, $(echo "$out" | grep -a -c '^ *FAIL') failed; $(echo "$out" | sed -n 's/.*phy0: loopback.*, \([0-9]* \/ [0-9]* \/ [0-9]*\) us.*/loopback \1 us (min \/ mean \/ max)/p')"
   echo "$out" | grep -a -q '^RESULT PASS' && [ $rc = 0 ]
 }
+t_memory() {
+  local b=build/apps/memstress out
+  [ $b -nt tests/mem/memstress.c ] ||
+    { mkdir -p build/apps && aarch64-linux-gnu-gcc -static -O2 -pthread -o $b tests/mem/memstress.c; } || return
+  $ADB push $b /data/local/tmp/ < /dev/null > /dev/null || return
+  out=$(T=120 sh0 '/data/local/tmp/memstress -s 20 -p 2 -t 3 -m 8'); echo "$out"
+  note "$(echo "$out" | sed -n 's/.* s: \([0-9]*\) pages checked.*/\1 pages checked/p'), $(echo "$out" | grep '^bad pages')"
+  echo "$out" | grep -q '^RESULT PASS'
+}
+tombstones() { sh0 'stat -c "%n %Y" /data/tombstones/*.pb 2> /dev/null' | sort; }
+t_crashes() {                              # native crashes since the start of this script
+  local f new
+  tombstones | comm -13 "$OUT/.tombstones" - > "$OUT/.new"
+  new=$(wc -l < "$OUT/.new")
+  while read -r f _; do
+    f=${f%.pb}; echo "--- $f"
+    sh0 "cat $f" | tee "$OUT/$(basename "$f").txt" | sed -n '1,/^backtrace/p' | head -40
+  done < "$OUT/.new"
+  [ "$new" = 0 ] && note "no new tombstone" ||
+    { note "$new new: $(sed -n 's/^Cmdline: //p' "$OUT"/tombstone_*.txt | sort | uniq -c | awk '{printf "%s x %s; ", $1, $2}')"; return 1; }
+}
 t_vmtest() {
   [ -e build/trusty-vm/out/test/trusty_test_vm.elf ] && [ -e build/trusty-vm/out/test/trusty-ut-ctrl ] ||
     { note "the test VM is not built (scripts/trusty_vm_build.sh test)"; return 77; }
@@ -246,6 +269,7 @@ esac
 echo "configuration: $([ $CFG = vm ] && echo "security VM" || echo TEE), $MODE$([ $BOOTS -gt 0 ] && [ $MODE != boots ] && echo " + $BOOTS boots"), output in ${OUT#$ROOT/}"
 
 # ---------------------------------------------------------------------------------- run
+tombstones > "$OUT/.tombstones"
 run "console log" t_log
 if [ $MODE != boots ]; then
   run "KeyMint calls" t_calls
@@ -256,6 +280,7 @@ if [ $MODE != boots ]; then
   fi
   run "launcher" t_launcher
   run "ESCA IPC" t_esca
+  run "memory" t_memory
 fi
 if [ $MODE = full ]; then
   run "pvmfw_test" t_script scripts/pvmfw_test.sh
@@ -278,6 +303,7 @@ if [ $BOOTS -gt 0 ]; then
          "hand-over repeated in $(awk '$NF > 0' "$OUT/.boots" | wc -l)"
   fi
 fi
-rm -f "$OUT"/.note "$OUT"/.boot.log "$OUT"/.rkp.failed "$OUT"/.boots
+run "native crashes" t_crashes
+rm -f "$OUT"/.tombstones "$OUT"/.new "$OUT"/.note "$OUT"/.boot.log "$OUT"/.rkp.failed "$OUT"/.boots
 echo "RESULT $([ $fail = 0 ] && echo PASS || echo FAIL)  ($(( (SECONDS - T0) / 60 )) min $(( (SECONDS - T0) % 60 )) s)"
 exit $fail

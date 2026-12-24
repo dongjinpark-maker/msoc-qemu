@@ -541,6 +541,14 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
   - TA 없는 firmware: `FMP has no wrapping key: -11`을 남기고 recovery로 간다. `STORAGE_SELECT=virtio`는 이전과 같이 부팅한다.
 - **알아 둘 것**: 파일 이름 key는 kernel memory에 있다(AOSP의 표준 동작). storage 종류나 key 방식을 바꾸면 기기를 새로 만들어야 한다. `sda`, `sdb`의 순서는 부팅마다 다를 수 있어 시험은 unit 번호로 disk를 찾는다. Trusty project의 app 목록만 바꾸면 make가 다시 link하지 않으므로 `lk.elf`를 지우고 빌드한다.
 
+### 2026-12-24 — 전체 회귀 시험과 QEMU의 dirty 표시 수정
+
+- **찾은 것**: CTS 중 `rkpdapp`이 native crash. 메모리 시험(`tests/mem/memstress.c`)을 만들어 보니 swap된 page에 이전 내용이 돌아왔다. `FEAT_S1PIE`에서 clean page를 읽을 때 만든 TLB entry가 쓰기도 허용해 dirty 표시가 빠지는 QEMU의 문제다(수정 전 v11.1.4에서도 재현). `rkpdapp`의 crash가 이것 때문이라는 것은 경로가 맞는다는 추정이다.
+- **한 것**: QEMU patch `0019`. `regress.sh`에 메모리 시험과 native crash 확인 추가. monitor의 `info cpus`가 sub-system core에서 QEMU를 abort시키던 것 수정(`msoc.c`), ESCA 속도 시험은 세 번 중 가장 짧은 값으로 비교.
+- **결과**: 기기의 메모리 시험(40초)에서 잘못된 page가 211개에서 0개. Host 시험, 두 구성의 `regress.sh full`과 재부팅 3회, TEE 구성의 CTS Keystore(통과 1,362, 실패 3은 모두 알던 것) 통과. VTS 결과는 수정 전과 시험별로 같다.
+- **속도**: 이전 QEMU와 번갈아 부팅해 차이 없음(host 속도가 같을 때 launcher까지 197, 201초와 199초).
+- **알아 둘 것**: host가 몇 분씩 2 ~ 3배 느려질 때가 있다(WSL 안의 부하는 없었고 원인은 모른다). 그때 재부팅 중 Trusty가 1초 제한을 넘겨 panic하고(`unable to shutdown tx thread: -13`) 기기가 멈춘 적이 한 번 있다. 시간을 비교할 때는 host 속도를 함께 잰다.
+
 ## 5. 현재 상태와 다음 할 일
 
 - **다음 작업**: UFS의 5단계(MCQ)와 6단계(`reports/ufs_plan.md`). 그 뒤는 사용자와 정한다: sub-system 계획의 다음 순서(`reports/subsystem_apm_plan.md` 4절): CMU 모델과 DVFS(속도 단계 자체는 있고 sub-system core는 512 MHz 고정), RoT sub-system(시작 전 인터뷰), power gating, sleep. APM sub-system은 2026-12-20에 IPC 성립까지 끝났다(4절). 조사는 `reports/subsystem_apm_findings.md`.
@@ -702,6 +710,7 @@ cvd fleet                       # 기기 상태
 - `machine/`: QEMU 머신 소스(`hw/arm/msoc.c`, UFS block `msoc_ufs.c`, sub-system 모델 `msoc_subsys.c`, `msoc_mbox.c`, `msoc_pmu.c`, `include/hw/arm/msoc.h`). `src/qemu` 안으로 symlink
 - `subsys/esca/`: always-on sub-system(APM0, ASM)의 ESCA firmware. `scripts/esca_fw_build.sh`
 - `tests/ufs/`: UFS 시험의 init(`scripts/ufs_test.sh`)
+- `tests/mem/`: swap, mremap, 권한 변경 중에 page 내용이 유지되는지 보는 시험(`memstress.c`)과 그 init(`scripts/mem_test.sh`)
 - `tests/fmp/`: HW-wrapped key 시험. register 순서(`fmp_regs_test.py`), 기기에서 key ioctl부터 FMP까지(`fmp_kw_device_test.py`, `fmp_kw_test.c`), key 형식의 host 구현(`fmp_kw.py`)
 - `trusty/app/`: Trusty app 소스. `fmp`(FMP의 wrapping key와 `/data`의 wrapped key)
 - `tests/subsys/`: sub-system 모델과 ESCA firmware의 qtest(`scripts/subsys_test.sh`)

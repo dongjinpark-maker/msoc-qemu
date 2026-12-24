@@ -127,6 +127,7 @@ cvd create (scripts/s1_launch.sh)
   | `0008` | counter register(`CNTVCT_EL0` 등)를 읽을 때 BQL을 잡지 않는다 |
   | `0009` | 모든 CPU에 대한 flush를, 실행 중이 아니고 해당 TLB에 넣은 것이 없는 CPU에는 보내지 않는다. 꺼져 있거나 잠든 CPU를 그 일로 깨우지 않는다(5절) |
   | `0010` | 모든 CPU에 대한 flush(`TLBI ...IS`)를 CPU들을 세우지 않고 처리한다. 요청한 CPU는 자기 TLB를 바로 비우고 다른 CPU의 요청 목록에 넣은 뒤, 실행 중이던 CPU가 처리할 때까지만 기다린다. `0003`, `0009`가 필요하다(5절) |
+  | `0019` | 간접 권한(`FEAT_S1PIE`, `-cpu max`에서 GKI가 사용)에서 clean page를 읽을 때 만드는 TLB entry에 쓰기 권한을 넣지 않는다. 넣으면 그 뒤의 쓰기가 page table walk를 거치지 않아 dirty 표시가 빠지고, kernel이 swap에서 돌아온 page를 clean으로 보고 버려 쓴 내용이 사라진다. v11.2.0과 master(2026-12-23)에도 같은 문제가 있다. 시험은 `scripts/mem_test.sh`(기기 없이), `scripts/regress.sh`의 `memory` 항목 |
 
   v11.1.4로 올리면서 뺀 것(그 version에 들어 있다): `0011` Store-Release와 그 뒤 Load-Acquire의 순서(RCsc, `logs/347_qemu_store_release_ordering.log`), `0012` TCG optimizer의 계산 오류(`logs/357`). 확인 프로그램은 `scripts/sb_litmus.c`, `scripts/tcg_mul_check.c`.
 
