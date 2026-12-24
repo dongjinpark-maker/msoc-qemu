@@ -553,7 +553,7 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
 ## 5. 현재 상태와 다음 할 일
 
 - **다음 작업**: UFS의 5단계(MCQ)와 6단계(`reports/ufs_plan.md`). 그 뒤는 사용자와 정한다: sub-system 계획의 다음 순서(`reports/subsystem_apm_plan.md` 4절): CMU 모델과 DVFS(속도 단계 자체는 있고 sub-system core는 512 MHz 고정), RoT sub-system(시작 전 인터뷰), power gating, sleep. APM sub-system은 2026-12-20에 IPC 성립까지 끝났다(4절). 조사는 `reports/subsystem_apm_findings.md`.
-- **현재**: S1, S2, S3a~S3f, S4, S5 완료. normal world의 FF-A 호출(direct request, memory sharing, notification), Trusty를 Hafnium의 partition으로, kernel의 Trusty driver와 TIPC, Trusty driver의 부팅 때 자동 로드(2026-12-12 Codex 리뷰 반영), Android의 KeyMint와 Gatekeeper가 Trusty의 app을 사용하는 것까지 동작한다. 2026-12-15부터 Trusty tree와 HAL 셋(KeyMint V5, Gatekeeper, `storageproxyd`)이 모두 Android 17 release이고, CTS Keystore module은 TEE 구성에서 통과 1,362, 실패 3이다(2026-12-17). security VM 구성(pKVM pVM의 KeyMint·Gatekeeper)은 P0 ~ P4, P1b, P5a ~ P5c까지 끝났다. CPU는 8개, GIC는 v3, 서명은 ECDSA P-384가 기본이다. 저장 장치는 UFS이고(2026-12-22), Trusty의 storage는 UFS의 RPMB를, `/data` 암호화는 FMP를 쓴다. 예전 기록에 나오는 tag(`s1-done` 등)는 저장소에 없다.
+- **현재**: S1, S2, S3a~S3f, S4, S5 완료. normal world의 FF-A 호출(direct request, memory sharing, notification), Trusty를 Hafnium의 partition으로, kernel의 Trusty driver와 TIPC, Trusty driver의 부팅 때 자동 로드(2026-12-12 Codex 리뷰 반영), Android의 KeyMint와 Gatekeeper가 Trusty의 app을 사용하는 것까지 동작한다. 2026-12-15부터 Trusty tree와 HAL 셋(KeyMint V5, Gatekeeper, `storageproxyd`)이 모두 Android 17 release이고, CTS Keystore module은 TEE 구성에서 통과 1,362, 실패 3, VM 구성에서 통과 1,359, 실패 6이다(2026-12-24). security VM 구성(pKVM pVM의 KeyMint·Gatekeeper)은 P0 ~ P4, P1b, P5a ~ P5c까지 끝났다. CPU는 8개, GIC는 v3, 서명은 ECDSA P-384가 기본이다. 저장 장치는 UFS이고(2026-12-22), Trusty의 storage는 UFS의 RPMB를, `/data` 암호화는 FMP를 쓴다. 예전 기록에 나오는 tag(`s1-done` 등)는 저장소에 없다.
 - **기기 구성**: `scripts/qemu-wrap/config.sh`: `QEMU_SELECT=built`, `BOOTLOADER_SELECT=tfa`, `MACHINE_SELECT=msoc`, `STORAGE_SELECT=ufs`, `BOOT_STORAGE_SELECT=ufs`, `SENSORS_GATE=1`, `QEMU_RAM=memfd`, `QEMU_PROFILE=0`, `QEMU_SMP=`(비움), `RPMB_MOCK=1`(virtio 구성에서만 쓰임). CPU는 8개(`build/msoc/machine.conf`의 `MSOC_CPUS=8`). `msoc`는 boot ROM(`build/msoc/rom.bin`) + ECDSA P-384로 서명된 boot storage(`build/msoc/boot0.img`)로 부팅하고(iROM → BL1 → EPBL → BL2 → EL3_Monitor → LK), kernel은 EL2에서 시작해 pKVM을 초기화한다. secure world는 firmware를 빌드할 때 고른다.
 
   | `scripts/tfa_build.sh msoc` 앞에 주는 값 | secure world | 비고 |
@@ -564,7 +564,7 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
   | (없음) | EL3_Monitor만 | S3f까지의 구성 |
 
   값을 바꾸면 기기를 내린 뒤 다시 빌드하고 다시 띄운다. `MACHINE_SELECT=virt`로 바꾸면 S3d 구성이다.
-- **기기 상태** (2026-12-23 11:20): 기기가 떠 있다(12-23 11:01에 새로 만듦, security VM 구성, UFS, HW-wrapped key, attestation key 넣고 재부팅함, vCPU 8개). 이미지 셋은 둘 다 wrapped key용이라 다시 빌드하지 않고 바꿀 수 있다.
+- **기기 상태** (2026-12-24 13:07): 회귀 시험 뒤 기기를 내렸다. 이미지 셋은 둘 다 wrapped key용이라 다시 빌드하지 않고 띄울 수 있다.
   - VM 구성(`build/android-secvm`): `MSOC_TRUSTY_HALS_OUT=$PWD/build/android-secvm scripts/s1_launch.sh`
   - TEE 구성(`build/android-trusty`, 기본): `scripts/s1_launch.sh`
   - 새 기기마다 `scripts/attestation_provision.sh` 뒤 `adb reboot`. 내릴 때 상태를 남기려면 `cvd stop`, 올릴 때는 만들 때와 같은 flag를 준 `cvd start`(4절 "부팅 시간 확인과 `cvd start`").
@@ -697,7 +697,7 @@ cvd fleet                       # 기기 상태
 - 화면과 mouse: Cuttlefish의 web client는 QEMU에서는 그림이 나오지 않는다(연결은 되지만 화면은 QEMU의 VNC `127.0.0.1:6444`로만 나간다). VNC viewer로 보면 화면은 보이지만 pointer가 relative mouse라 viewer의 pointer와 맞지 않는다. `scripts/screen_view.py`는 VNC에서 화면을 읽어 page로 보여 주고 mouse와 keyboard를 adb의 `input` 명령으로 바꾼다(기기는 바꾸지 않는다. 2026-12-13에 WSL 안의 headless browser로 확인. Windows browser에서는 확인하지 않았다).
 - 기기 로그: `/var/tmp/cvd/1000/<숫자>/home/cuttlefish/instances/cvd-1/logs/` (`launcher.log`, `kernel.log`, `logcat`).
 - QEMU 실제 명령줄: `logs/qemu_cmdline.log`. wrapper 동작 기록: `logs/qemu_wrap.log`, `logs/vhost_device_vsock.log`.
-- 변경 뒤 확인: `scripts/regress.sh sanity`(2분), commit 전에는 두 구성에서 `scripts/regress.sh full`(`--launch vm|tee`)과 `scripts/regress.sh boots 5`. 결과는 `build/regress/`.
+- 변경 뒤 확인: `scripts/regress.sh sanity`(2분), commit 전에는 두 구성에서 `scripts/regress.sh full`(`--launch vm|tee`)과 `scripts/regress.sh boots 5`. 결과는 `build/regress/`. QEMU의 TLB나 page table walk를 고치면 `scripts/mem_test.sh`도 돌린다. 시간이 한도를 넘으면 host 속도부터 본다(4절 2026-12-24).
 - 시간 측정: `scripts/boot_timeline.py --wait-quiet 1500 --out logs/<이름>.log`(떠 있는 기기를 재부팅하고 단계별 시각을 낸다), `scripts/fw_time.py --runs 5`(firmware만). QEMU profile을 뜨려면 `gcc -O2 -g -shared -fPIC -o build/qprof/qprof.so scripts/qprof/qprof.c` 후 `config.sh`에 `QEMU_PROFILE=1`을 주고 기기를 새로 띄운다. QEMU가 끝날 때(guest 재부팅 포함) `build/qprof/dev.<pid>.<n>`이 생기고 `scripts/qprof/qprof_report.py <파일> --inclusive 40`으로 본다.
 
 ### 디렉터리 구조

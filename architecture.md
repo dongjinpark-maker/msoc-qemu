@@ -511,7 +511,7 @@ Trusty 쪽에 맞춰 둔 것(`trusty/project/msoc-trusty-hafnium.mk`):
 
 **확인한 범위.** test partition 구성으로 Cuttlefish 기기 smoke test를 통과했다(`logs/62_s5_hafnium_smoke.log`): 부팅마다 Hafnium 초기화와 partition 출력, kernel 부팅마다 pKVM 초기화, CPU 4개 online. slot 변조 시험 12건 통과(`logs/59_s5_hafnium_tamper_test.log`). 이 시험은 Hafnium v2.12 기반 revision과 RSA 서명 때의 것이다. v2.13 기반으로 바꾼 뒤에는 test partition 구성의 module 시험("FF-A" 절)과, Trusty partition 구성의 smoke test·변조 시험·module 시험을 했다(`plan.md` 4절 "Trusty를 Hafnium의 partition으로"). Hafnium v2.13은 `Finished initializing all VMs` 대신 CPU마다 `Finished bootstrapping all SPs on CPU<n>`을 찍는다. GKI에는 FF-A driver가 없어서, vendor module을 올리기 전에는 Android에 `/sys/bus/arm_ffa`가 없다.
 
-**남은 것.** kernel의 Trusty driver와 TIPC, Trusty와의 memory sharing은 2026-12-11에 동작을 확인했다("FF-A" 절의 "Trusty driver와 TIPC"). Android HAL이 Trusty의 service를 쓰는 구성(KeyMint, Gatekeeper)과 secure storage(storage proxy, host의 RPMB mock)는 2026-12-13에 넣었다("KeyMint, Gatekeeper, secure storage를 Trusty로"). 남은 것은 (1) RPMB를 저장 장치 모델 안에 두는 것, (2) test partition과 Trusty를 함께 올리는 구성이다.
+**남은 것.** kernel의 Trusty driver와 TIPC, Trusty와의 memory sharing은 2026-12-11에 동작을 확인했다("FF-A" 절의 "Trusty driver와 TIPC"). Android HAL이 Trusty의 service를 쓰는 구성(KeyMint, Gatekeeper)과 secure storage(storage proxy, host의 RPMB mock)는 2026-12-13에 넣었다("KeyMint, Gatekeeper, secure storage를 Trusty로"). RPMB는 2026-12-22에 UFS 장치 모델 안으로 옮겼다("UFS: 부팅, RPMB, FMP" 절). 남은 것은 test partition과 Trusty를 함께 올리는 구성이다.
 
 
 
@@ -1150,6 +1150,17 @@ CPU는 TB를 실행하지 않는 자리에서 자기 요청을 처리한다: TB 
 | VM | 49초(줄이기 전 53초) | 123 ~ 129초(줄이기 전 128 ~ 131초) | 135 ~ 141초 |
 
 부팅은 구성과 관계없이 두 무리로 갈린다. Android가 첫 activity(`FallbackHome`)를 overlay 설정 변경 때문에 다시 띄우는데, 첫 화면을 그리는 때와 겹치면 11초가 걸린다. 구성을 비교할 때는 zygote까지의 시간을 쓴다. VM 구성의 나머지 차이 14초는 VM이 KeyMint를 준비할 때까지의 대기(약 11초)와 `/data`의 key 처리다.
+
+### 2026-12-24의 값
+
+UFS, FMP의 HW-wrapped key, QEMU patch `0019`까지 넣은 구성. `scripts/regress.sh full --boots 3`의 재부팅 3회(최소 / 중앙값 / 최대):
+
+| 구성 | zygote 시작 | `sys.boot_completed` | launcher |
+|---|---|---|---|
+| TEE | 36.6 / 36.7 / 36.9초 | 114 / 115 / 126초 | 187 / 190 / 192초 |
+| VM | 45.1 / 45.7 / 48.6초 | 136 / 139 / 147초 | 203 / 203 / 213초 |
+
+두 구성은 번갈아 재지 않았다. patch `0019`는 이전 QEMU와 번갈아 부팅해 차이가 없는 것을 확인했다(host 속도가 같을 때 launcher까지 이전 197, 201초, 수정 뒤 199초). host가 느린 때에는 같은 QEMU로도 launcher까지 509초가 걸렸다.
 
 ### 측정 도구
 

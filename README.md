@@ -9,12 +9,14 @@ iROM → BL1 → EPBL → BL2 → EL3_Monitor → Hafnium (S-EL2) → Trusty (S-
 
 지금 동작하는 것:
 
-- 단계 사이의 서명 검증(ECDSA P-384)과 고정 slot의 boot storage
+- 단계 사이의 서명 검증(ECDSA P-384)과 고정 slot의 boot storage(UFS의 boot unit)
+- 저장 장치는 Exynos 2600의 UFS controller 모델 하나다. iROM이 읽는 첫 이미지부터 Android의 disk, Trusty의 RPMB까지 여기를 지난다. `/data`는 UFS 안의 FMP가 HW-wrapped key로 암호화한다
+- always-on sub-system 둘(APM0, ASM. Cortex-M55)의 firmware와 kernel의 ESCA driver 사이의 IPC
 - secure world: Hafnium 아래의 Trusty. Android와는 FF-A, Trusty driver, TIPC로 통신
-- Android의 KeyMint, Gatekeeper, secure storage가 Trusty에서 동작 (RPMB는 host의 mock)
-- Trusty tree와 Android 쪽 HAL 셋(KeyMint V5, Gatekeeper, `storageproxyd`)은 Android 17 release. HAL은 AOSP 빌드 없이 소스에서 빌드. CTS Keystore module 통과 1,362, 실패 3(locked 기기 조건 2, 잠금 해제 시험 1)
+- Android의 KeyMint, Gatekeeper, secure storage가 Trusty에서 동작 (RPMB는 UFS 장치 모델의 RPMB unit)
+- Trusty tree와 Android 쪽 HAL 셋(KeyMint V5, Gatekeeper, `storageproxyd`)은 Android 17 release. HAL은 AOSP 빌드 없이 소스에서 빌드. CTS Keystore module은 TEE 구성에서 통과 1,362, 실패 3(locked 기기 조건 2, 잠금 해제 시험 1), VM 구성에서 통과 1,359, 실패 6(같은 3건과 시간 제한 3건)이다(2026-12-24)
 - KeyMint와 Gatekeeper를 pKVM의 protected VM(security VM)으로 옮긴 구성도 있다(VM 구성). 이미지 셋을 바꿔 고른다
-- vCPU 8개. reboot부터 `sys.boot_completed`까지 TEE 구성 107초, VM 구성 125초쯤이고, 부팅에 따라 13초쯤 더 걸린다(`logs/357`, `358`). launcher 화면까지 185~210초
+- vCPU 8개. reboot부터 `sys.boot_completed`까지 TEE 구성 114~126초, VM 구성 136~147초, launcher 화면까지 187~192초, 203~213초(2026-12-24, 각 3회)
 
 ## 문서
 
@@ -24,7 +26,7 @@ iROM → BL1 → EPBL → BL2 → EL3_Monitor → Hafnium (S-EL2) → Trusty (S-
 | `plan.md` | 목표와 제약(1~3절), 단계별 진행 기록(4절), 현재 상태와 다음 할 일(5절), script 설명과 작업 규칙(6절) |
 | `architecture.md` | 층 구조, 단계별 구성, 머신과 firmware의 구조, 동작 시간 |
 | `patches/README.md` | 받아 온 소스(QEMU, LK, TF-A, Trusty 등)에 얹는 patch의 목록과 upstream 상태 |
-| `HISTORY.md` | 2026-12-13에 history를 하나로 합치기 전의 변경을 줄여 적은 것 |
+| `HISTORY.md` | 날짜별 변경 요약. 2026-12-13에 history를 하나로 합치기 전의 것도 있다 |
 | `overview/index.html` | 아래 네 페이지의 목록과 읽는 순서. `python3 -m http.server -d overview 8000`으로 열면 모두 동작 |
 | `overview/roundtrip/index.html` | `createOperation` 한 번의 App → TEE 호출 경로: EL 전환, 실행 함수, 메시지 크기 (같은 폴더의 `path.json`을 읽으므로 web server로 연다) |
 | `overview/authmgr/index.html` | AuthMgr가 VM을 인증하고(1단계) TA의 Trusted HAL 연결을 승인하는(2단계) 과정: 메시지의 보낸 쪽·받는 쪽, 크기, 시각, DICE 값의 이동 (같은 폴더의 `flow.json`을 읽으므로 web server로 연다) |
@@ -92,10 +94,10 @@ scripts/aidl_build.sh                                                           
 TRUSTY_OUT=$PWD/build/trusty-hafnium scripts/trusty_build.sh msoc-trusty-hafnium   # Hafnium, Trusty   5분
 MSOC_SECURE_OS=hafnium MSOC_SP=trusty scripts/tfa_build.sh msoc                    # firmware, LK, ESCA firmware  수 초 ~ 1분
 scripts/qemu_build.sh                                                              # QEMU + msoc 머신  3분
-scripts/msoc_tamper_test.sh                                                        # 서명 검증 시험: RESULT PASS (26건)
-scripts/subsys_test.sh                                                             # sub-system 모델(APM0, ASM) 시험: 40항목
+scripts/msoc_tamper_test.sh                                                        # 서명 검증 시험: RESULT PASS (UFS 32건. BOOT_STORAGE=flash면 26건)
+scripts/subsys_test.sh                                                             # sub-system 모델(APM0, ASM) 시험: 41항목
 scripts/subsys_test.sh esca                                                        # ESCA firmware 시험(kernel driver와 같은 순서의 요청, core의 속도 단계): 53항목
-scripts/ko_build.sh                                                                # kernel module 11개 (ESCA driver 포함)
+scripts/ko_build.sh                                                                # kernel module 15개 (Trusty, ESCA, UFS, FMP key driver와 시험용)
 scripts/app_build.sh                                                               # test program
 scripts/vendor_boot_build.sh                                                       # module을 부팅 때 올리는 vendor_boot, vbmeta
 scripts/keymint_hal_build.sh                                                       # KeyMint HAL (V5, AOSP 빌드 없이) 2분
@@ -122,16 +124,18 @@ scripts/s1_launch.sh                    # 기기 생성 + 부팅. 4~6분, 끝나
 scripts/s1_adb_connect.sh               # adb를 127.0.0.1:6620에 연결
 scripts/attestation_provision.sh        # 새 기기마다 한 번: attestation ID와 시험용 key. 끝나면 adb reboot
 scripts/regress.sh sanity               # 변경 뒤 빠른 확인 (2분, 재부팅 없음): console log, KeyMint 호출 시간, HAL 시험, launcher
-scripts/regress.sh full                 # 전체 회귀 (VM 구성 35분, TEE 구성 20분): 아래 시험과 VTS를 한 번에. --launch vm|tee로 구성을 바꿔 실행
+scripts/regress.sh full                 # 전체 회귀 (VM 구성 35분, TEE 구성 20분): 아래 시험과 VTS를 한 번에. --launch vm|tee로 구성을 바꿔 실행 (--launch와 --boots 3을 같이 주면 58분, 36분)
 scripts/regress.sh boots 5              # 재부팅 5회: 시간, 완료 여부, 멈춘 부팅의 log 보관
 scripts/trusty_hals_test.sh --reboot    # KeyMint, Gatekeeper, PIN, 재부팅 뒤 PIN으로 열기: RESULT PASS (TEE 구성 20, VM 구성 22항목)
-scripts/cts_fetch.sh && scripts/cts_run.sh  # 선택: CTS의 Keystore module (약 250 MiB, 1시간. 결과는 plan.md 4절)
+scripts/cts_fetch.sh && scripts/cts_run.sh  # 선택: CTS의 Keystore module (약 250 MiB. TEE 구성 1시간, VM 구성 3시간 12분. 결과는 plan.md 4절)
 scripts/vts_build.sh && scripts/vts_run.sh  # 선택: KeyMint, RKP, SharedSecret, SecureClock, Gatekeeper의 VTS (소스에서 빌드)
 scripts/security_vm_perf.sh calls       # 선택: KeyMint 호출 시간 (createOperation 중앙값. VM 구성 약 120 ms, TEE 구성 약 12 ms)
 scripts/s1_smoke.sh                     # adb, launcher, fastboot, 재부팅: RESULT PASS (3분)
 scripts/ko_test.sh trusty               # Trusty driver와 TIPC: RESULT PASS
 scripts/ko_test.sh msoc_esca_test       # ESCA driver로 always-on sub-system의 firmware와 IPC: RESULT PASS (sanity에 포함)
 scripts/trusty_vm_test.sh               # pVM의 Trusty에서 TEE까지 (FF-A, AuthMgr, storage, hwcrypto): RESULT PASS (7분)
+scripts/ufs_test.sh                     # 기기 없이: UFS 읽기와 쓰기, RPMB, 암호화
+scripts/mem_test.sh                     # 기기 없이: swap, mremap, 권한 변경 중에 page 내용이 유지되는지 (1분. 처음 한 번은 떠 있는 기기에서 zram.ko를 가져온다)
 ```
 
 `s1_launch.sh`의 첫 줄들이 어떤 구성으로 띄우는지 알려 준다. 지금 구성이면 다음 두 줄이 나온다.
@@ -155,7 +159,7 @@ scripts/s1_stop.sh                               # 기기 삭제 (disk와 log도
 ```
 
 - console과 kernel log: `/var/tmp/cvd/<uid>/<숫자>/home/cuttlefish/instances/cvd-1/logs/kernel.log`. firmware, LK, Trusty의 출력도 여기에 나온다. 같은 디렉터리에 `launcher.log`, `logcat`이 있다.
-- QEMU wrapper의 기록: `logs/qemu_wrap.log`, `logs/qemu_cmdline.log`, `logs/rpmb_dev.log`.
+- QEMU wrapper의 기록: `logs/qemu_wrap.log`, `logs/qemu_cmdline.log`, `logs/rpmb_dev.log`(virtio 구성에서만).
 - 재부팅 뒤에는 `scripts/s1_adb_connect.sh`를 다시 돌린다.
 - 부트로더만 고쳐서 볼 때는 `BOOT_CHAIN=msoc scripts/lk_run_standalone.sh`가 빠르다(수 초). 기기를 한 번 만든 뒤 그 disk를 `build/dev/`에 복사해 둬야 한다(`plan.md` 6절 5번).
 
@@ -167,9 +171,10 @@ scripts/s1_stop.sh                               # 기기 삭제 (disk와 log도
 | `s1_launch.sh`가 "out of date or incomplete" | image set이 입력보다 낡았다. 알려 주는 build script를 다시 돌린다 |
 | `cvd start`가 1초 만에 실패 | `cvd start`는 만들 때의 flag를 기억하지 않는다. flag 없이 부르면 기본값으로 다시 조립하고 RPMB data를 지운다. 같은 flag를 준다(`plan.md` 4절 2026-12-14). 확실한 길은 `s1_stop.sh` 후 `s1_launch.sh` |
 | QEMU가 뜨자마자 끝난다 | `logs/qemu_wrap.log`를 본다. `rpmb_dev did not start: ...`면 줄 끝에 이유가 있다. `libc++.so`를 찾지 못한 것이면 2번의 `trusty_build.sh` 줄을 다시 돌린다 |
-| 첫 부팅이 `vdc cryptfs encryptFstab`에서 멈춘다 | `storageproxyd`가 뜨지 못했거나 RPMB port가 없는 것이다. KeyMint가 secure storage를 기다린다(`architecture.md` "KeyMint, Gatekeeper, secure storage를 Trusty로"). `build/trusty-hafnium/.../host_tools/rpmb_dev`가 없으면 wrapper는 말없이 RPMB를 붙이지 않는다 |
+| 첫 부팅이 `vdc cryptfs encryptFstab`에서 멈춘다 | `storageproxyd`가 뜨지 못했거나 RPMB가 없는 것이다. KeyMint가 secure storage를 기다린다(`architecture.md` "KeyMint, Gatekeeper, secure storage를 Trusty로"). virtio 구성(`STORAGE_SELECT=virtio`)에서 `build/trusty-hafnium/.../host_tools/rpmb_dev`가 없으면 wrapper는 말없이 RPMB를 붙이지 않는다 |
 | Cuttlefish의 web 화면(`https://localhost:8443`)에 그림이 없다 | QEMU에서는 나오지 않는다. `scripts/screen_view.py`를 쓴다 |
-| 부팅 시간이 평소의 두 배 | host의 다른 작업. `boot_timeline.py`의 "other work on the host" 줄이 CPU 2개를 넘으면 그 값은 쓰지 않는다 |
+| 부팅 시간이 평소의 두 배 | host의 다른 작업. `boot_timeline.py`의 "other work on the host" 줄이 CPU 2개를 넘으면 그 값은 쓰지 않는다. 다른 작업이 없어도 host가 몇 분씩 2~3배 느려질 때가 있다(원인 미확인) |
+| 재부팅이 끝나지 않고 console에 `unable to shutdown tx thread: -13` | Trusty가 재부팅 처리의 1초 제한을 넘겨 panic한 것이다. host가 느릴 때 한 번 있었고, 느린 host가 원인이라는 것은 추정이다. `scripts/s1_stop.sh` 후 다시 띄운다 |
 
 ## 확인하지 못한 것
 

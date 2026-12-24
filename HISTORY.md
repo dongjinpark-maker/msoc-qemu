@@ -60,7 +60,7 @@
 
 합치기 전의 commit 자체는 저장소에 없다. 합칠 때마다 만든 bundle(`build/git-history-2026-12-13.bundle`, `build/git-history-2026-12-14.bundle`)은 작업한 PC에만 있고 git에는 들어가지 않는다.
 
-## 2026-12-14 ~ 12-15 — CTS, Android 17 release
+## 2026-12-14부터
 
 이 구간의 commit은 합치지 않았다. 내용은 `plan.md` 4절의 같은 날짜 절에 있다.
 
@@ -80,3 +80,7 @@
 | 12-18 | AuthMgr 기록: security VM을 다시 시작해 1단계(VM 인증)와 2단계(연결 승인)의 메시지를 기록(`scripts/rtrace/run_authmgr.sh`, `analyze.py authmgr`), page `overview/authmgr/`(`logs/360`) |
 | 12-19 | security VM의 KeyMint 호출 시간: `createOperation` 195 → 121 ms, VTS KeyMint 2시간 2분 → 23분(VM console을 virtio-console로, ID register trap 제거, TEE console 묶음, 공유 page 재사용, VM↔TEE 대기 중 CPU 양보). 빨라진 뒤 드러난 AuthMgr-BE ↔ HAL 상호 대기를 대기 상한과 재요청으로 수정(`logs/361`, `scripts/security_vm_perf.sh`) |
 | 12-19 | 회귀 시험 묶음 `scripts/regress.sh`: `sanity`(2분), `full`(두 구성의 시험과 VTS), `boots`(반복 재부팅과 멈춘 부팅 감시) |
+| 12-20 | 주소를 Exynos 2600 기준으로 옮기고 always-on sub-system(APM0, ASM)을 추가: Cortex-M55 core, mailbox, ESCA v3 firmware(`subsys/esca`), EPBL의 검증과 적재, kernel의 ESCA driver. sub-system core는 512 MHz 단계(QEMU patch `0011`, `0012`, `logs/362`, `363`) |
+| 12-22 | 저장 장치를 UFS로: iROM의 첫 이미지부터 Android의 disk, Trusty의 RPMB까지. `/data` 암호화는 FMP(QEMU patch `0013` ~ `0017`, `reports/ufs_plan.md`) |
+| 12-23 | FMP의 HW-wrapped key: wrapping key는 Trusty의 FMP TA가 넣고, Android는 AOSP의 `wrappedkey`를 쓴다(QEMU patch `0018`, `reports/fmp_wrapped_key_plan.md`). key 흐름 page `overview/keyflow/` |
+| 12-24 | 전체 회귀 시험. swap된 page에 쓴 내용이 사라지던 QEMU의 문제(patch `0019`)와 monitor의 `info cpus`가 QEMU를 abort시키던 것 수정, `scripts/mem_test.sh`. CTS Keystore TEE 1,362 / 3, VM 1,359 / 6 |
