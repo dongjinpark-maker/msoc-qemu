@@ -226,14 +226,13 @@ footer{color:var(--mute);font-size:14px}
 <div>
 <h2>다음 단계 (우선순위 제안)</h2>
 <ol class="next">
-  <li><span><b>UFS 마무리</b>: MCQ와 queue별 interrupt, doorbell 방식과 비교한 뒤 기본값 결정</span></li>
-  <li><span><b>CMU와 DVFS</b>: 속도 단계(4 GHz ÷ 2^n)를 실행 중에 바꾸기. cpufreq driver → ESCA → firmware의 DVFS plugin → CMU → A core 속도. sub-system core도 대상</span></li>
   <li><span><b>RoT sub-system</b> (원래 목표): TRNG, key 저장(OTP), crypto engine. <code>RNDR</code>과 fake hwkey·hwrng 대체, FMP TA가 하는 wrapping key 설정도 이쪽으로 이동. firmware source가 없어 시작 전에 범위를 정함</span></li>
+  <li><span><b>CMU와 DVFS</b>: 속도 단계(4 GHz ÷ 2^n)를 실행 중에 바꾸기. cpufreq driver → ESCA → firmware의 DVFS plugin → CMU → A core 속도. sub-system core도 대상</span></li>
   <li><span><b>Power gating과 sleep</b>: sub-system별 전원, ALIVE만 남는 sleep과 firmware·TEE·pKVM의 suspend / resume</span></li>
   <li><span><b>Security VM 마무리</b>: DICE의 뿌리와 lock 상태(P5d)</span></li>
   <li><span><b>BL1·BL2 실제 동작</b>: EPBL load·검증을 BL1로, BL2에 clock·PMIC·DRAM 초기화와 해당 블록 모델</span></li>
   <li><span><b>lock state와 rollback index를 RPMB에</b>: bootloader의 AVB가 UFS의 RPMB 사용</span></li>
-  <li><span><b>기타</b>: <code>trusty-log</code>, test partition과 Trusty 동시 구성, S4 구성(Trusty dispatcher) Android 17 tree로 재빌드 여부</span></li>
+  <li><span><b>기타</b>: UFS의 MCQ(queue 여러 개와 queue별 interrupt), <code>trusty-log</code>, test partition과 Trusty 동시 구성, S4 구성(Trusty dispatcher) Android 17 tree로 재빌드 여부</span></li>
 </ol>
 </div>
 </div>

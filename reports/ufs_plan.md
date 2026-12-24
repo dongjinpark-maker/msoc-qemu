@@ -113,7 +113,9 @@ UFS의 DMA 속성 bit는 "TZ를 모르는 master의 secure 속성을 TZPC 값으
   - reset 뒤 key slot 복구.
   - 순차 읽기와 쓰기 속도, 부팅 시간을 software 암호화와 비교.
 
-### 5단계. MCQ
+### 5단계. MCQ (선택 항목으로 미룸)
+
+2026-12-24에 UFS 작업에서 뺐다. 없어서 안 되는 기능이 없고, 속도도 나아질 것으로 보지 않는다(재 보지는 않았다). vendor driver의 MCQ 경로를 볼 일이 생기면 아래대로 한다.
 
 - queue마다 SPI 하나(2600 device tree는 830 ~ 839, 10개), 동작 register 위치(SQD `0x38140000`, queue 간격 `0x1000`)를 host가 지정할 수 있게 확장. queue 수와 affinity는 CPU 수에 맞춤. vendor driver의 MCQ 경로와 `ufs,affinity-irq` 사용. ESI(MSI)는 쓰지 않음.
 - **검증**: 1 ~ 4단계 검증 중 Home, RPMB, FMP를 MCQ에서 다시. doorbell과의 부팅 시간과 fio 비교. 나빠지면 doorbell을 기본으로 두고 MCQ는 선택으로.
@@ -151,4 +153,5 @@ UFS의 DMA 속성 bit는 "TZ를 모르는 master의 secure 속성을 TZPC 값으
 | 3단계 | 완료. RPMB 시험(`scripts/ufs_test.sh rpmb`)과 재시작 뒤 유지, Trusty 시험 통과 |
 | 4단계 | 완료. `/data`가 FMP의 key slot으로 암호화되고 Home까지 뜬다. 두 구성의 sanity, 재부팅 뒤 PIN 유지, virtio 구성 확인. 값은 `plan.md` 4절 2026-12-22 |
 | HW-wrapped key | 2026-12-23에 따로 완료(`reports/fmp_wrapped_key_plan.md`) |
-| 5단계, 6단계 | 시작 전 |
+| 6단계 | 2026-12-24에 완료. 기본값은 UFS. virtio 구성(TEE)은 QEMU patch `0019`까지 넣은 빌드에서 `regress.sh sanity`와 재부팅 3회 통과. launcher까지 virtio 186 / 188 / 192초, UFS 187 / 190 / 192초(최소 / 중앙값 / 최대), zygote까지 35.2 ~ 37.4초와 36.6 ~ 36.9초로 차이를 말할 수 없는 범위다. 같은 날 오전에 UFS, 오후에 virtio를 쟀고(번갈아 재지는 않음) host 속도는 같았다 |
+| 5단계 | 하지 않음(선택 항목) |

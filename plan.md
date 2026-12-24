@@ -526,7 +526,7 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
   - 한도를 넘은 측정: VM 구성의 새 기기에서 첫 KeyMint 측정이 170.8 ms(한도 170)였다. 바로 이어 잰 120회의 중앙값은 111 ~ 128 ms다. 12-22 밤에는 KeyMint 580 ms(TEE), key 5개에 111초, FMP를 켠 부팅만 60초 느린 결과가 있었다. host에서 다른 작업이 끝난 뒤에는 번갈아 재부팅 6회, key 400개로도 재현되지 않았다. 원인을 따로 확인한 것은 아니다.
 - **알아 둘 것**: UFS는 sector가 4096 byte라 wrapper가 overlay의 GPT를 다시 쓴다. RPMB 명령은 `CAP_SYS_RAWIO`가 필요하다. kernel은 HCE를 올리기 전에 key slot을 쓰므로 slot은 HCE가 내려갈 때 지운다. virtio로 돌아가려면 `config.sh`의 `STORAGE_SELECT=virtio`.
 - **시험**: `scripts/ufs_test.sh`(기기 없이), `scripts/msoc_tamper_test.sh`(UFS와 flash), `scripts/regress.sh`.
-- **남은 것**: MCQ와 queue별 SPI(5단계), 정리(6단계).
+- **남은 것**: 없음. 정리(6단계)는 2026-12-24에 끝냈고, MCQ와 queue별 SPI(5단계)는 선택 항목으로 미뤘다(`reports/ufs_plan.md` 7절).
 
 ### 2026-12-23 — FMP의 HW-wrapped key: Trusty의 FMP TA, AOSP `wrappedkey`
 
@@ -552,7 +552,7 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
 
 ## 5. 현재 상태와 다음 할 일
 
-- **다음 작업**: UFS의 5단계(MCQ)와 6단계(`reports/ufs_plan.md`). 그 뒤는 사용자와 정한다: sub-system 계획의 다음 순서(`reports/subsystem_apm_plan.md` 4절): CMU 모델과 DVFS(속도 단계 자체는 있고 sub-system core는 512 MHz 고정), RoT sub-system(시작 전 인터뷰), power gating, sleep. APM sub-system은 2026-12-20에 IPC 성립까지 끝났다(4절). 조사는 `reports/subsystem_apm_findings.md`.
+- **다음 작업**: 사용자와 정한다. UFS 작업은 2026-12-24에 끝났다(MCQ는 선택 항목). 제안은 RoT sub-system(시작 전 인터뷰: 세 security domain의 bit 정의, 범위)이 먼저이고, 그 밖에 sub-system 계획의 순서(`reports/subsystem_apm_plan.md` 4절)에 CMU 모델과 DVFS(속도 단계 자체는 있고 sub-system core는 512 MHz 고정), power gating, sleep이 있다. APM sub-system은 2026-12-20에 IPC 성립까지 끝났다(4절). 조사는 `reports/subsystem_apm_findings.md`.
 - **현재**: S1, S2, S3a~S3f, S4, S5 완료. normal world의 FF-A 호출(direct request, memory sharing, notification), Trusty를 Hafnium의 partition으로, kernel의 Trusty driver와 TIPC, Trusty driver의 부팅 때 자동 로드(2026-12-12 Codex 리뷰 반영), Android의 KeyMint와 Gatekeeper가 Trusty의 app을 사용하는 것까지 동작한다. 2026-12-15부터 Trusty tree와 HAL 셋(KeyMint V5, Gatekeeper, `storageproxyd`)이 모두 Android 17 release이고, CTS Keystore module은 TEE 구성에서 통과 1,362, 실패 3, VM 구성에서 통과 1,359, 실패 6이다(2026-12-24). security VM 구성(pKVM pVM의 KeyMint·Gatekeeper)은 P0 ~ P4, P1b, P5a ~ P5c까지 끝났다. CPU는 8개, GIC는 v3, 서명은 ECDSA P-384가 기본이다. 저장 장치는 UFS이고(2026-12-22), Trusty의 storage는 UFS의 RPMB를, `/data` 암호화는 FMP를 쓴다. 예전 기록에 나오는 tag(`s1-done` 등)는 저장소에 없다.
 - **기기 구성**: `scripts/qemu-wrap/config.sh`: `QEMU_SELECT=built`, `BOOTLOADER_SELECT=tfa`, `MACHINE_SELECT=msoc`, `STORAGE_SELECT=ufs`, `BOOT_STORAGE_SELECT=ufs`, `SENSORS_GATE=1`, `QEMU_RAM=memfd`, `QEMU_PROFILE=0`, `QEMU_SMP=`(비움), `RPMB_MOCK=1`(virtio 구성에서만 쓰임). CPU는 8개(`build/msoc/machine.conf`의 `MSOC_CPUS=8`). `msoc`는 boot ROM(`build/msoc/rom.bin`) + ECDSA P-384로 서명된 boot storage(`build/msoc/boot0.img`)로 부팅하고(iROM → BL1 → EPBL → BL2 → EL3_Monitor → LK), kernel은 EL2에서 시작해 pKVM을 초기화한다. secure world는 firmware를 빌드할 때 고른다.
 
