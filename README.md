@@ -25,7 +25,7 @@ iROM → BL1 → EPBL → BL2 → EL3_Monitor → Hafnium (S-EL2) → Trusty (S-
 | `architecture.md` | 층 구조, 단계별 구성, 머신과 firmware의 구조, 동작 시간 |
 | `patches/README.md` | 받아 온 소스(QEMU, LK, TF-A, Trusty 등)에 얹는 patch의 목록과 upstream 상태 |
 | `HISTORY.md` | 2026-12-13에 history를 하나로 합치기 전의 변경을 줄여 적은 것 |
-| `overview/index.html` | 아래 세 페이지의 목록과 읽는 순서. `python3 -m http.server -d overview 8000`으로 열면 세 페이지가 모두 동작 |
+| `overview/index.html` | 아래 네 페이지의 목록과 읽는 순서. `python3 -m http.server -d overview 8000`으로 열면 모두 동작 |
 | `overview/roundtrip/index.html` | `createOperation` 한 번의 App → TEE 호출 경로: EL 전환, 실행 함수, 메시지 크기 (같은 폴더의 `path.json`을 읽으므로 web server로 연다) |
 | `overview/authmgr/index.html` | AuthMgr가 VM을 인증하고(1단계) TA의 Trusted HAL 연결을 승인하는(2단계) 과정: 메시지의 보낸 쪽·받는 쪽, 크기, 시각, DICE 값의 이동 (같은 폴더의 `flow.json`을 읽으므로 web server로 연다) |
 | `overview/keyflow/index.html` | FMP의 HW-wrapped key와 RPMB key가 만들어지고 이동하고 쓰이는 과정을 단계별로 재생: 평문 key의 위치, register, RPMB frame의 값 (browser에서 직접 연다) |

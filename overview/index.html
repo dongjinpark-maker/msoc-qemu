@@ -53,9 +53,9 @@ pre{margin:0;padding:12px 16px;background:var(--soft);border-left:4px solid var(
 <main class="wrap">
 
 <header>
-<p class="meta">msoc · 비공개 저장소 · 2026-12-19 기준</p>
+<p class="meta">msoc · 비공개 저장소 · 2026-12-24 기준</p>
 <h1>msoc 설명 페이지</h1>
-<p class="lead">자체 QEMU SoC 머신 <code>msoc</code>와 그 위의 Android 17을 설명하는 페이지 세 개입니다. 요약에서 전체 구성을 보고, 요청 한 번의 경로, 그 경로가 쓰는 연결이 만들어지는 과정 순서로 읽으면 됩니다.</p>
+<p class="lead">자체 QEMU SoC 머신 <code>msoc</code>와 그 위의 Android 17을 설명하는 페이지 네 개입니다. 요약에서 전체 구성을 보고, 요청 한 번의 경로, 그 경로가 쓰는 연결이 만들어지는 과정, 저장 장치의 key가 이동하는 과정 순서로 읽으면 됩니다.</p>
 </header>
 
 <ol class="pages">
@@ -80,7 +80,7 @@ pre{margin:0;padding:12px 16px;background:var(--soft);border-left:4px solid var(
   <span class="path"><code>overview/brief/index.html</code></span>
 </div>
 <dl>
-  <dt>기준일</dt><dd>2026-12-17</dd>
+  <dt>기준일</dt><dd>2026-12-24</dd>
   <dt>형태</dt><dd>정적 페이지</dd>
   <dt>여는 방법</dt><dd>파일을 직접 열어도 됨</dd>
 </dl>
@@ -137,6 +137,34 @@ pre{margin:0;padding:12px 16px;background:var(--soft);border-left:4px solid var(
   <dt>1단계</dt><dd>92~232 ms</dd>
   <dt>첫 createOperation</dt><dd>1,858~1,959 ms</dd>
   <dt>여는 방법</dt><dd>web server 필요</dd>
+</dl>
+</li>
+
+<li>
+<svg class="glyph" viewBox="0 0 150 80" role="img" aria-label="평문 key는 secure world에서 FMP로, 암호화된 key는 normal world에서 FMP로 가는 그림">
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="5">
+    <path d="M16 18H76L96 40" stroke="var(--sec)"/>
+    <path d="M16 62H76L96 40" stroke="var(--ns)" stroke-dasharray="1 10"/>
+    <path d="M96 40H134" stroke="var(--ns)"/>
+  </g>
+  <g fill="var(--el3)" stroke="currentColor" stroke-width="2.5">
+    <circle cx="16" cy="18" r="5"/><rect x="88" y="32" width="16" height="16"/>
+  </g>
+  <g fill="var(--bg)" stroke="currentColor" stroke-width="2.5">
+    <circle cx="16" cy="62" r="5"/><circle cx="134" cy="40" r="5"/>
+  </g>
+</svg>
+<div class="body">
+  <span class="ord">4 · 저장 장치의 key</span>
+  <h2><a href="keyflow/index.html">FMP와 RPMB key 흐름</a></h2>
+  <p class="desc"><code>/data</code>를 암호화하는 HW-wrapped key와 RPMB key가 만들어지고, 이동하고, 쓰이는 과정을 단계별로 재생합니다. 평문 key가 있는 위치, register, RPMB frame의 값을 보여 줍니다.</p>
+  <span class="path"><code>overview/keyflow/index.html</code></span>
+</div>
+<dl>
+  <dt>기준일</dt><dd>2026-12-23</dd>
+  <dt>FMP</dt><dd>장면 6개</dd>
+  <dt>RPMB</dt><dd>장면 5개</dd>
+  <dt>여는 방법</dt><dd>파일을 직접 열어도 됨</dd>
 </dl>
 </li>
 
