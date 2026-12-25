@@ -1,6 +1,6 @@
-# msoc — Android를 올리는 자체 QEMU mobile SoC 환경
+# MSOC — Android를 올리는 자체 QEMU mobile SoC 환경
 
-QEMU에 자체 머신 타입 `msoc`를 만들고, 그 위에서 MSOC boot chain으로 Android 17(사전 빌드 Cuttlefish 이미지, GKI 6.18)을 부팅하는 환경이다. x86_64 host에서 arm64 guest를 TCG로 돌린다.
+QEMU에 자체 SoC인 MSOC(머신 타입 `msoc`)를 만들고, 그 boot chain으로 Android 17(사전 빌드 Cuttlefish 이미지, GKI 6.18)을 부팅하는 환경이다. x86_64 host에서 arm64 guest를 TCG로 돌린다.
 
 ```
 iROM → BL1 → EPBL → BL2 → EL3_Monitor → Hafnium (S-EL2) → Trusty (S-EL1)
