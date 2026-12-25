@@ -83,4 +83,5 @@
 | 12-20 | 주소를 Exynos 2600 기준으로 옮기고 always-on sub-system(APM0, ASM)을 추가: Cortex-M55 core, mailbox, ESCA v3 firmware(`subsys/esca`), EPBL의 검증과 적재, kernel의 ESCA driver. sub-system core는 512 MHz 단계(QEMU patch `0011`, `0012`, `logs/362`, `363`) |
 | 12-22 | 저장 장치를 UFS로: iROM의 첫 이미지부터 Android의 disk, Trusty의 RPMB까지. `/data` 암호화는 FMP(QEMU patch `0013` ~ `0017`, `reports/ufs_plan.md`) |
 | 12-23 | FMP의 HW-wrapped key: wrapping key는 Trusty의 FMP TA가 넣고, Android는 AOSP의 `wrappedkey`를 쓴다(QEMU patch `0018`, `reports/fmp_wrapped_key_plan.md`). key 흐름 page `overview/keyflow/` |
+| 12-25 | bus error를 SoC의 core처럼 보고: store와 device register의 load는 SError, Write-Back memory의 load는 동기 abort(QEMU patch `0020`, 머신 옵션 `async-abort`, `scripts/serror_test.sh`) |
 | 12-24 | 전체 회귀 시험. swap된 page에 쓴 내용이 사라지던 QEMU의 문제(patch `0019`)와 monitor의 `info cpus`가 QEMU를 abort시키던 것 수정, `scripts/mem_test.sh`. CTS Keystore TEE 1,362 / 3, VM 1,359 / 6 |

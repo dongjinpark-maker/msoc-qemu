@@ -1,0 +1,547 @@
+target/arm: physical SError for asynchronous External aborts
+
+Project patch for v11.1.4, not from upstream.
+
+QEMU reports every failed bus transaction of an A-profile CPU as a synchronous External
+abort, and has no source of physical SErrors. The architecture leaves it to the
+implementation which External aborts are asynchronous. The Arm cores with a store buffer
+report most of them that way; the Cortex-A720 TRM (102530, issue 04, "External aborts")
+lists as synchronous only translation table walks and loads from Inner and Outer Write-Back
+Normal memory, and as asynchronous all stores and the loads from any other memory. Software
+for such a SoC sees a bus error on a device register as an SError, not as a Data Abort at
+the instruction.
+
+This adds:
+  - the CPU property async-ext-abort (A-profile, TCG, default off). With it, a failed
+    transaction of a store, or of a load from memory that is not Write-Back Normal memory,
+    completes (the load returns what the bus gave, the store is dropped) and leaves a
+    physical SError pending. The memory type comes from a second translation of the address.
+    Without it nothing changes;
+  - the pending physical SError: CPU_INTERRUPT_SERR, EXCP_SERR, state in env->serror (the
+    fields KVM uses, already migrated). It is taken to the Exception level that SCR_EL3.EA
+    and HCR_EL2.{AMO,TGE} give, masked by PSTATE.A at that level only
+    (AArch64.PhysicalSErrorTarget), through the SError vector, with ESR_ELx = EC 0x2f,
+    DFSC 0x11 "asynchronous SError", AET uncontainable, and EA as for the synchronous
+    abort (0 for a decode error): 0xbe000011. Taken to AArch32 it is an asynchronous Data
+    Abort. It wakes a CPU from WFI and shows in ISR_EL1.A;
+  - ESB (AArch64.ESBOperation): a pending physical SError that is masked where the
+    instruction runs is recorded in DISR_EL1 and is no longer pending.
+
+Not modelled: SCTLR_ELx.IESB (an SError is taken at the end of the block of code that
+caused it, when it is not masked), FEAT_DoubleFault (SCR_EL3.NMEA, EASE), an error record
+(ERR<n>STATUS) for the bus error, asynchronous aborts of M-profile cores.
+
+The msoc machine sets the property on the cores of the AP (machine option async-abort).
+
+Test: scripts/serror_test.sh (tests/serror): store, Device and Non-cacheable load, Write-Back
+load, masked and unmasked, ESB, taken at EL1, EL2 and EL3, and async-abort=off.
+
+diff --git a/target/arm/cpu-irq.c b/target/arm/cpu-irq.c
+index 883e8a1..bf94625 100644
+--- a/target/arm/cpu-irq.c
++++ b/target/arm/cpu-irq.c
+@@ -9,6 +9,7 @@
+ #include "qemu/osdep.h"
+ #include "cpu.h"
+ #include "internals.h"
++#include "qemu/main-loop.h"
+ 
+ #ifdef CONFIG_TCG
+ #include "accel/tcg/cpu-ops.h"
+@@ -82,6 +83,15 @@ static inline bool arm_excp_unmasked(CPUState *cs, unsigned int excp_idx,
+             return false;
+         }
+         return !(env->daif & PSTATE_A);
++    case EXCP_SERR:
++        /*
++         * AArch64.PhysicalSErrorTarget(): PSTATE.A masks the exception at the
++         * Exception level it is taken to. One that is routed to a higher level by
++         * SCR_EL3.EA or HCR_EL2.{AMO,TGE} is taken whatever PSTATE.A says, as for
++         * IRQ and FIQ below. FEAT_DoubleFault (SCR_EL3.NMEA) is not looked at.
++         */
++        pstate_unmasked = !(env->daif & PSTATE_A);
++        break;
+     default:
+         g_assert_not_reached();
+     }
+@@ -152,6 +162,12 @@ static inline bool arm_excp_unmasked(CPUState *cs, unsigned int excp_idx,
+                 hcr = hcr_el2 & HCR_IMO;
+                 scr = false;
+                 break;
++            case EXCP_SERR:
++                /* As for FIQ, with SCR.EA and SCR.AW in the place of FIQ and FW. */
++                hcr = hcr_el2 & HCR_AMO;
++                scr = (env->cp15.scr_el3 & SCR_EA);
++                scr = scr && !((env->cp15.scr_el3 & SCR_AW) && !hcr);
++                break;
+             default:
+                 g_assert_not_reached();
+             }
+@@ -180,6 +196,17 @@ bool arm_cpu_exec_interrupt(CPUState *cs, int interrupt_request)
+ 
+     /* The prioritization of interrupts is IMPLEMENTATION DEFINED. */
+ 
++    if (interrupt_request & CPU_INTERRUPT_SERR) {
++        excp_idx = EXCP_SERR;
++        target_el = arm_phys_excp_target_el(cs, excp_idx, cur_el, secure);
++        if (arm_excp_unmasked(cs, excp_idx, target_el,
++                              cur_el, secure, hcr_el2)) {
++            env->exception.syndrome = syn_serror(env->serror.esr & 0x1ffffff);
++            arm_cpu_clear_serror(env_archcpu(env));
++            goto found;
++        }
++    }
++
+     if (cpu_isar_feature(aa64_nmi, env_archcpu(env)) &&
+         (arm_sctlr(env, cur_el) & SCTLR_NMI)) {
+         if (interrupt_request & CPU_INTERRUPT_NMI) {
+@@ -275,6 +302,31 @@ bool arm_cpu_exec_interrupt(CPUState *cs, int interrupt_request)
+ }
+ #endif /* CONFIG_TCG */
+ 
++void arm_cpu_pend_serror(ARMCPU *cpu, uint32_t iss)
++{
++    CPUState *cs = CPU(cpu);
++    bool locked = bql_locked();
++
++    /* One exception reports all the errors since the last one was taken. */
++    cpu->env.serror.pending = 1;
++    cpu->env.serror.has_esr = 1;
++    cpu->env.serror.esr = iss & 0x1ffffff;
++
++    if (!locked) {
++        bql_lock();
++    }
++    cpu_interrupt(cs, CPU_INTERRUPT_SERR);
++    if (!locked) {
++        bql_unlock();
++    }
++}
++
++void arm_cpu_clear_serror(ARMCPU *cpu)
++{
++    cpu->env.serror.pending = 0;
++    cpu_reset_interrupt(CPU(cpu), CPU_INTERRUPT_SERR);
++}
++
+ void arm_cpu_update_virq(ARMCPU *cpu)
+ {
+     /*
+diff --git a/target/arm/cpu.c b/target/arm/cpu.c
+index 6d927cc..dfbba6c 100644
+--- a/target/arm/cpu.c
++++ b/target/arm/cpu.c
+@@ -168,6 +168,7 @@ static bool arm_cpu_has_work(CPUState *cs)
+                            CPU_INTERRUPT_FIQ | CPU_INTERRUPT_HARD
+                            | CPU_INTERRUPT_NMI | CPU_INTERRUPT_VINMI | CPU_INTERRUPT_VFNMI
+                            | CPU_INTERRUPT_VFIQ | CPU_INTERRUPT_VIRQ | CPU_INTERRUPT_VSERR
++                           | CPU_INTERRUPT_SERR
+                            | CPU_INTERRUPT_EXITTB)) {
+         return true;
+     }
+@@ -1370,6 +1371,17 @@ static void arm_set_pmu(Object *obj, bool value, Error **errp)
+     cpu->has_pmu = value;
+ }
+ 
++static bool arm_get_async_ext_abort(Object *obj, Error **errp)
++{
++    return ARM_CPU(obj)->async_ext_abort;
++}
++
++static void arm_set_async_ext_abort(Object *obj, bool value, Error **errp)
++{
++    /* Read at the time of a failed transaction: may change while the CPU exists. */
++    ARM_CPU(obj)->async_ext_abort = value;
++}
++
+ static bool aarch64_cpu_get_aarch64(Object *obj, Error **errp)
+ {
+     ARMCPU *cpu = ARM_CPU(obj);
+@@ -1605,6 +1617,15 @@ static void arm_cpu_post_init(Object *obj)
+         object_property_add_bool(obj, "pmu", arm_get_pmu, arm_set_pmu);
+     }
+ 
++    if (!arm_feature(&cpu->env, ARM_FEATURE_M) && tcg_enabled()) {
++        object_property_add_bool(obj, "async-ext-abort", arm_get_async_ext_abort,
++                                 arm_set_async_ext_abort);
++        object_property_set_description(obj, "async-ext-abort",
++            "Set on/off to report a failed bus transaction of a store, or of a "
++            "load from memory that is not Write-Back Normal memory, as an "
++            "SError instead of a synchronous External abort (default: off)");
++    }
++
+     /*
+      * Allow user to turn off VFP and Neon support, but only for TCG --
+      * KVM does not currently allow us to lie to the guest about its
+diff --git a/target/arm/cpu.h b/target/arm/cpu.h
+index a3f400c..a11d4dc 100644
+--- a/target/arm/cpu.h
++++ b/target/arm/cpu.h
+@@ -65,6 +65,7 @@
+ #define EXCP_VINMI          27
+ #define EXCP_VFNMI          28
+ #define EXCP_MON_TRAP       29   /* AArch32 trap to Monitor mode */
++#define EXCP_SERR           30   /* physical SError (asynchronous External abort) */
+ /* NB: add new EXCP_ defines to the array in arm_log_exception() too */
+ 
+ #define ARMV7M_EXCP_RESET   1
+@@ -87,6 +88,7 @@
+ #define CPU_INTERRUPT_NMI   CPU_INTERRUPT_TGT_EXT_4
+ #define CPU_INTERRUPT_VINMI CPU_INTERRUPT_TGT_EXT_0
+ #define CPU_INTERRUPT_VFNMI CPU_INTERRUPT_TGT_INT_1
++#define CPU_INTERRUPT_SERR  CPU_INTERRUPT_TGT_INT_2
+ 
+ /* The usual mapping for an AArch64 system register to its AArch32
+  * counterpart is for the 32 bit world to have access to the lower
+@@ -1008,6 +1010,13 @@ struct ArchCPU {
+     /* Current power state, access guarded by BQL */
+     ARMPSCIState power_state;
+ 
++    /*
++     * A failed bus transaction of a store, or of a load from memory that is not
++     * Write-Back Normal memory, is an asynchronous External abort: the instruction
++     * completes and a physical SError is left pending. Otherwise all External aborts
++     * are synchronous. A-profile, TCG only.
++     */
++    bool async_ext_abort;
+     /* CPU has virtualization extension */
+     bool has_el2;
+     /* CPU has security extension */
+diff --git a/target/arm/helper.c b/target/arm/helper.c
+index fa01591..6b68a58 100644
+--- a/target/arm/helper.c
++++ b/target/arm/helper.c
+@@ -935,6 +935,10 @@ static uint64_t isr_read(CPUARMState *env, const ARMCPRegInfo *ri)
+         if (cpu_test_interrupt(cs, CPU_INTERRUPT_VSERR)) {
+             ret |= CPSR_A;
+         }
++    } else {
++        if (cpu_test_interrupt(cs, CPU_INTERRUPT_SERR)) {
++            ret |= CPSR_A;
++        }
+     }
+ 
+     return ret;
+@@ -8669,6 +8673,7 @@ void arm_log_exception(CPUState *cs)
+             [EXCP_VINMI] = "Virtual IRQ NMI",
+             [EXCP_VFNMI] = "Virtual FIQ NMI",
+             [EXCP_MON_TRAP] = "Monitor Trap",
++            [EXCP_SERR] = "SError",
+         };
+ 
+         if (idx >= 0 && idx < ARRAY_SIZE(excnames)) {
+@@ -8988,6 +8993,7 @@ void arm_do_plugin_vcpu_discon_cb(CPUState *cs, uint64_t from)
+     case EXCP_VFIQ:
+     case EXCP_VFNMI:
+     case EXCP_VSERR:
++    case EXCP_SERR:
+         qemu_plugin_vcpu_interrupt_cb(cs, from);
+         break;
+     default:
+@@ -9045,6 +9051,17 @@ static void arm_cpu_do_interrupt_aarch32_hyp(CPUState *cs)
+     case EXCP_HYP_TRAP:
+         addr = 0x14;
+         break;
++    case EXCP_SERR:
++        /*
++         * An asynchronous External abort taken to Hyp mode is a Data Abort whose
++         * HSR has the fault status "SError interrupt" and an UNKNOWN HDFAR.
++         */
++        env->exception.syndrome =
++            syn_data_abort_no_iss(arm_current_el(env) == 2, 0,
++                                  extract32(env->serror.esr, 9, 1), 0, 0, 0, 0x11) |
++            (env->serror.esr & 0x1c00);
++        addr = 0x10;
++        break;
+     default:
+         cpu_abort(cs, "Unhandled exception 0x%x\n", cs->exception_index);
+     }
+@@ -9247,6 +9264,37 @@ static void arm_cpu_do_interrupt_aarch32(CPUState *cs)
+             offset = 8;
+         }
+         break;
++    case EXCP_SERR:
++        {
++            /*
++             * As the virtual one above, with AET and ExT from the pending
++             * syndrome: AET is ISS[12:10] there and DFSR[15:14] here, ExT is
++             * ISS[9] and DFSR[12].
++             */
++            ARMMMUFaultInfo fi = { .type = ARMFault_AsyncExternal, };
++
++            if (extended_addresses_enabled(env)) {
++                env->exception.fsr = arm_fi_to_lfsc(&fi);
++            } else {
++                env->exception.fsr = arm_fi_to_sfsc(&fi);
++            }
++            env->exception.fsr |= extract32(env->serror.esr, 11, 2) << 14;
++            env->exception.fsr |= extract32(env->serror.esr, 9, 1) << 12;
++            A32_BANKED_CURRENT_REG_SET(env, dfsr, env->exception.fsr);
++            qemu_log_mask(CPU_LOG_INT, "...with DFSR 0x%x\n",
++                          env->exception.fsr);
++
++            new_mode = ARM_CPU_MODE_ABT;
++            addr = 0x10;
++            mask = CPSR_A | CPSR_I;
++            offset = 8;
++            if (env->cp15.scr_el3 & SCR_EA) {
++                /* Abort routed to monitor mode */
++                new_mode = ARM_CPU_MODE_MON;
++                mask |= CPSR_F;
++            }
++        }
++        break;
+     case EXCP_SMC:
+         new_mode = ARM_CPU_MODE_MON;
+         addr = 0x08;
+@@ -9550,6 +9598,14 @@ static void arm_cpu_do_interrupt_aarch64(CPUState *cs)
+         env->exception.syndrome = syn_serror(env->cp15.vsesr_el2 & 0x1ffffff);
+         env->cp15.esr_el[new_el] = env->exception.syndrome;
+         break;
++    case EXCP_SERR:
++        addr += 0x180;
++        /*
++         * The syndrome was made when the exception was chosen (cpu-irq.c).
++         * FAR_ELx is not written: the exception is not tied to an address.
++         */
++        env->cp15.esr_el[new_el] = env->exception.syndrome;
++        break;
+     default:
+         cpu_abort(cs, "Unhandled exception 0x%x\n", cs->exception_index);
+     }
+diff --git a/target/arm/internals.h b/target/arm/internals.h
+index 7df19d9..970d47f 100644
+--- a/target/arm/internals.h
++++ b/target/arm/internals.h
+@@ -1288,6 +1288,20 @@ void arm_cpu_update_vinmi(ARMCPU *cpu);
+  */
+ void arm_cpu_update_vfnmi(ARMCPU *cpu);
+ 
++/**
++ * arm_cpu_pend_serror: leave a physical SError pending
++ * @iss: ISS[24:0] of the syndrome that is reported when the exception is taken
++ *
++ * The exception is taken when its masking and routing allow it. May be called from
++ * the CPU's own thread while it executes an instruction.
++ */
++void arm_cpu_pend_serror(ARMCPU *cpu, uint32_t iss);
++
++/**
++ * arm_cpu_clear_serror: the pending physical SError was taken or deferred
++ */
++void arm_cpu_clear_serror(ARMCPU *cpu);
++
+ /**
+  * arm_cpu_update_vserr: Update CPU_INTERRUPT_VSERR bit
+  *
+diff --git a/target/arm/tcg/helper-defs.h b/target/arm/tcg/helper-defs.h
+index 0077aeb..17eaab9 100644
+--- a/target/arm/tcg/helper-defs.h
++++ b/target/arm/tcg/helper-defs.h
+@@ -61,6 +61,7 @@ DEF_HELPER_1(yield, void, env)
+ DEF_HELPER_1(pre_hvc, void, env)
+ DEF_HELPER_2(pre_smc, void, env, i32)
+ DEF_HELPER_1(vesb, void, env)
++DEF_HELPER_1(esb, void, env)
+ DEF_HELPER_1(sev, void, env)
+ 
+ DEF_HELPER_3(cpsr_write, void, env, i32, i32)
+diff --git a/target/arm/tcg/op_helper.c b/target/arm/tcg/op_helper.c
+index 2ffd644..590940d 100644
+--- a/target/arm/tcg/op_helper.c
++++ b/target/arm/tcg/op_helper.c
+@@ -1511,6 +1511,65 @@ void HELPER(probe_access)(CPUARMState *env, vaddr ptr,
+     }
+ }
+ 
++/*
++ * This function corresponds to AArch64.ESBOperation(): a pending physical SError
++ * that is masked here is recorded in DISR_EL1 and is no longer pending. One that is
++ * not masked is taken at the end of the instruction, as any pending interrupt.
++ */
++void HELPER(esb)(CPUARMState *env)
++{
++    CPUState *cs = env_cpu(env);
++    uint64_t hcr;
++    int cur_el, target_el;
++    bool mask_active;
++
++    if (!cpu_test_interrupt(cs, CPU_INTERRUPT_SERR)) {
++        return;
++    }
++
++    cur_el = arm_current_el(env);
++    hcr = arm_hcr_el2_eff(env);
++    if (arm_feature(env, ARM_FEATURE_EL3) && (env->cp15.scr_el3 & SCR_EA)) {
++        target_el = 3;
++    } else if (hcr & (HCR_TGE | HCR_AMO)) {
++        target_el = 2;
++    } else {
++        target_el = 1;
++    }
++
++    if (target_el == 1) {
++        mask_active = cur_el <= 1;
++    } else if (target_el == 2 &&
++               (hcr & (HCR_E2H | HCR_TGE)) == (HCR_E2H | HCR_TGE)) {
++        mask_active = cur_el == 0 || cur_el == 2;
++    } else {
++        mask_active = cur_el == target_el;
++    }
++
++    if (target_el < cur_el || (mask_active && (env->daif & PSTATE_A))) {
++        uint32_t syndrome;
++
++        if (arm_el_is_aa64(env, cur_el == 0 ? 1 : cur_el)) {
++            /* IDS and ISS, as ESR_ELx would have them */
++            syndrome = env->serror.esr & 0x1ffffff;
++        } else {
++            ARMMMUFaultInfo fi = { .type = ARMFault_AsyncExternal };
++
++            if (extended_addresses_enabled(env)) {
++                syndrome = arm_fi_to_lfsc(&fi);
++            } else {
++                syndrome = arm_fi_to_sfsc(&fi);
++            }
++            syndrome |= extract32(env->serror.esr, 11, 2) << 14;
++            syndrome |= extract32(env->serror.esr, 9, 1) << 12;
++        }
++
++        /* Set DISR_EL1.A along with the syndrome. */
++        env->cp15.disr_el1 = syndrome | (1u << 31);
++        arm_cpu_clear_serror(env_archcpu(env));
++    }
++}
++
+ /*
+  * This function corresponds to AArch64.vESBOperation().
+  * Note that the AArch32 version is not functionally different.
+diff --git a/target/arm/tcg/tlb_helper.c b/target/arm/tcg/tlb_helper.c
+index 6e9ec4f..d50502f 100644
+--- a/target/arm/tcg/tlb_helper.c
++++ b/target/arm/tcg/tlb_helper.c
+@@ -6,6 +6,7 @@
+  * SPDX-License-Identifier: GPL-2.0-or-later
+  */
+ #include "qemu/osdep.h"
++#include "qemu/log.h"
+ #include "cpu.h"
+ #include "helper.h"
+ #include "accel/tcg/cpu-loop.h"
+@@ -308,6 +309,47 @@ void helper_exception_pc_alignment(CPUARMState *env, vaddr pc)
+ 
+ #if !defined(CONFIG_USER_ONLY)
+ 
++/* One half of a memory attribute in MAIR_ELx format: is it Write-Back cacheable? */
++static bool mair_nibble_is_wb(uint8_t n)
++{
++    /* 0b11RW: Write-Back non-transient. 0b01RW, RW != 0: Write-Back transient. */
++    return (n & 0xc) == 0xc || ((n & 0xc) == 0x4 && (n & 0x3));
++}
++
++/*
++ * Is a failed bus transaction of this data access an asynchronous External abort?
++ * It is IMPLEMENTATION DEFINED which External aborts are. The rule here is the one of
++ * the Arm cores that have a store buffer and a RAS error record for bus errors, as
++ * the Cortex-A720 TRM states it: synchronous for translation table walks and for loads
++ * from Inner and Outer Write-Back Normal memory, asynchronous for all stores and for
++ * loads from any other memory (Device, Non-cacheable, Write-Through).
++ */
++static bool arm_extabort_is_async(CPUARMState *env, vaddr addr,
++                                  MMUAccessType access_type, int mmu_idx)
++{
++    GetPhysAddrResult res = {};
++    ARMMMUFaultInfo fi = {};
++    uint8_t attrs;
++
++    if (access_type == MMU_DATA_STORE) {
++        return true;
++    }
++    if (access_type != MMU_DATA_LOAD) {
++        return false;
++    }
++    /* The access went through this translation a moment ago; a fault here is a surprise. */
++    if (!get_phys_addr(env, addr, access_type, 0, core_to_arm_mmu_idx(env, mmu_idx),
++                       &res, &fi) || res.cacheattrs.is_s2_format) {
++        return false;
++    }
++    attrs = res.cacheattrs.attrs;
++    if (attrs == 0xf0) {
++        return false;       /* Tagged Normal memory is Write-Back */
++    }
++    return !((attrs >> 4) && mair_nibble_is_wb(attrs >> 4) &&
++             mair_nibble_is_wb(attrs & 0xf));
++}
++
+ /*
+  * arm_cpu_do_transaction_failed: handle a memory system error response
+  * (eg "no device/memory present at address") by raising an external abort
+@@ -345,6 +387,24 @@ void arm_cpu_do_transaction_failed(CPUState *cs, hwaddr physaddr,
+         return;
+     }
+ 
++    /*
++     * An asynchronous External abort: the access completes (a load returns what the
++     * bus gave, a store is dropped) and a physical SError is left pending. It is
++     * taken at the next instruction boundary where it is not masked. The syndrome
++     * is the architected one: DFSC "asynchronous SError", AET Uncontainable, and
++     * the External abort type in EA as for the synchronous abort.
++     */
++    if (cpu->async_ext_abort && !arm_feature(env, ARM_FEATURE_M) &&
++        arm_extabort_is_async(env, addr, access_type, mmu_idx)) {
++        qemu_log_mask(CPU_LOG_INT,
++                      "SError pending on CPU %d: bus error on %s at 0x%" HWADDR_PRIx
++                      " (virtual 0x%" VADDR_PRIx ")\n", cs->cpu_index,
++                      access_type == MMU_DATA_STORE ? "store" : "load",
++                      physaddr, addr);
++        arm_cpu_pend_serror(cpu, (arm_extabort_type(response) << 9) | 0x11);
++        return;
++    }
++
+     /* now we have a real cpu fault */
+     cpu_restore_state(cs, retaddr);
+ 
+diff --git a/target/arm/tcg/translate-a64.c b/target/arm/tcg/translate-a64.c
+index c3dd07f..907e5f4 100644
+--- a/target/arm/tcg/translate-a64.c
++++ b/target/arm/tcg/translate-a64.c
+@@ -2252,9 +2252,14 @@ static bool trans_ESB(DisasContext *s, arg_ESB *a)
+     /* Without RAS, we must implement this as NOP. */
+     if (dc_isar_feature(aa64_ras, s)) {
+         /*
+-         * QEMU does not have a source of physical SErrors,
+-         * so we are only concerned with virtual SErrors.
+-         * The pseudocode in the ARM for this case is
++         * Physical SErrors come from failed bus transactions of a CPU with
++         * the async-ext-abort property; the helper returns at once when
++         * none is pending.
++         */
++        gen_helper_esb(tcg_env);
++        /*
++         * For virtual SErrors,
++         * the pseudocode in the ARM is
+          *   if PSTATE.EL IN {EL0, EL1} && EL2Enabled() then
+          *      AArch64.vESBOperation();
+          * Most of the condition can be evaluated at translation time.
+diff --git a/target/arm/tcg/translate.c b/target/arm/tcg/translate.c
+index 7f1e9c9..e4f49c9 100644
+--- a/target/arm/tcg/translate.c
++++ b/target/arm/tcg/translate.c
+@@ -3329,9 +3329,14 @@ static bool trans_ESB(DisasContext *s, arg_ESB *a)
+      */
+     if (!arm_dc_feature(s, ARM_FEATURE_M) && dc_isar_feature(aa32_ras, s)) {
+         /*
+-         * QEMU does not have a source of physical SErrors,
+-         * so we are only concerned with virtual SErrors.
+-         * The pseudocode in the ARM for this case is
++         * Physical SErrors come from failed bus transactions of a CPU with
++         * the async-ext-abort property; the helper returns at once when
++         * none is pending.
++         */
++        gen_helper_esb(tcg_env);
++        /*
++         * For virtual SErrors,
++         * the pseudocode in the ARM is
+          *   if PSTATE.EL IN {EL0, EL1} && EL2Enabled() then
+          *      AArch32.vESBOperation();
+          * Most of the condition can be evaluated at translation time.

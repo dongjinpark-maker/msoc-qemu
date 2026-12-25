@@ -988,6 +988,40 @@ FMP TA가 하는 일은 나중에 RoT sub-system으로 옮긴다. 그때 바뀌�
 - boot unit 선택(`bBootLunEn`)은 저장하지 않는다. QEMU가 다시 뜨면 A다.
 - `D_TZPC_UFS`는 UFS 하나의 bit다. 세 가지 security domain은 정의가 정해지면 같은 자리에 넣는다.
 
+### Bus error: external abort와 SError — 2026-12-25
+
+**구성.** 아무것도 없는 주소에 접근하면 bus가 error 응답을 준다. QEMU는 A-profile CPU에서 이것을 모두 동기 external abort로 보고한다. `msoc`의 AP core는 SoC의 core처럼 보고한다(QEMU patch `0020`, 머신 옵션 `async-abort`, 기본 on).
+
+| 접근 | 보고 |
+|---|---|
+| store (memory 종류와 무관) | 명령은 끝나고 SError가 pending. 쓴 값은 버려짐 |
+| Device, Non-cacheable, Write-Through memory의 load | 같음. 읽은 값은 bus가 준 값(빈 주소는 0) |
+| Write-Back Normal memory의 load, translation table walk, 명령 fetch | 그 명령에서 동기 abort |
+
+- device register는 Device memory로 mapping하므로 register의 load와 store는 모두 SError다. MMU가 꺼져 있을 때의 data 접근도 Device memory다.
+- SError는 `SCR_EL3.EA`, `HCR_EL2.AMO`·`TGE`가 정한 EL로 간다. `PSTATE.A`는 그 EL에서만 막고, 더 높은 EL로 가는 것은 막지 못한다. EL3에서는 `SCR_EL3.EA`가 1일 때만 받는다.
+- `ESR_ELx`는 `0xbe000011`이다(EC `0x2f`, DFSC `0x11`, AET uncontainable). 주소는 남지 않는다.
+- pending인 동안 `ISR_EL1.A`가 1이다. mask된 곳에서 `ESB`를 실행하면 `DISR_EL1`(`0x80000011`)로 옮겨지고 pending이 풀린다.
+- Linux는 이 syndrome의 SError를 받으면 panic한다(`do_serror()`, `src/kernel`의 source로 확인. 기기에서 일으켜 보지는 않았다).
+
+**근거.**
+
+| 출처 | 내용 |
+|---|---|
+| Arm Cortex-A720 TRM(102530, issue 04) "External aborts" | 동기: table walk, Inner·Outer Write-Back Normal memory의 load. 비동기: store 전부, 그 밖의 load, atomic 명령. Exynos 2600의 core(C1 계열)의 TRM은 읽지 못해 같은 계열의 이 규칙을 따름 |
+| Arm system register 정의(2026-03 release) | `ESR_ELx`의 SError syndrome, `ISR_EL1.A`, `DISR_EL1`, `SCR_EL3.EA`, `HCR_EL2.AMO` |
+| Galaxy S26 kernel source | 정책에 `el1_serror`가 따로 있음. CPU 오류 기록의 `SERR 0x12`를 "Error response from slave"로 해석(`debug-snapshot-utils.c`). bus의 기록은 ITMON driver가 panic 때도 출력 |
+| 사용자 확인 (2026-12-25) | bus error는 external abort로 간다. sub-system 쪽 오류로 bus가 멈추면 별도 logic이 bus를 풀고 interrupt로 처리한다 |
+
+**모델에 없는 것.**
+
+- 함께 뜨는 ITMON interrupt와 그 기록(어느 master가 어느 주소에서). SError에는 주소가 없으므로 원인은 QEMU의 `-d int` log로만 보인다.
+- 응답이 없는 slave의 timeout, sub-system core(M-profile)의 비동기 fault, CPU의 오류 기록(`ERR<n>STATUS`), `SCTLR_ELx.IESB`, `SCR_EL3.NMEA`.
+- 모델이 없는 SFR 영역(`0x1000_0000` ~ `0x3FFF_FFFF`, `0x6000_0000` ~ `0x6FFF_FFFF`)은 그대로 0을 읽고 쓰기를 버린다. bus error는 그 밖의 빈 주소에서 난다.
+- SError가 전달되는 때는 그 명령이 든 code block(QEMU의 실행 단위)의 끝이다. 실제 지연과는 다르다.
+
+**시험.** `scripts/serror_test.sh`(`tests/serror`, boot ROM 자리에서 도는 시험, 기기 없이). EL3에서 store와 load, mask와 해제, `ESB`, MMU를 켠 뒤 memory 종류별 load, EL1에서 낸 SError가 EL1·EL2·EL3로 가는 경우까지 13경우. `async-abort=off`에서는 동기 abort 2경우.
+
 ## 4. 호스트 환경에서 확인된 사실과 우회 (WSL2)
 
 모두 2026-12-10에 확인했다.

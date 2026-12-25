@@ -29,6 +29,7 @@
 | `0017` | UFS: controller의 inline encryption (`crypto-slots=<n>`, AES-256-XTS, key slot; FMP의 표준 부분) (`0016` 필요) | |
 | `0018` | UFS: slot의 key를 controller model이 직접 넣음(HW-wrapped key용). key가 있는 상태와 slot이 켜진 상태를 분리, capability 둘 (`0017` 필요) | |
 | `0019` | 간접 권한(`FEAT_S1PIE`)에서 clean page의 TLB entry에 쓰기 권한을 넣지 않음. 없으면 dirty 표시가 빠져 swap된 page에 쓴 내용이 사라짐 | v11.2.0과 master(2026-12-23)에도 없음 |
+| `0020` | 물리 SError: store와 Write-Back Normal이 아닌 memory의 load에서 난 bus error를 비동기 external abort로 보고(CPU 속성 `async-ext-abort`). route와 mask, `ISR_EL1.A`, `ESB`와 `DISR_EL1`. `msoc`의 AP core가 사용 | |
 | **`lk/`** | **upstream LK `40e76e4`** | |
 | `0001` | 블록 계층의 64비트 offset (4 GB 뒤를 잘못 읽음) | |
 | `0002` | PSCI를 SMC로 부를지 platform이 고름 | |

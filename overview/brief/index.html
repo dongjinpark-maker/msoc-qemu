@@ -138,7 +138,7 @@ footer{color:var(--mute);font-size:14px}
 <h2>구성</h2>
 <dl>
   <dt>MSOC 머신<i>machine/hw/arm/msoc.c</i></dt>
-  <dd><code>virt</code> 상속, Exynos 2600(S5E9965) 기준의 memory map과 CPU affinity, chip ID, PMU_ALIVE, boot ROM(flash0), secure RAM. QEMU patch 19개(파생 머신 memory map, <code>WFE</code> backport, TLB flush 경로, dirty 표시, M core를 A core 옆에, core별 속도 단계, UFS)</dd>
+  <dd><code>virt</code> 상속, Exynos 2600(S5E9965) 기준의 memory map과 CPU affinity, chip ID, PMU_ALIVE, boot ROM(flash0), secure RAM. QEMU patch 20개(파생 머신 memory map, <code>WFE</code> backport, TLB flush 경로, dirty 표시, M core를 A core 옆에, core별 속도 단계, UFS, bus error의 SError)</dd>
   <dt>UFS<i>machine/hw/arm/msoc_ufs.c<br>modules/ufs_exynos</i></dt>
   <dd>표준 controller와 장치는 QEMU의 UFS에 boot unit, RPMB, inline encryption을 추가. 그 위에 MSOC 고유 register(reset, UniPro, PHY 완료 bit, FMP)와 TrustZone 속성(reset 뒤 secure, EPBL이 non-secure로 넘김). firmware, Android disk 셋, Trusty의 RPMB가 모두 UFS. virtio-blk 구성은 선택으로 남김</dd>
   <dt><code>/data</code> 암호화<i>trusty/app/fmp<br>modules/fmp_kw</i></dt>

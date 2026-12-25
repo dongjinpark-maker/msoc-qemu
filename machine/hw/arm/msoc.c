@@ -23,7 +23,13 @@
  *    sub-systems out;
  *  - with the machine option ufs=on it has the SoC's UFS host controller (msoc_ufs.c), and
  *    logical units are added with "-device ufs-lu". boot-storage=ufs makes the boot ROM read
- *    the first boot stages from the boot LU instead of from flash1.
+ *    the first boot stages from the boot LU instead of from flash1;
+ *  - a bus error (an access to an address where nothing is) reaches the AP as the SoC's
+ *    cores report it: a store, or a load from memory that is not Write-Back Normal memory
+ *    (so any load or store of a device register), completes and leaves an SError pending;
+ *    only a load from Write-Back Normal memory and a translation table walk take a
+ *    synchronous External abort (patches/qemu/0020). The machine option async-abort=off
+ *    gives QEMU's usual behaviour, all of them synchronous.
  *
  * A second machine type, "msoc-subsys-test", has the always-on sub-systems without the AP,
  * for tests that play the AP through the qtest protocol (scripts/subsys_test.sh).
@@ -79,6 +85,7 @@ struct MsocMachineState {
     MemoryRegion no_ufs_kw;
     bool subsys;
     bool ufs;
+    bool async_abort;
     char *boot_storage;
 };
 
@@ -424,6 +431,15 @@ static void msoc_init(MachineState *machine)
 
     virt_machine_init(machine);
 
+    /* The cores of the AP: no other CPU exists yet. The property is there with TCG only. */
+    for (int n = 0; n < machine->smp.cpus; n++) {
+        Object *cpu = OBJECT(qemu_get_cpu(n));
+
+        if (cpu && object_property_find(cpu, "async-ext-abort")) {
+            object_property_set_bool(cpu, "async-ext-abort", s->async_abort, &error_abort);
+        }
+    }
+
     msoc_soc_blocks(OBJECT(machine), sysmem, &s->chipid, &s->pmu);
 
     if (s->subsys) {
@@ -485,6 +501,16 @@ static void msoc_set_boot_storage(Object *obj, const char *value, Error **errp)
     s->boot_storage = g_strdup(value);
 }
 
+static bool msoc_get_async_abort(Object *obj, Error **errp)
+{
+    return MSOC_MACHINE(obj)->async_abort;
+}
+
+static void msoc_set_async_abort(Object *obj, bool value, Error **errp)
+{
+    MSOC_MACHINE(obj)->async_abort = value;
+}
+
 static bool msoc_get_subsys(Object *obj, Error **errp)
 {
     return MSOC_MACHINE(obj)->subsys;
@@ -526,6 +552,7 @@ static void msoc_instance_init(Object *obj)
     vms->msi_controller = VIRT_MSI_CTRL_GICV2M;
 
     s->subsys = true;
+    s->async_abort = true;
     s->boot_storage = g_strdup("flash");
     msoc_add_speed_property(obj, &s->alive);
 }
@@ -548,6 +575,11 @@ static void msoc_class_init(ObjectClass *oc, const void *data)
     object_class_property_set_description(oc, "subsys",
         "Set on/off to have the always-on sub-systems (power management cores) or not "
         "(default: on)");
+    object_class_property_add_bool(oc, "async-abort", msoc_get_async_abort,
+                                   msoc_set_async_abort);
+    object_class_property_set_description(oc, "async-abort",
+        "Set on/off to report a bus error of a store or of a device register load to the "
+        "AP as an SError, as the SoC's cores do, or as a synchronous abort (default: on)");
     object_class_property_add_bool(oc, "ufs", msoc_get_ufs, msoc_set_ufs);
     object_class_property_set_description(oc, "ufs",
         "Set on/off to have the UFS host controller or not (default: off)");

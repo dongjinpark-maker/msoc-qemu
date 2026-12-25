@@ -550,6 +550,15 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
 - **속도**: 이전 QEMU와 번갈아 부팅해 차이 없음(host 속도가 같을 때 launcher까지 197, 201초와 199초).
 - **알아 둘 것**: host가 몇 분씩 2 ~ 3배 느려질 때가 있다(WSL 안의 부하는 없었고 원인은 모른다). 그때 재부팅 중 Trusty가 1초 제한을 넘겨 panic하고(`unable to shutdown tx thread: -13`) 기기가 멈춘 적이 한 번 있다. 시간을 비교할 때는 host 속도를 함께 잰다.
 
+### 2026-12-25 — bus error를 SError로 (QEMU patch `0020`)
+
+사용자 지시: "ARM의 최신 ARMv9 manual도 확인해보자. 확인되면 SError 추가 진행하자." 구성과 근거는 `architecture.md` 3절 "Bus error".
+
+- **확인한 것**: Cortex-A720 TRM은 store 전부와 Write-Back이 아닌 memory의 load를 비동기 external abort로 적는다. device register는 읽기도 SError다. Galaxy S26 source는 SError와 ITMON을 함께 다룬다.
+- **한 것**: QEMU에 물리 SError(pending 상태, route와 mask, `ISR_EL1.A`, `ESB`와 `DISR_EL1`)와 CPU 속성 `async-ext-abort`. `msoc`의 AP core는 기본으로 켠다(머신 옵션 `async-abort`).
+- **결과**: `scripts/serror_test.sh` 통과(SError 13경우, `async-abort=off` 2경우). host 시험 통과: sub-system 41건과 53건, 변조 32건(수정 전후의 QEMU 모두), UFS 시험. firmware부터 Android init까지의 단독 부팅에 bus error 0건(`-d int`): 정상 동작에서는 새 code가 하는 일이 없다. 기기의 `regress.sh sanity`는 **판정하지 못했다**. TEE 구성에서 console log, launcher, ESCA IPC, memory, native crash는 통과했고 시간에 민감한 항목(KeyMint 호출 시간, 동시 사용 중의 PIN 확인)이 실패했다. 그 시간에 host에서 사용자의 GPU 작업이 돌고 있었고, 같은 기기를 수정 전 QEMU로 재부팅해 같은 key 작업을 재니 더 느렸다(key 5개 작업: 새 QEMU 9 ~ 19초, 수정 전 QEMU 411초, 어제 5초). host가 한가할 때 두 구성에서 다시 돌린다.
+- **남은 것**: ITMON 모델과 S26의 ITMON driver(SError와 함께 뜨는 interrupt, 주소 기록), 응답 없는 slave의 timeout, 빈 SFR 주소의 error 응답(선택), kernel에서 bus error를 일으키는 시험 module. 순서는 사용자와 정한다.
+
 ## 5. 현재 상태와 다음 할 일
 
 - **다음 작업**: 사용자와 정한다. UFS 작업은 2026-12-24에 끝났다(MCQ는 선택 항목). 제안은 RoT sub-system(시작 전 인터뷰: 세 security domain의 bit 정의, 범위)이 먼저이고, 그 밖에 sub-system 계획의 순서(`reports/subsystem_apm_plan.md` 4절)에 CMU 모델과 DVFS(속도 단계 자체는 있고 sub-system core는 512 MHz 고정), power gating, sleep이 있다. APM sub-system은 2026-12-20에 IPC 성립까지 끝났다(4절). 조사는 `reports/subsystem_apm_findings.md`.
@@ -564,7 +573,7 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
   | (없음) | EL3_Monitor만 | S3f까지의 구성 |
 
   값을 바꾸면 기기를 내린 뒤 다시 빌드하고 다시 띄운다. `MACHINE_SELECT=virt`로 바꾸면 S3d 구성이다.
-- **기기 상태** (2026-12-24 13:07): 회귀 시험 뒤 기기를 내렸다. 이미지 셋은 둘 다 wrapped key용이라 다시 빌드하지 않고 띄울 수 있다.
+- **기기 상태** (2026-12-25 14:08): 기기를 내렸다. QEMU patch `0020`의 기기 회귀 시험(두 구성의 `regress.sh sanity`)이 남아 있다(4절 2026-12-25). 비교용으로 수정 전 QEMU binary가 `build/qemu-ab/old`에 있다(`build/qemu/`에 복사해 이름을 바꿔 넣고 재부팅하면 그 QEMU로 뜬다). 이미지 셋은 둘 다 wrapped key용이라 다시 빌드하지 않고 띄울 수 있다.
   - VM 구성(`build/android-secvm`): `MSOC_TRUSTY_HALS_OUT=$PWD/build/android-secvm scripts/s1_launch.sh`
   - TEE 구성(`build/android-trusty`, 기본): `scripts/s1_launch.sh`
   - 새 기기마다 `scripts/attestation_provision.sh` 뒤 `adb reboot`. 내릴 때 상태를 남기려면 `cvd stop`, 올릴 때는 만들 때와 같은 flag를 준 `cvd start`(4절 "부팅 시간 확인과 `cvd start`").
@@ -715,6 +724,7 @@ cvd fleet                       # 기기 상태
 - `tests/fmp/`: HW-wrapped key 시험. register 순서(`fmp_regs_test.py`), 기기에서 key ioctl부터 FMP까지(`fmp_kw_device_test.py`, `fmp_kw_test.c`), key 형식의 host 구현(`fmp_kw.py`)
 - `trusty/app/`: Trusty app 소스. `fmp`(FMP의 wrapping key와 `/data`의 wrapped key)
 - `tests/subsys/`: sub-system 모델과 ESCA firmware의 qtest(`scripts/subsys_test.sh`)
+- `tests/serror/`: bus error가 SError와 동기 abort로 보고되는 경우를 보는 bare-metal 시험(`scripts/serror_test.sh`)
 - `tfa/`: TF-A 플랫폼(`plat/msoc`). `src/tfa` 안으로 symlink
 - `trusty/project/`: Hafnium 구성용 Trusty project 파일(`msoc-trusty-hafnium.mk`, `src/trusty` 안으로 symlink)과 Trusty를 partition으로 쓸 때의 manifest(`msoc-hafnium/`), Trusty image에 들어가는 부팅 자가 시험 module(`msoc-selftest/`)
 - `secure/testsp/`: Hafnium 아래에서 도는 test partition(소스, manifest)

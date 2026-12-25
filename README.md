@@ -95,6 +95,7 @@ TRUSTY_OUT=$PWD/build/trusty-hafnium scripts/trusty_build.sh msoc-trusty-hafnium
 MSOC_SECURE_OS=hafnium MSOC_SP=trusty scripts/tfa_build.sh msoc                    # firmware, LK, ESCA firmware  수 초 ~ 1분
 scripts/qemu_build.sh                                                              # QEMU + msoc 머신  3분
 scripts/msoc_tamper_test.sh                                                        # 서명 검증 시험: RESULT PASS (UFS 32건. BOOT_STORAGE=flash면 26건)
+scripts/serror_test.sh                                                             # bus error의 SError 시험: RESULT PASS 둘 (기기 없이, 수 초)
 scripts/subsys_test.sh                                                             # sub-system 모델(APM0, ASM) 시험: 41항목
 scripts/subsys_test.sh esca                                                        # ESCA firmware 시험(kernel driver와 같은 순서의 요청, core의 속도 단계): 53항목
 scripts/ko_build.sh                                                                # kernel module 15개 (Trusty, ESCA, UFS, FMP key driver와 시험용)
