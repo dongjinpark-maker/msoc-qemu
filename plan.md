@@ -557,11 +557,11 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
 - **확인한 것**: Cortex-A720 TRM은 store 전부와 Write-Back이 아닌 memory의 load를 비동기 external abort로 적는다. device register는 읽기도 SError다. Galaxy S26 source는 SError와 ITMON을 함께 다룬다.
 - **한 것**: QEMU에 물리 SError(pending 상태, route와 mask, `ISR_EL1.A`, `ESB`와 `DISR_EL1`)와 CPU 속성 `async-ext-abort`. `msoc`의 AP core는 기본으로 켠다(머신 옵션 `async-abort`).
 - **결과**: `scripts/serror_test.sh` 통과(SError 13경우, `async-abort=off` 2경우). host 시험 통과: sub-system 41건과 53건, 변조 32건(수정 전후의 QEMU 모두), UFS 시험. firmware부터 Android init까지의 단독 부팅에 bus error 0건(`-d int`): 정상 동작에서는 새 code가 하는 일이 없다.
-- **기기 회귀 시험**: patch 탓인 차이는 없다. 다만 host가 종일 느려(사용자의 GPU 작업) `regress.sh sanity`의 시간 항목은 두 구성 모두 **통과 기록이 없다**. host가 한가할 때 다시 돌린다.
-  - TEE 구성 sanity: console log, launcher, ESCA IPC, memory, native crash 통과. KeyMint 호출 시간(중앙값 46 ms, 한도 25)과 `trusty_hals_test`의 2항목(동시 사용, PIN 제거)이 실패. Gatekeeper의 storage 호출이 1초 제한을 넘겨 재시도하는 것이 log에 보인다.
-  - 수정 전 QEMU(`build/qemu-ab/old`)와 번갈아 재부팅한 launcher까지의 시간: TEE 구성 928 / 971 / 928 / 936초(전, 후, 전, 후), VM 구성 1,068 / 1,058 / 1,069초(전, 후, 전). 12-24에는 약 200초였다. 두 QEMU 모두 4 ~ 5배 느리고 서로의 차이는 3 % 안이다.
-  - VM 구성 부팅 중의 vsock 연결 거절(TIPC service가 10초 안에 받지 않음)과 binder `TIMED_OUT`는 수정 전 QEMU의 부팅에서도 나온다(세 번 중 두 번).
-  - **알아 둘 것**: 단일 thread 고정 작업은 이때 1.4배(355 ms)만 느렸다. thread 8개를 쓰는 QEMU의 속도는 이 값으로 드러나지 않으므로 같은 작업 8개를 동시에 돌린 시간도 함께 적는다(이날 570 ~ 2,035 ms). `regress.sh`를 `timeout`으로 감싸면 제한에 걸릴 때 adb proxy(`vsock_tcp_proxy.py`)도 함께 끝난다. `scripts/s1_adb_connect.sh`로 다시 띄운다.
+- **기기 회귀 시험** (2026-12-26 새벽, 한가한 host): 두 구성의 `regress.sh sanity`가 **전 항목 통과**했고, patch로 느려지지 않았다.
+  - KeyMint `createOperation` 중앙값: TEE 11.4 ms(한도 25), VM 107.3 ms(한도 170). `trusty_hals_test`: 18항목, 20항목 통과.
+  - 수정 전 QEMU(`build/qemu-ab/old`)와 번갈아 3번씩 재부팅, 중앙값(전 → 후). TEE: `sys.boot_completed` 125.6 → 114.2초, launcher 189.8 → 189.3초. VM: 152.0 → 127.3초, 223.7 → 212.9초. 3회의 흩어짐이 커서(VM 수정 전 launcher 211 ~ 254초) 빨라졌다고 보지는 않는다. 12번 모두 console log에 timeout, panic, 연결 거절이 없다.
+  - 2026-12-25에는 host가 4 ~ 5배 느려(사용자의 GPU 작업) KeyMint 호출 시간, `trusty_hals_test` 2항목, VM 구성의 vsock 연결 거절과 binder `TIMED_OUT`가 나왔다. 수정 전 QEMU에서도 같았고, 한가한 host에서는 하나도 나오지 않는다.
+  - **알아 둘 것**: host 속도는 고정 작업을 thread 1개와 8개로 잰 값을 함께 적는다. `sum(range(20_000_000))`이 한가할 때 170 ~ 210 ms와 260 ~ 420 ms, 느린 날 355 ms와 570 ~ 2,035 ms였다. `regress.sh`를 `timeout`으로 감싸면 제한에 걸릴 때 adb proxy도 함께 끝난다(`scripts/s1_adb_connect.sh`로 다시 띄운다). `boot_timeline.py`는 재부팅 전에 기기를 10초 제한으로 한 번만 확인하므로, 연달아 재부팅할 때는 기기의 load가 내려간 뒤에 시작한다.
 - **Linux에서 확인** (같은 날): GKI kernel에서 module `msoc_buserr_test`가 빈 주소에 접근. Device memory의 store와 load는 `SError Interrupt ... code 0xbe000011`로 panic, Write-Back mapping의 load와 `async-abort=off`의 store는 `synchronous external abort`(`serror_test.sh`의 Linux 부분, 4경우 통과).
 - **남은 것**: ITMON 모델과 S26의 ITMON driver(SError와 함께 뜨는 interrupt, 주소 기록), 응답 없는 slave의 timeout, 빈 SFR 주소의 error 응답(선택). 순서는 사용자와 정한다.
 
@@ -579,7 +579,7 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
   | (없음) | EL3_Monitor만 | S3f까지의 구성 |
 
   값을 바꾸면 기기를 내린 뒤 다시 빌드하고 다시 띄운다. `MACHINE_SELECT=virt`로 바꾸면 S3d 구성이다.
-- **기기 상태** (2026-12-25 20:25): 기기를 내렸다. QEMU patch `0020`의 기기 회귀 시험은 수정 전 QEMU와의 비교까지 했고, host가 한가할 때 두 구성의 `regress.sh sanity`를 다시 돌리는 것이 남아 있다(4절 2026-12-25). 비교용으로 수정 전 QEMU binary가 `build/qemu-ab/old`에 있다(`build/qemu/`에 복사해 이름을 바꿔 넣고 재부팅하면 그 QEMU로 뜬다). 이미지 셋은 둘 다 wrapped key용이라 다시 빌드하지 않고 띄울 수 있다.
+- **기기 상태** (2026-12-26 06:20): 기기를 내렸다. QEMU patch `0020`의 기기 회귀 시험은 두 구성 모두 통과했다(4절 2026-12-25). 비교용으로 수정 전 QEMU binary가 `build/qemu-ab/old`에 있다(`build/qemu/`에 복사해 이름을 바꿔 넣고 재부팅하면 그 QEMU로 뜬다). 이미지 셋은 둘 다 wrapped key용이라 다시 빌드하지 않고 띄울 수 있다.
   - VM 구성(`build/android-secvm`): `MSOC_TRUSTY_HALS_OUT=$PWD/build/android-secvm scripts/s1_launch.sh`
   - TEE 구성(`build/android-trusty`, 기본): `scripts/s1_launch.sh`
   - 새 기기마다 `scripts/attestation_provision.sh` 뒤 `adb reboot`. 내릴 때 상태를 남기려면 `cvd stop`, 올릴 때는 만들 때와 같은 flag를 준 `cvd start`(4절 "부팅 시간 확인과 `cvd start`").
