@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FMP와 RPMB key 흐름</title>
-<meta name="claude:search" content="msoc QEMU 머신의 UFS에서 FMP(inline encryption)의 HW-wrapped key와 RPMB key가 만들어지고, 이동하고, 쓰이는 과정을 단계별로 재생하는 페이지입니다. secure world, normal world, UFS hardware를 층으로 나눈 그림 위에서 key, 암호문, MAC, counter가 움직이고, 단계마다 평문 key가 어디에 있는지와 register, RPMB frame의 field 값을 보여 줍니다. sequence를 고르고 재생, 이전, 다음으로 넘깁니다. 빨간색이 평문 key인 기술 설명용 animation입니다.">
+<meta name="claude:search" content="QEMU로 만든 SoC인 MSOC의 UFS에서 FMP(inline encryption)의 HW-wrapped key와 RPMB key가 만들어지고, 이동하고, 쓰이는 과정을 단계별로 재생하는 페이지입니다. secure world, normal world, UFS hardware를 층으로 나눈 그림 위에서 key, 암호문, MAC, counter가 움직이고, 단계마다 평문 key가 어디에 있는지와 register, RPMB frame의 field 값을 보여 줍니다. sequence를 고르고 재생, 이전, 다음으로 넘깁니다. 빨간색이 평문 key인 기술 설명용 animation입니다.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
 <style>
@@ -111,7 +111,7 @@ dt{font-weight:800;margin-bottom:2px}dd{margin:0;color:var(--mute)}
 <body>
 <header class="wrap">
   <h1>FMP와 RPMB key 흐름</h1>
-  <p class="lead">msoc 머신의 UFS에서 key와 data가 어디에서 어디로 이동하는지 단계별로 재생합니다. 빨간색으로 채운 것이 평문 key입니다.</p>
+  <p class="lead">MSOC의 UFS에서 key와 data가 어디에서 어디로 이동하는지 단계별로 재생합니다. 빨간색으로 채운 것이 평문 key입니다.</p>
 </header>
 <nav class="wrap" aria-label="sequence 선택"><div>
   <div class="tabs" role="tablist" id="tabs"></div>
@@ -161,8 +161,8 @@ m_t:"3b 7d 4f f1 91 a8 …",n2:"7e 42 2b a9 d3 96 …",n3:"e1 29 f2 51 71 99 …
 const MAPS={
 fmp:[["sec","Secure world","",[["el3","EL3_Monitor","SiP service (EL3)",1],["ta","FMP TA","Trusty. wrapping key 관리",1],["km","KeyMint","Trusty 또는 security VM",1]]],
  ["ns","Normal world","",[["drv","UFS driver","ufs-exynos, fmp_kw",1],["kern","Kernel memory","f2fs, dm-default-key, blk-crypto",1],["vold","vold","user space",1]]],
- ["hw","UFS block"," · SoC 안",[["mode","Key mode, wrapping key","0x381BA000, 0x38021000. secure만 씀",1],["slot","Key slot 32개","HCI + 0x2000, 0x80씩",1],["xts","AES-256-XTS engine","4096 byte 단위",1]]],
- ["dev","UFS device"," · SoC 밖",[["meta","/metadata partition","암호화하지 않음",1],["data","/data partition","userdata",2]]]],
+ ["hw","UFS block"," · MSOC 안",[["mode","Key mode, wrapping key","0x381BA000, 0x38021000. secure만 씀",1],["slot","Key slot 32개","HCI + 0x2000, 0x80씩",1],["xts","AES-256-XTS engine","4096 byte 단위",1]]],
+ ["dev","UFS device"," · MSOC 밖",[["meta","/metadata partition","암호화하지 않음",1],["data","/data partition","userdata",2]]]],
 rpmb:[["sec","Secure world"," · Trusty",[["hwk","hwkey service","device key 보관",1],["app","storage app","RPMB frame을 만들고 검증",1],["cli","Gatekeeper, KeyMint","저장을 요청하는 app",1]]],
  ["ns","Normal world","",[["via","storageproxyd","/dev/sg1, UFS driver. frame을 전달만 함",2],["copy","남겨 둔 사본","normal world가 볼 수 있던 frame",1]]],
  ["dev","UFS device"," · RPMB unit",[["kreg","Key 영역","한 번만 쓸 수 있음",1],["chk","RPMB logic","HMAC, counter 검사",1],["blk","RPMB block","256 byte 단위, 16 MiB",1]]]]};

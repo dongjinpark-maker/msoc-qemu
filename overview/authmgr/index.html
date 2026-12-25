@@ -103,7 +103,7 @@ footer{color:var(--mut);font-size:13px;padding:28px 0 48px}
 <body>
 <main class="wrap">
 <header>
-<div class="meta">msoc · Android 17 · security VM 구성 · 2026-12-18 기록 <span id="runname"></span></div>
+<div class="meta">MSOC · Android 17 · security VM 구성 · 2026-12-18 기록 <span id="runname"></span></div>
 <h1>AuthMgr: Trusted HAL 연결 승인</h1>
 <p class="lede">security VM의 trusted app(TA)은 TEE의 Trusted HAL에 직접 연결하지 못합니다. AuthMgr-FE(VM)와 AuthMgr-BE(TEE)가 VM과 TA를 DICE 인증서로 확인한 뒤 연결을 만들어 줍니다. security VM을 다시 시작해 1단계(VM 인증)를, 그 뒤 첫 <code>createOperation</code>에서 2단계(연결 승인)를 기록했습니다. 메시지의 보낸 쪽, 받은 쪽, 크기, 시각, 함수 이름은 QEMU에서 기록한 값입니다.</p>
 <ul class="nums" id="nums"></ul>

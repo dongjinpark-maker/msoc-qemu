@@ -96,7 +96,7 @@ footer{color:var(--mut);font-size:13px;padding:28px 0 48px}
 <body>
 <main class="wrap">
 <header>
-<div class="meta">msoc · Android 17 · security VM 구성 · 2026-12-17 기록 <span id="runname"></span></div>
+<div class="meta">MSOC · Android 17 · security VM 구성 · 2026-12-17 기록 <span id="runname"></span></div>
 <h1>createOperation: App → TEE 호출 경로</h1>
 <p class="lede">EC P-256 서명 key로 <code>IKeystoreSecurityLevel::createOperation</code>을 한 번 호출한 기록입니다. 요청은 keystore2와 security VM의 KeyMint TA를 거쳐 TEE의 hwcryptohal TA, HWKEY TA까지 전달됩니다. 함수 이름, 시각, 메시지 크기는 QEMU에서 기록한 값입니다.</p>
 </header>
