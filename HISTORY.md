@@ -27,7 +27,7 @@
 | Trusty driver (`tipc-done`) | Trusty의 Linux driver를 vendor module로, TIPC 왕복. 멈춤의 원인이던 QEMU의 `WFE` 동작을 patch(`patches/qemu/0002`) |
 | 자동 로드 (`autoload-done`) | Trusty driver를 부팅 때 올림: vendor ramdisk 조각을 붙인 `vendor_boot`와 다시 서명한 vbmeta(`scripts/vendor_boot_build.sh`), launch의 이미지 선택 |
 
-## 2026-12-12 — 검토 반영, LK 수정, Exynos식 단계 구조
+## 2026-12-12 — 검토 반영, LK 수정, MSOC 단계 구조
 
 | 단계 | 바뀐 것 |
 |---|---|

@@ -1,6 +1,6 @@
 # msoc — Android를 올리는 자체 QEMU mobile SoC 환경
 
-QEMU에 자체 머신 타입 `msoc`를 만들고, 그 위에서 Exynos 방식의 boot chain으로 Android 17(사전 빌드 Cuttlefish 이미지, GKI 6.18)을 부팅하는 환경이다. x86_64 host에서 arm64 guest를 TCG로 돌린다.
+QEMU에 자체 머신 타입 `msoc`를 만들고, 그 위에서 MSOC boot chain으로 Android 17(사전 빌드 Cuttlefish 이미지, GKI 6.18)을 부팅하는 환경이다. x86_64 host에서 arm64 guest를 TCG로 돌린다.
 
 ```
 iROM → BL1 → EPBL → BL2 → EL3_Monitor → Hafnium (S-EL2) → Trusty (S-EL1)
@@ -10,7 +10,7 @@ iROM → BL1 → EPBL → BL2 → EL3_Monitor → Hafnium (S-EL2) → Trusty (S-
 지금 동작하는 것:
 
 - 단계 사이의 서명 검증(ECDSA P-384)과 고정 slot의 boot storage(UFS의 boot unit)
-- 저장 장치는 Exynos 2600의 UFS controller 모델 하나다. iROM이 읽는 첫 이미지부터 Android의 disk, Trusty의 RPMB까지 여기를 지난다. `/data`는 UFS 안의 FMP가 HW-wrapped key로 암호화한다
+- 저장 장치는 MSOC의 UFS controller 모델 하나다. iROM이 읽는 첫 이미지부터 Android의 disk, Trusty의 RPMB까지 여기를 지난다. `/data`는 UFS 안의 FMP가 HW-wrapped key로 암호화한다
 - always-on sub-system 둘(APM0, ASM. Cortex-M55)의 firmware와 kernel의 ESCA driver 사이의 IPC
 - secure world: Hafnium 아래의 Trusty. Android와는 FF-A, Trusty driver, TIPC로 통신
 - Android의 KeyMint, Gatekeeper, secure storage가 Trusty에서 동작 (RPMB는 UFS 장치 모델의 RPMB unit)
@@ -185,6 +185,6 @@ scripts/s1_stop.sh                               # 기기 삭제 (disk와 log도
 
 ## 저장소
 
-- 공개하지 않는다. 이식한 파일 넷과 `patches/lk-exynos/`에 원 저작자의 배포 제한 문구가 있다(`plan.md` 4절 "저장소 정리").
+- 공개하지 않는다. 이식한 파일 넷과 `patches/`의 참고용 LK patch에 원 저작자의 배포 제한 문구가 있다(`plan.md` 4절 "저장소 정리").
 - 내려받아 다시 만들 수 있는 것(`cf/`, `src/`, `build/`)은 git에 없다.
 - 동작하는 상태에 이르면 commit한다. `plan.md`와 `architecture.md`를 같이 고친다.

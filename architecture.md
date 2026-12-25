@@ -909,19 +909,19 @@ channel 번호가 실제 channel 수 이상이면(FRAMEWORK 등 16번부터) 번
 
 ### UFS: 부팅, RPMB, FMP — 2026-12-22, HW-wrapped key 2026-12-23
 
-**구성.** 저장 장치를 virtio-blk에서 Exynos 2600의 UFS로 바꿨다. iROM이 UFS의 boot unit에서 첫 이미지를 읽는 것부터 Android의 disk 셋, Trusty의 RPMB, `/data`의 암호화까지 모두 UFS controller를 지난다. 계획과 결정은 `reports/ufs_plan.md`.
+**구성.** 저장 장치를 virtio-blk에서 MSOC의 UFS로 바꿨다. iROM이 UFS의 boot unit에서 첫 이미지를 읽는 것부터 Android의 disk 셋, Trusty의 RPMB, `/data`의 암호화까지 모두 UFS controller를 지난다. 계획과 결정은 `reports/ufs_plan.md`.
 
 ```
 iROM, EPBL (EL3)          LK (EL1)              GKI: ufs-exynos (EL2)            Trusty storage
   boot unit A / B           LU0 (boot, AVB)       sda, sdb, sdc    /data = f2fs + FMP   └ storageproxyd, /dev/sg1
         └───────────────────────┴──────────────────────┴───────────────────────────────────┘
-                     BLK_UFS 0x3800_0000: 표준 HCI + Exynos register + FMP
+                     BLK_UFS 0x3800_0000: 표준 HCI + MSOC register + FMP
 ```
 
 | 구성 요소 | 위치 | 내용 |
 |---|---|---|
-| 표준 controller와 장치 | QEMU `hw/ufs`, `patches/qemu/0013` ~ `0018` | upstream v11.2.0의 것에 boot unit, Exynos용 hook, RPMB(`ufs-rpmb`), inline encryption(`crypto.c`)을 더함 |
-| Exynos 부분 | `machine/hw/arm/msoc_ufs.c` | HCI vendor register, UniPro, PHY의 lock bit, FMP, `SYSREG_UFS`, controller의 DMA 속성(`D_TZPC_UFS`) |
+| 표준 controller와 장치 | QEMU `hw/ufs`, `patches/qemu/0013` ~ `0018` | upstream v11.2.0의 것에 boot unit, MSOC용 hook, RPMB(`ufs-rpmb`), inline encryption(`crypto.c`)을 더함 |
+| MSOC 부분 | `machine/hw/arm/msoc_ufs.c` | HCI vendor register, UniPro, PHY의 lock bit, FMP, `SYSREG_UFS`, controller의 DMA 속성(`D_TZPC_UFS`) |
 | iROM, EPBL | `tfa/plat/msoc/msoc_ufs.c` | TF-A의 UFS driver 앞의 초기화와 boot unit 읽기. 어느 storage에서 읽을지는 PMU의 `OM_STAT`로 정함 |
 | EL3_Monitor | `tfa/plat/msoc/msoc_sip_svc.c` | driver가 요청하는 FMP mode 설정(`SMC_CMD_FMP`), wrapping key가 있는지 답함(`SMC_CMD_FMP_KW_SYSREG`) |
 | FMP TA | `trusty/app/fmp/` (Trusty) | 부팅마다 wrapping key를 만들어 FMP에 쓰고, `/data`의 wrapped key를 만들고 준비함. key 처리는 `fmp_kw.c`, Trusty 호출은 `main.c`와 `fmp_crypto.c` |

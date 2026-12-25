@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>msoc 프로젝트 요약</title>
-<meta name="claude:search" content="자체 QEMU SoC 머신 msoc에서 Exynos식 서명 검증 boot chain, Hafnium과 Trusty secure world, pKVM kernel을 거쳐 Android 17을 부팅하고, KeyMint와 Gatekeeper를 TrustZone TEE 또는 pKVM protected VM(security VM)에서 돌리는 프로젝트의 한 장 요약입니다. 머신의 memory map은 Exynos 2600 기준입니다. 저장 장치는 RPMB와 inline encryption(FMP)이 있는 Exynos UFS이고, /data는 HW-wrapped key로 암호화합니다. always-on sub-system(APM0, ASM)이 Cortex-M55 core에서 ESCA v3 firmware를 돌리며 kernel의 ESCA driver와 mailbox로 통신합니다. 부팅 단계를 지하철 노선도처럼 그린 그림, 핵심 수치, 구성, 주요 성과, 해결한 이슈, 현재 한계, 다음 단계를 담았습니다. 흰 바탕에 빨강, 노랑, 파랑, 보라, 초록 노선 색을 쓴 기술 브리핑 페이지입니다.">
+<meta name="claude:search" content="자체 QEMU SoC 머신 msoc에서 MSOC의 서명 검증 boot chain, Hafnium과 Trusty secure world, pKVM kernel을 거쳐 Android 17을 부팅하고, KeyMint와 Gatekeeper를 TrustZone TEE 또는 pKVM protected VM(security VM)에서 돌리는 프로젝트의 한 장 요약입니다. 머신의 memory map은 Exynos 2600 기준입니다. 저장 장치는 RPMB와 inline encryption(FMP)이 있는 MSOC UFS이고, /data는 HW-wrapped key로 암호화합니다. always-on sub-system(APM0, ASM)이 Cortex-M55 core에서 ESCA v3 firmware를 돌리며 kernel의 ESCA driver와 mailbox로 통신합니다. 부팅 단계를 지하철 노선도처럼 그린 그림, 핵심 수치, 구성, 주요 성과, 해결한 이슈, 현재 한계, 다음 단계를 담았습니다. 흰 바탕에 빨강, 노랑, 파랑, 보라, 초록 노선 색을 쓴 기술 브리핑 페이지입니다.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
 <style>
@@ -63,8 +63,8 @@ footer{color:var(--mute);font-size:14px}
 <header class="band">
 <div class="wrap">
 <p class="meta">msoc · 2026-12-10 ~ 12-24 · 비공개 저장소, 2026-12-24 기준</p>
-<h1>자체 QEMU SoC에서 Exynos식 boot chain으로 Android 17까지</h1>
-<p class="lead">QEMU에 자체 머신 <code>msoc</code>를 만들고, 단계마다 서명을 검증하는 firmware와 FF-A로 묶은 Hafnium + Trusty, LK, pKVM kernel을 거쳐 Android 17(Cuttlefish 사전 빌드)을 부팅합니다. KeyMint와 Gatekeeper는 두 구성으로 돌립니다. TEE 구성은 TrustZone의 Trusty에서, VM 구성은 AOSP security VM 방식대로 pKVM protected VM 안의 Trusty에서 돌고 TEE의 storage와 hwcrypto를 AuthMgr로 씁니다. 머신의 memory map은 Exynos 2600 기준이고, SoC의 always-on sub-system 둘(APM0, ASM)이 같은 QEMU 안의 Cortex-M55 core에서 ESCA v3 firmware를 돌립니다. 저장 장치는 Exynos 2600의 UFS로, iROM이 읽는 첫 이미지부터 Android의 <code>/data</code>까지 모두 여기에 있습니다. <code>/data</code>는 UFS controller의 FMP가 HW-wrapped key로 암호화합니다(12-23). x86_64 host에서 arm64 guest를 TCG로 실행합니다.</p>
+<h1>자체 QEMU SoC에서 MSOC boot chain으로 Android 17까지</h1>
+<p class="lead">QEMU에 자체 머신 <code>msoc</code>를 만들고, 단계마다 서명을 검증하는 firmware와 FF-A로 묶은 Hafnium + Trusty, LK, pKVM kernel을 거쳐 Android 17(Cuttlefish 사전 빌드)을 부팅합니다. KeyMint와 Gatekeeper는 두 구성으로 돌립니다. TEE 구성은 TrustZone의 Trusty에서, VM 구성은 AOSP security VM 방식대로 pKVM protected VM 안의 Trusty에서 돌고 TEE의 storage와 hwcrypto를 AuthMgr로 씁니다. 머신의 memory map은 Exynos 2600 기준이고, SoC의 always-on sub-system 둘(APM0, ASM)이 같은 QEMU 안의 Cortex-M55 core에서 ESCA v3 firmware를 돌립니다. 저장 장치는 MSOC의 UFS로, iROM이 읽는 첫 이미지부터 Android의 <code>/data</code>까지 모두 여기에 있습니다. <code>/data</code>는 UFS controller의 FMP가 HW-wrapped key로 암호화합니다(12-23). x86_64 host에서 arm64 guest를 TCG로 실행합니다.</p>
 
 <figure>
 <div class="scroll">
@@ -140,7 +140,7 @@ footer{color:var(--mute);font-size:14px}
   <dt>QEMU 머신<i>machine/hw/arm/msoc.c</i></dt>
   <dd><code>virt</code> 상속, Exynos 2600(S5E9965) memory map과 CPU affinity, chip ID, PMU_ALIVE, boot ROM(flash0), secure RAM. QEMU patch 19개(파생 머신 memory map, <code>WFE</code> backport, TLB flush 경로, dirty 표시, M core를 A core 옆에, core별 속도 단계, UFS)</dd>
   <dt>UFS<i>machine/hw/arm/msoc_ufs.c<br>modules/ufs_exynos</i></dt>
-  <dd>표준 controller와 장치는 QEMU의 UFS에 boot unit, RPMB, inline encryption을 추가. 그 위에 Exynos 고유 register(reset, UniPro, PHY 완료 bit, FMP)와 TrustZone 속성(reset 뒤 secure, EPBL이 non-secure로 넘김). firmware, Android disk 셋, Trusty의 RPMB가 모두 UFS. virtio-blk 구성은 선택으로 남김</dd>
+  <dd>표준 controller와 장치는 QEMU의 UFS에 boot unit, RPMB, inline encryption을 추가. 그 위에 MSOC 고유 register(reset, UniPro, PHY 완료 bit, FMP)와 TrustZone 속성(reset 뒤 secure, EPBL이 non-secure로 넘김). firmware, Android disk 셋, Trusty의 RPMB가 모두 UFS. virtio-blk 구성은 선택으로 남김</dd>
   <dt><code>/data</code> 암호화<i>trusty/app/fmp<br>modules/fmp_kw</i></dt>
   <dd>Android 17 표준 <code>wrappedkey</code>. Trusty의 FMP TA가 부팅마다 wrapping key를 만들어 FMP에 쓰고, kernel은 암호화된 key만 FMP에 전달. FMP가 풀어 key slot 32개에 넣고 AES-256-XTS로 처리</dd>
   <dt>Sub-system<i>machine/hw/arm/msoc_subsys.c<br>subsys/esca</i></dt>
@@ -167,7 +167,7 @@ footer{color:var(--mute);font-size:14px}
   <li><b>Android 17 세대 정합</b>Trusty tree와 HAL을 release로 이전, KeyMint V5(ML-DSA) 지원. CTS Keystore의 ML-DSA 실패 49 → 0. bootloader RoT와 attestation provisioning으로 TEE 구성 KeyMint VTS 실패 0, CTS 실패 15 → 3</li>
   <li><b>KeyMint·Gatekeeper를 pKVM security VM으로 이전</b>AOSP 참조 구성(launcher, pvmfw, AuthMgr, accessor)을 AOSP 빌드 없이 구성. 동시 사용, 재부팅 뒤 PIN으로 사용자 저장소 해제까지 동작. VTS를 소스에서 빌드해 Gatekeeper 14/14, SharedSecret 7/7, SecureClock 2/2, KeyMint 355개 중 실패 0. pvmfw는 Android 표준대로 bootloader가 검증해 넘기고, Microdroid는 비밀을 Secretkeeper(TEE)에 둠</li>
   <li><b>Cortex-M sub-system을 같은 QEMU에</b>A core 8개 옆에 M55 core 3개. EPBL이 실은 firmware에 Galaxy S26 source의 ESCA v3 driver가 IPC code 수정 없이 probe. 동기, interrupt, queue 세 종류 channel과 reboot 때의 정지까지 동작. 부팅 시간 변화 없음. RTL을 QEMU 모델로 옮기는 절차의 PoC</li>
-  <li><b>저장 장치 전체를 Exynos UFS로</b>iROM의 첫 읽기부터 Android Home까지 virtio-blk 없이 동작. Galaxy S26의 UFS driver를 GKI 6.18 module로 이식. RPMB는 장치가 HMAC과 write counter를 검사. launcher까지의 시간은 virtio-blk 구성과 같은 범위</li>
+  <li><b>저장 장치 전체를 MSOC UFS로</b>iROM의 첫 읽기부터 Android Home까지 virtio-blk 없이 동작. Galaxy S26의 UFS driver를 GKI 6.18 module로 이식. RPMB는 장치가 HMAC과 write counter를 검사. launcher까지의 시간은 virtio-blk 구성과 같은 범위</li>
   <li><b><code>/data</code> key의 평문을 normal world에서 제거</b>metadata key와 파일 내용 key는 FMP TA와 FMP 안에서만 평문. 변조한 key와 지난 부팅의 key는 거부. VTS <code>vts_kernel_encryption_test</code> 27개 통과(6개는 이전 방식용이라 건너뜀), PIN을 건 재부팅 3회 두 구성 모두 정상</li>
   <li><b>TCG에서 실사용 가능한 속도</b>QEMU TLB flush 경로 수정, memfd guest RAM, vCPU 8. reboot → <code>sys.boot_completed</code> 268.6 → 113 ~ 127초(TEE 구성)</li>
   <li><b>회귀 시험을 명령 하나로</b><code>regress.sh full</code>이 호출 시간, HAL, sub-system IPC, swap 중의 메모리 내용, VTS, 재부팅, native crash를 확인. 12-24에 두 구성 모두 통과(기기 생성과 재부팅 3회 포함 TEE 구성 36분, VM 구성 58분)</li>

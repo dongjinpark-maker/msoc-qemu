@@ -228,7 +228,7 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
 - **LK: 단일 CPU arm64의 `arch_spin_trylock()`**: `WITH_SMP=0`일 때 lock 값을 쓰지 않고 성공을 돌려줘서, timeout으로 끝나는 대기가 있으면 `spin_lock_held(&thread_lock)` assert로 죽는다. 디스크 없는 단독 실행에서 fastboot의 DHCP 대기로 드러났다(`logs/185_lk_trylock_assert_repro.log`). `patches/lk/0008`로 고쳤다. upstream이 2026-11-30에 다른 architecture를 고친 commit(`700da55`)과 같은 세 줄이고, upstream만으로 재현해 upstream의 test로 확인했다(`logs/193_lk_upstream_nosmp_ut.log`).
 - **결정** (사용자): 이 patch는 upstream에 보내지 않는다. upstream이 arm64를 고치면 `src/lk` revision을 올릴 때 뺀다.
 
-### 2026-12-12 — Exynos식 단계 구조: iROM → BL1 → EPBL → BL2 → EL3_Monitor
+### 2026-12-12 — MSOC 단계 구조: iROM → BL1 → EPBL → BL2 → EL3_Monitor
 
 사용자 지시로 네 번에 걸쳐 바꿨다. 지금 구조는 `architecture.md` 1절 "부팅 단계의 이름"과 S3f에 있다.
 
@@ -518,7 +518,7 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
 
 사용자 지시: "4번단계까지 계획을 다시 세우고, astra와 한번 리뷰하고, 구현 시작하자. Android Home이 뜰때까지 진행하는 거다." 계획과 단계별 진행 `reports/ufs_plan.md`, 구성 `architecture.md` 3절.
 
-- **한 것**: Exynos 2600의 UFS block(`msoc_ufs.c`, QEMU patch `0013` ~ `0017`), iROM부터 UFS boot unit으로 부팅, LK의 UFS driver, Galaxy S26의 host driver와 FMP를 GKI module로, disk 셋과 Trusty RPMB를 UFS로, `/data` 암호화를 FMP의 key slot으로(raw key).
+- **한 것**: MSOC의 UFS block(`msoc_ufs.c`, QEMU patch `0013` ~ `0017`), iROM부터 UFS boot unit으로 부팅, LK의 UFS driver, Galaxy S26의 host driver와 FMP를 GKI module로, disk 셋과 Trusty RPMB를 UFS로, `/data` 암호화를 FMP의 key slot으로(raw key).
 - **결과**: Android Home까지 뜬다. storage 전부가 UFS이고 virtio-blk는 없다.
   - 두 구성 모두 `regress.sh sanity` 통과(KeyMint createOperation 중앙값 TEE 11.3 ms, VM 99.8 ms). PIN은 재부팅 뒤에도 유지된다(`trusty_hals_test.sh --reboot`). 변조 시험은 UFS와 flash에서, `STORAGE_SELECT=virtio`는 TEE 구성에서 통과.
   - 부팅(TEE 구성, 재부팅에서 launcher까지): UFS + FMP 183 ~ 190초, UFS + software 암호화 188 ~ 227초, virtio 183 ~ 188초(각 3회). zygote까지는 36.5 ~ 38.2 / 36.2 ~ 39.1 / 34.9 ~ 37.2초. VM 구성은 launcher까지 198 ~ 207초.

@@ -130,7 +130,7 @@ UFS driver, vold, fstab, 부팅용 blob 형식은 바뀌지 않는다.
 - controller reset 때 slot, `SECUREKEY`, `TAG`, `KEYVALID`를 비움. kernel이 `blk_crypto_reprogram_all_keys()`로 다시 넣음. `HCE`를 켜기 전에 넣으므로 unwrap은 `HCE`와 무관하게 동작.
 - device tree의 FMP 영역을 `0xA018`까지로 넓힘(`PBKABORT`가 지금 영역의 바로 밖).
 
-**파일**: 표준 부분은 patch `0018`(slot에 key를 넣는 함수, 두 상태의 분리, capability 수), Exynos 부분은 `msoc_ufs.c`, GCM-SIV는 `machine/hw/arm/msoc_fmp_siv.c`(AES는 QEMU의 함수, POLYVAL은 직접 구현).
+**파일**: 표준 부분은 patch `0018`(slot에 key를 넣는 함수, 두 상태의 분리, capability 수), MSOC 부분은 `msoc_ufs.c`, GCM-SIV는 `machine/hw/arm/msoc_fmp_siv.c`(AES는 QEMU의 함수, POLYVAL은 직접 구현).
 
 ## 5. 단계
 

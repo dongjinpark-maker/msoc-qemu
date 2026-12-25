@@ -25,7 +25,7 @@
 | 항목 | 결정 | 이유 |
 |---|---|---|
 | QEMU 공통부 | upstream v11.2.0의 `hw/ufs`를 backport하고 그 위에 추가 | sysbus 분리, host reset, task management가 이미 있음 |
-| Exynos 고유부 | 새 파일 `machine/hw/arm/msoc_ufs.c` | upstream 파일에는 표준 기능만 추가 |
+| MSOC 고유부 | 새 파일 `machine/hw/arm/msoc_ufs.c` | upstream 파일에는 표준 기능만 추가 |
 | 주소, interrupt | Exynos 2600 값. `0x38100000`, SPI 829 (MCQ 830 ~ 840) | `virt`의 SPI 수(256)를 `msoc`에서만 늘림 |
 | PHY | register 저장과 lock bit만 | 사용하는 CAL이 polling하는 bit만 필요 |
 | block 크기 | 4096 (UFS 규격의 최소값) | GPT를 4K 기준으로 다시 씀. partition은 모두 4K 정렬이라 data는 그대로. 첫 partition이 20 KiB에서 시작하므로 entry 수는 128이 아니라 96 |
