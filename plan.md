@@ -557,7 +557,8 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
 - **확인한 것**: Cortex-A720 TRM은 store 전부와 Write-Back이 아닌 memory의 load를 비동기 external abort로 적는다. device register는 읽기도 SError다. Galaxy S26 source는 SError와 ITMON을 함께 다룬다.
 - **한 것**: QEMU에 물리 SError(pending 상태, route와 mask, `ISR_EL1.A`, `ESB`와 `DISR_EL1`)와 CPU 속성 `async-ext-abort`. `msoc`의 AP core는 기본으로 켠다(머신 옵션 `async-abort`).
 - **결과**: `scripts/serror_test.sh` 통과(SError 13경우, `async-abort=off` 2경우). host 시험 통과: sub-system 41건과 53건, 변조 32건(수정 전후의 QEMU 모두), UFS 시험. firmware부터 Android init까지의 단독 부팅에 bus error 0건(`-d int`): 정상 동작에서는 새 code가 하는 일이 없다. 기기의 `regress.sh sanity`는 **판정하지 못했다**. TEE 구성에서 console log, launcher, ESCA IPC, memory, native crash는 통과했고 시간에 민감한 항목(KeyMint 호출 시간, 동시 사용 중의 PIN 확인)이 실패했다. 그 시간에 host에서 사용자의 GPU 작업이 돌고 있었고, 같은 기기를 수정 전 QEMU로 재부팅해 같은 key 작업을 재니 더 느렸다(key 5개 작업: 새 QEMU 9 ~ 19초, 수정 전 QEMU 411초, 어제 5초). host가 한가할 때 두 구성에서 다시 돌린다.
-- **남은 것**: ITMON 모델과 S26의 ITMON driver(SError와 함께 뜨는 interrupt, 주소 기록), 응답 없는 slave의 timeout, 빈 SFR 주소의 error 응답(선택), kernel에서 bus error를 일으키는 시험 module. 순서는 사용자와 정한다.
+- **Linux에서 확인** (같은 날): GKI kernel에서 module `msoc_buserr_test`가 빈 주소에 접근. Device memory의 store와 load는 `SError Interrupt ... code 0xbe000011`로 panic, Write-Back mapping의 load와 `async-abort=off`의 store는 `synchronous external abort`(`serror_test.sh`의 Linux 부분, 4경우 통과).
+- **남은 것**: ITMON 모델과 S26의 ITMON driver(SError와 함께 뜨는 interrupt, 주소 기록), 응답 없는 slave의 timeout, 빈 SFR 주소의 error 응답(선택). 순서는 사용자와 정한다.
 
 ## 5. 현재 상태와 다음 할 일
 
@@ -724,7 +725,7 @@ cvd fleet                       # 기기 상태
 - `tests/fmp/`: HW-wrapped key 시험. register 순서(`fmp_regs_test.py`), 기기에서 key ioctl부터 FMP까지(`fmp_kw_device_test.py`, `fmp_kw_test.c`), key 형식의 host 구현(`fmp_kw.py`)
 - `trusty/app/`: Trusty app 소스. `fmp`(FMP의 wrapping key와 `/data`의 wrapped key)
 - `tests/subsys/`: sub-system 모델과 ESCA firmware의 qtest(`scripts/subsys_test.sh`)
-- `tests/serror/`: bus error가 SError와 동기 abort로 보고되는 경우를 보는 bare-metal 시험(`scripts/serror_test.sh`)
+- `tests/serror/`: bus error가 SError와 동기 abort로 보고되는 경우를 보는 bare-metal 시험과 Linux 시험의 init(`scripts/serror_test.sh`). kernel 쪽은 `modules/msoc_buserr_test`
 - `tfa/`: TF-A 플랫폼(`plat/msoc`). `src/tfa` 안으로 symlink
 - `trusty/project/`: Hafnium 구성용 Trusty project 파일(`msoc-trusty-hafnium.mk`, `src/trusty` 안으로 symlink)과 Trusty를 partition으로 쓸 때의 manifest(`msoc-hafnium/`), Trusty image에 들어가는 부팅 자가 시험 module(`msoc-selftest/`)
 - `secure/testsp/`: Hafnium 아래에서 도는 test partition(소스, manifest)

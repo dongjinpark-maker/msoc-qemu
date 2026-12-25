@@ -1002,7 +1002,7 @@ FMP TA가 하는 일은 나중에 RoT sub-system으로 옮긴다. 그때 바뀌�
 - SError는 `SCR_EL3.EA`, `HCR_EL2.AMO`·`TGE`가 정한 EL로 간다. `PSTATE.A`는 그 EL에서만 막고, 더 높은 EL로 가는 것은 막지 못한다. EL3에서는 `SCR_EL3.EA`가 1일 때만 받는다.
 - `ESR_ELx`는 `0xbe000011`이다(EC `0x2f`, DFSC `0x11`, AET uncontainable). 주소는 남지 않는다.
 - pending인 동안 `ISR_EL1.A`가 1이다. mask된 곳에서 `ESB`를 실행하면 `DISR_EL1`(`0x80000011`)로 옮겨지고 pending이 풀린다.
-- Linux는 이 syndrome의 SError를 받으면 panic한다(`do_serror()`, `src/kernel`의 source로 확인. 기기에서 일으켜 보지는 않았다).
+- Linux는 이 SError를 받으면 panic한다(`SError Interrupt on CPU0, code 0x00000000be000011`, `Kernel panic - not syncing: Asynchronous SError Interrupt`). 동기 abort는 `Internal error: synchronous external abort`다.
 
 **근거.**
 
@@ -1020,7 +1020,7 @@ FMP TA가 하는 일은 나중에 RoT sub-system으로 옮긴다. 그때 바뀌�
 - 모델이 없는 SFR 영역(`0x1000_0000` ~ `0x3FFF_FFFF`, `0x6000_0000` ~ `0x6FFF_FFFF`)은 그대로 0을 읽고 쓰기를 버린다. bus error는 그 밖의 빈 주소에서 난다.
 - SError가 전달되는 때는 그 명령이 든 code block(QEMU의 실행 단위)의 끝이다. 실제 지연과는 다르다.
 
-**시험.** `scripts/serror_test.sh`(`tests/serror`, boot ROM 자리에서 도는 시험, 기기 없이). EL3에서 store와 load, mask와 해제, `ESB`, MMU를 켠 뒤 memory 종류별 load, EL1에서 낸 SError가 EL1·EL2·EL3로 가는 경우까지 13경우. `async-abort=off`에서는 동기 abort 2경우.
+**시험.** `scripts/serror_test.sh`(`tests/serror`, boot ROM 자리에서 도는 시험, 기기 없이). EL3에서 store와 load, mask와 해제, `ESB`, MMU를 켠 뒤 memory 종류별 load, EL1에서 낸 SError가 EL1·EL2·EL3로 가는 경우까지 13경우. `async-abort=off`에서는 동기 abort 2경우. 이어서 GKI kernel을 직접 띄워 module(`modules/msoc_buserr_test`)이 빈 주소에 접근하게 하고 kernel의 반응을 본다: Device memory의 store와 load는 SError panic, Write-Back mapping의 load와 `async-abort=off`의 store는 동기 abort(4경우).
 
 ## 4. 호스트 환경에서 확인된 사실과 우회 (WSL2)
 
