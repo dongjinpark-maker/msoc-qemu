@@ -596,7 +596,19 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
   2. boot animation 끄기(`--enable_bootanimation=false`). 부팅 동안 animation을 그리는 CPU가 빠진다.
   3. vCPU 4 → 8. **했다**(4절 "vCPU 8개"). 그대로 올리면 느려져서 QEMU의 flush 경로를 같이 고쳤다.
   4. `-cpu max`에서 pointer authentication 빼기(`QEMU_CPU_OVERRIDE`). QEMU CPU 시간의 9 %가 그 helper다. guest가 보는 CPU 기능이 바뀐다.
-  5. QEMU 쪽 추가 작업(동작은 그대로): ASID별로 TLB를 보관해 address space 전환 뒤 다시 채우지 않기, pointer authentication 계산값 cache, QEMU의 PGO/LTO 빌드. 각각 몇 %로 본다. VM 구성에서는 world switch 뒤의 page table walk가 VM 시작 구간의 17 ~ 21 %여서, VMID별 TLB 보관이 가장 큰 후보다(큰 작업).
+  5. QEMU 쪽 추가 작업(guest가 보는 것은 그대로). 2026-12-26에 가능성만 확인했다. 몫은 부팅 중 vCPU CPU 시간의 profile(`logs/297`), 줄어드는 폭은 (a)만 잰 값이고 나머지는 추정이다.
+
+     | 후보 | 지금의 몫 | 예상 | 난이도 |
+     |---|---|---|---|
+     | (a) 빌드 option: LTO, PGO, hardening flag 셋과 QOM cast 검사 끄기, `x86_version=3`. 지금은 `-O2`뿐 | QEMU의 C code 약 70 % | LTO까지 6 %, PGO까지 11 % (짧은 kernel 부팅의 CPU 시간, 번갈아 5회의 최소값) | 낮음. 두 빌드 모두 host 시험 통과 |
+     | (b) pointer authentication: 주소 parameter(`aa64_va_parameters`)와 trap 검사 결과를 CPU별로 보관 | 약 10 %, 그중 PAC 계산은 2 % | 3 ~ 5 % | 중간. 계산값 cache는 효과가 작다 |
+     | (c) jump cache를 4,096 → 16,384 entry | miss 경로 6 %(찾기 46억 번의 11 %가 miss) | 2 ~ 3 % | 낮음. 전체 비우기 비용이 함께 는다 |
+     | (d) user TLB를 ASID별로 보관 | TLB miss 9 %와 (c)의 절반. TLB 채우기의 87 %가 user 쪽 | 3 ~ 5 %, 상한 8 % | 높음. TLBI와 dirty 처리가 보관된 TLB에도 가야 한다 |
+     | (e) register 접근 검사(`access_check_cp_reg`)의 hash 찾기 없애기 | 3 % | 1 ~ 2 % | 낮음 |
+     | (f) BQL 다툼(GIC register, interrupt) | 6 % | 2 ~ 4 % | 높음 |
+     | (g) guest RAM(memfd)에 huge page: `shmem_enabled`를 `advise`로. QEMU는 이미 `MADV_HUGEPAGE`를 부른다 | 보이지 않음 | 모름 | 낮음. host의 sudo 필요 |
+
+     권하는 순서는 (a), (c), (b)이고 (d)는 그 뒤에 VMID별 보관(VM 구성)과 함께 본다. 효과는 host가 한가할 때 기기 부팅으로 잰다.
   6. firmware 0.5초를 더 줄이기: `tzsw` hash에 SHA-512 명령 쓰기, base point의 table을 미리 만들어 두기, Hafnium·Trusty가 내는 broadcast TLBI에서 잠든 CPU를 깨우지 않게 QEMU 고치기. 0.35초쯤이 한계로 보이고 전체 시간에는 영향이 없다.
 - **실리콘 이식 준비**: `python3 overview/lab/probe.py`로 현재 모델을 확인한다(기록은 같은 곳의 `observed.txt`, `firmware.txt`). 목표 RTL과 비교할 때는 레지스터가 응답해도 클록·리셋과 실제 출력의 선행 조건을 따로 확인한다.
 - **요약**: [프로젝트 요약](overview/brief/index.html)(2026-12-15, 12-16에 security VM 구성 추가, 12-20에 Exynos 2600 memory map과 always-on sub-system, 12-23에 UFS와 FMP, 12-24에 전체 회귀 시험 결과 반영). 전문가가 한 장으로 볼 수 있게 구성, 주요 성과, 해결한 이슈, 현재 한계, 다음 단계만 담았다. 사용자 지시: "Overview의 자료는 너무 장황하다". claude.ai에는 따로 artifact로 게시했다(아래 6절 `overview/`). 예전 자료(Boot Explorer, 발표 자료 `briefing/`, SoC 실습 페이지, 그 게시 script와 artifact)는 같은 날 지웠다(사용자 지시: "기존 자료는 삭제하자"). git의 `dfde1f1`까지 남아 있다.
