@@ -571,7 +571,7 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
 
 - **한 것**: SFR 영역에서 모델이 없는 주소가 decode error로 응답한다(전에는 0). AP는 SError, sub-system core는 BusFault. 머신 옵션 `empty-sfr=zero`가 전의 동작이다.
 - **결과**: `serror_test.sh`, `subsys_test.sh`(47항목, `esca` 53항목), 변조 32건, UFS, FMP register 시험 통과. firmware부터 kernel의 init까지 빈 SFR 접근 0건. 두 구성의 기기가 부팅하고 `regress.sh sanity`의 기능 항목이 통과했다.
-- **미확인**: host가 바쁜 때라 시간 항목은 판정하지 못했다. TEE 구성: KeyMint `createOperation` 36.8 ms(새벽 11.4), 세 loop 동시 사용에서 Gatekeeper 10회 중 8회. VM 구성: `createOperation` 799 ms(새벽 107)로, `update`와 `finish`(3.2배)보다 크게 느렸고 원인은 보지 못했다. 이 변경은 빈 주소에 접근할 때만 다르게 동작하고 기기에 그런 접근이 없으므로 관계없다고 보지만, host가 한가할 때 두 구성에서 다시 돌린다.
+- **미확인**: host가 바쁜 때라 시간 항목은 판정하지 못했다. TEE 구성: KeyMint `createOperation` 36.8 ms(새벽 11.4), 세 loop 동시 사용에서 Gatekeeper 10회 중 8회. VM 구성: `createOperation` 799 ms(새벽 107)로, `update`와 `finish`(3.2배)보다 크게 느렸고 원인은 보지 못했다. 이 변경 탓으로 보지는 않는다: 짧은 kernel 부팅의 CPU 시간이 변경 전후로 같고(번갈아 8회, 최소 4.21초와 4.21초, 중앙값 4.34초와 4.38초), 변경 전 QEMU에서도 host가 느릴 때 TEE 구성(평소 11 ms)의 `createOperation`이 537 ~ 1,068 ms인 실행이 세 번 있었다(12-22, 12-23, 12-25). host가 한가할 때 두 구성에서 다시 돌려 확정한다.
 
 ## 5. 현재 상태와 다음 할 일
 
