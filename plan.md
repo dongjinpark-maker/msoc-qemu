@@ -571,7 +571,9 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
 
 - **한 것**: SFR 영역에서 모델이 없는 주소가 decode error로 응답한다(전에는 0). AP는 SError, sub-system core는 BusFault. 머신 옵션 `empty-sfr=zero`가 전의 동작이다.
 - **결과**: `serror_test.sh`, `subsys_test.sh`(47항목, `esca` 53항목), 변조 32건, UFS, FMP register 시험 통과. firmware부터 kernel의 init까지 빈 SFR 접근 0건. 두 구성의 기기가 부팅하고 `regress.sh sanity`의 기능 항목이 통과했다.
-- **미확인**: host가 바쁜 때라 시간 항목은 판정하지 못했다. TEE 구성: KeyMint `createOperation` 36.8 ms(새벽 11.4), 세 loop 동시 사용에서 Gatekeeper 10회 중 8회. VM 구성: `createOperation` 799 ms(새벽 107)로, `update`와 `finish`(3.2배)보다 크게 느렸고 원인은 보지 못했다. 이 변경 탓으로 보지는 않는다: 짧은 kernel 부팅의 CPU 시간이 변경 전후로 같고(번갈아 8회, 최소 4.21초와 4.21초, 중앙값 4.34초와 4.38초), 변경 전 QEMU에서도 host가 느릴 때 TEE 구성(평소 11 ms)의 `createOperation`이 537 ~ 1,068 ms인 실행이 세 번 있었다(12-22, 12-23, 12-25). host가 한가할 때 두 구성에서 다시 돌려 확정한다.
+- **시간 항목**: 낮에는 host가 바빠 KeyMint `createOperation`(TEE 36.8 ms, VM 799 ms)과 TEE 구성의 세 loop 동시 사용이 실패했다. 밤에 한가한 host에서 다시 돌려 TEE 구성은 모두 통과했다(12.0 ms). VM 구성은 175.3 ms로 한도(170)를 넘었고, 새 기기로 한 번 더 돌린 sanity는 119.9 ms로 통과했다.
+- **변경 전후 비교**(VM 구성, 재부팅마다 QEMU를 바꿔 각 3회, 10회씩 잰 묶음의 중앙값): 전 113.8 ms(12묶음, 109.9 ~ 120.1), 후 116.0 ms(첫 부팅까지 16묶음, 109.1 ~ 171.9). 차이는 부팅끼리의 편차 안이다. 짧은 kernel 부팅의 CPU 시간도 같다(4.34초와 4.38초).
+- **남은 의문**: 후의 16묶음 중 2묶음이 168.3과 171.9 ms였다. 바로 앞뒤 묶음은 정상이고 host도 한가했다. 변경 전에도 같은 크기의 값이 있었으므로(12-22 175.8 ms, 12-23 170.8 ms) 이 변경의 영향으로 보지 않으나 원인은 모른다. 10회 한 번으로 판정하는 sanity는 이 때문에 가끔 한도를 넘는다.
 
 ## 5. 현재 상태와 다음 할 일
 
@@ -587,7 +589,7 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
   | (없음) | EL3_Monitor만 | S3f까지의 구성 |
 
   값을 바꾸면 기기를 내린 뒤 다시 빌드하고 다시 띄운다. `MACHINE_SELECT=virt`로 바꾸면 S3d 구성이다.
-- **기기 상태** (2026-12-26 14:34): 기기를 내렸다. QEMU patch `0020`의 기기 회귀 시험은 두 구성 모두 통과했다(4절 2026-12-25). 빈 SFR 변경 뒤의 `regress.sh sanity`는 기능 항목만 통과로 판정했고, 시간 항목은 host가 한가할 때 다시 돌린다(4절 2026-12-26). 비교용으로 수정 전 QEMU binary가 `build/qemu-ab/old`에 있다(`build/qemu/`에 복사해 이름을 바꿔 넣고 재부팅하면 그 QEMU로 뜬다). 이미지 셋은 둘 다 wrapped key용이라 다시 빌드하지 않고 띄울 수 있다.
+- **기기 상태** (2026-12-27 00:44): 기기를 내렸다. QEMU patch `0020`의 기기 회귀 시험은 두 구성 모두 통과했다(4절 2026-12-25). 빈 SFR 변경 뒤의 `regress.sh sanity`도 두 구성에서 통과했다. VM 구성의 KeyMint 시간은 한 번 한도를 넘어 변경 전후를 비교했고 차이가 없었다(4절 2026-12-26). 비교용으로 수정 전 QEMU binary가 `build/qemu-ab/old`에 있다(`build/qemu/`에 복사해 이름을 바꿔 넣고 재부팅하면 그 QEMU로 뜬다). 이미지 셋은 둘 다 wrapped key용이라 다시 빌드하지 않고 띄울 수 있다.
   - VM 구성(`build/android-secvm`): `MSOC_TRUSTY_HALS_OUT=$PWD/build/android-secvm scripts/s1_launch.sh`
   - TEE 구성(`build/android-trusty`, 기본): `scripts/s1_launch.sh`
   - 새 기기마다 `scripts/attestation_provision.sh` 뒤 `adb reboot`. 내릴 때 상태를 남기려면 `cvd stop`, 올릴 때는 만들 때와 같은 flag를 준 `cvd start`(4절 "부팅 시간 확인과 `cvd start`").
