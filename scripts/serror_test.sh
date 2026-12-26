@@ -2,7 +2,8 @@
 # Test how the msoc machine reports a bus error to the AP (tests/serror): as an SError for
 # stores and for loads from memory that is not Write-Back Normal memory, with the masking
 # and routing of the architecture; and with the machine option async-abort=off as
-# synchronous aborts, QEMU's usual behaviour. The test runs as the boot ROM, without
+# synchronous aborts, QEMU's usual behaviour. The SFR ranges give the same bus error where no
+# block is, and read as zero there with empty-sfr=zero. The test runs as the boot ROM, without
 # firmware or Android. A second part starts the GKI kernel and lets a module make the access:
 # Linux panics with "SError Interrupt" or, for a synchronous abort, with an internal error.
 #
@@ -33,6 +34,7 @@ run() {   # name, compiler option, machine option
 }
 run async "" ""
 run sync -DSYNC ",async-abort=off"
+run zero -DZERO ",empty-sfr=zero"
 
 # Linux: the prebuilt GKI kernel, started directly, with tests/serror/init.c and the module
 # modules/msoc_buserr_test (scripts/ko_build.sh msoc_buserr_test) as the whole user space.

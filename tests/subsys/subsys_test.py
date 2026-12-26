@@ -150,6 +150,23 @@ def test_subsys(q, name, image):
               and q.readl(mbox + INTSR1) == 0, "0x%08x" % q.readl(mbox + ISSR + 16))
         q.writel(mbox + INTCR0, 0x20000)
 
+    # the core touches the SFR range through its window: a block answers, an empty address is
+    # a bus error (CFSR: PRECISERR and BFARVALID)
+    for what, addr, cfsr in (("load from a block", 0xA0000000, 0),
+                             ("load where no block is", 0xA5000000, 0x8200),
+                             ("store where no block is", 0xA5000001, 0x8200)):
+        q.writel(mbox + ISSR + 28, 0)
+        q.writel(mbox + ISSR + 32, 0)
+        q.writel(mbox + ISSR + 24, addr)
+        q.writel(mbox + INTGR1, 1)
+        answered = wait_for(lambda: q.readl(mbox + INTSR0) & 0x20000)
+        got = q.readl(mbox + ISSR + 28)
+        check("%s: SFR range, %s: %s" % (name, what, "BusFault" if cfsr else "no fault"),
+              answered and q.readl(mbox + ISSR + 24) == 1 and got == cfsr
+              and (not cfsr or q.readl(mbox + ISSR + 32) == addr & ~1), "CFSR 0x%x" % got)
+        q.writel(mbox + INTCR0, 0x20000)
+    q.writel(mbox + ISSR + 24, 0)
+
     # the set and clear aliases of the PMU: clear bit 0 -> back into reset
     q.writel(run0 | 0x8000, 0)
     stopped = wait_for(lambda: q.readl(run0 + 4) == 0)

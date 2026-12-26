@@ -783,7 +783,7 @@ CTS의 Keystore module에서 ML-DSA 시험 49개가 실패했다(`logs/336`). ML
 | `0x1490_0000` | 4 KiB | RTC_0 중 tick counter(+0x90, 32.768 kHz)만 | `timer_apm` |
 | `0x14CB_0000`, `0x14D5_0000` | 4 KiB | mailbox AP ↔ ASM, AP ↔ APM0 | 모델이 정한 주소(아래) |
 | `0x3800_0000` | 2 MiB | BLK_UFS: `D_TZPC_UFS` `0x3801_0000`, `SYSREG_UFS` `0x3802_0000`, UFS controller `0x3810_0000`부터(`ufs=on`일 때) | `ufs@38100000` |
-| `0x1000_0000` ~ `0x3FFF_FFFF`, `0x6000_0000` ~ `0x6FFF_FFFF`의 나머지 | | `unimplemented-device` | CMU 등 |
+| `0x1000_0000` ~ `0x3FFF_FFFF`, `0x6000_0000` ~ `0x6FFF_FFFF`의 나머지 | | 비어 있음: decode error(2026-12-26부터. 3절 "Bus error") | CMU 등 |
 | `0x4000_0000` ~ `0x5FFF_FFFF` | | SoC에 없는 `virt` 장치: platform bus, RTC, fw_cfg, GPIO, secure GPIO(`0x420b_0000`), virtio-mmio(`0x4210_0000`), GICv2m(`0x4230_0000`), PCIe MMIO(`0x4400_0000`), I/O, ECAM | 2600이 비워 둔 범위 |
 | `0x8000_0000` | | DRAM | DRAM |
 
@@ -1004,6 +1004,18 @@ FMP TA가 하는 일은 나중에 RoT sub-system으로 옮긴다. 그때 바뀌�
 - pending인 동안 `ISR_EL1.A`가 1이다. mask된 곳에서 `ESB`를 실행하면 `DISR_EL1`(`0x80000011`)로 옮겨지고 pending이 풀린다.
 - Linux는 이 SError를 받으면 panic한다(`SError Interrupt on CPU0, code 0x00000000be000011`, `Kernel panic - not syncing: Asynchronous SError Interrupt`). 동기 abort는 `Internal error: synchronous external abort`다.
 
+**빈 SFR 주소** (2026-12-26). SFR 영역(`0x1000_0000` ~ `0x3FFF_FFFF`, `0x6000_0000` ~ `0x6FFF_FFFF`)에서 모델이 없는 주소는 decode error로 응답한다. 전에는 0을 읽고 쓰기를 버렸다.
+
+| master | 결과 |
+|---|---|
+| AP | 위 표와 같음(register 접근이므로 SError) |
+| sub-system core (Cortex-M, window를 거친 접근) | 그 명령에서 BusFault. `CFSR` `0x8200`(`PRECISERR`, `BFARVALID`), `BFAR`는 core가 쓴 주소 |
+
+- 접근은 QEMU의 `-d unimp`에 주소, 크기, secure 여부와 함께 남는다. ITMON 모델이 생기면 기록할 자리도 여기다.
+- 머신 옵션 `empty-sfr=zero`는 전처럼 0을 읽게 한다. 모델이 없는 block을 건드리는 software를 처음 올릴 때 쓴다. 기본은 `error`.
+- 지금 software 중 빈 SFR 주소를 건드리는 것은 없다: firmware부터 kernel의 init까지 `-d unimp` 기록 0건(UFS 부팅과 flash 부팅).
+- `ufs=off`일 때의 BLK_UFS 자리는 그대로 0을 읽는다. EL3_Monitor가 block이 있는지 읽어서 확인한다.
+
 **근거.**
 
 | 출처 | 내용 |
@@ -1017,10 +1029,10 @@ FMP TA가 하는 일은 나중에 RoT sub-system으로 옮긴다. 그때 바뀌�
 
 - 함께 뜨는 ITMON interrupt와 그 기록(어느 master가 어느 주소에서). SError에는 주소가 없으므로 원인은 QEMU의 `-d int` log로만 보인다.
 - 응답이 없는 slave의 timeout, sub-system core(M-profile)의 비동기 fault, CPU의 오류 기록(`ERR<n>STATUS`), `SCTLR_ELx.IESB`, `SCR_EL3.NMEA`.
-- 모델이 없는 SFR 영역(`0x1000_0000` ~ `0x3FFF_FFFF`, `0x6000_0000` ~ `0x6FFF_FFFF`)은 그대로 0을 읽고 쓰기를 버린다. bus error는 그 밖의 빈 주소에서 난다.
+- SoC에는 있고 모델에는 없는 block(CMU, GPIO, WDT 등)과 정말 빈 주소의 구분. 둘 다 decode error다. 있는 block 안의 쓰지 않는 offset은 block 모델이 정한다(대부분 0을 읽고 log에 남긴다).
 - SError가 전달되는 때는 그 명령이 든 code block(QEMU의 실행 단위)의 끝이다. 실제 지연과는 다르다.
 
-**시험.** `scripts/serror_test.sh`(`tests/serror`, boot ROM 자리에서 도는 시험, 기기 없이). EL3에서 store와 load, mask와 해제, `ESB`, MMU를 켠 뒤 memory 종류별 load, EL1에서 낸 SError가 EL1·EL2·EL3로 가는 경우까지 13경우. `async-abort=off`에서는 동기 abort 2경우. 이어서 GKI kernel을 직접 띄워 module(`modules/msoc_buserr_test`)이 빈 주소에 접근하게 하고 kernel의 반응을 본다: Device memory의 store와 load는 SError panic, Write-Back mapping의 load와 `async-abort=off`의 store는 동기 abort(4경우).
+**시험.** sub-system core의 BusFault는 `scripts/subsys_test.sh`(probe firmware)가 본다. AP는 `scripts/serror_test.sh`(`tests/serror`, boot ROM 자리에서 도는 시험, 기기 없이). EL3에서 store와 load, mask와 해제, `ESB`, MMU를 켠 뒤 memory 종류별 load, EL1에서 낸 SError가 EL1·EL2·EL3로 가는 경우까지 13경우. 빈 SFR 주소 5곳의 store와 load, 있는 block(chip ID)의 load. `async-abort=off`에서는 동기 abort 3경우, `empty-sfr=zero`에서는 SFR 영역에 오류가 없고 그 밖의 빈 주소는 그대로 오류. 이어서 GKI kernel을 직접 띄워 module(`modules/msoc_buserr_test`)이 빈 주소에 접근하게 하고 kernel의 반응을 본다: Device memory의 store와 load는 SError panic, Write-Back mapping의 load와 `async-abort=off`의 store는 동기 abort(4경우).
 
 ## 4. 호스트 환경에서 확인된 사실과 우회 (WSL2)
 

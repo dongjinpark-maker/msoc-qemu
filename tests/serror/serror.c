@@ -2,7 +2,8 @@
  * Bare-metal test of the physical SError that the msoc machine raises for a bus error
  * (patches/qemu/0020, machine option async-abort). Runs as the boot ROM, from EL3.
  * scripts/serror_test.sh builds and runs it. Built with -DSYNC it checks the machine with
- * async-abort=off instead: every bus error is a synchronous External abort.
+ * async-abort=off instead: every bus error is a synchronous External abort. Built with -DZERO
+ * it checks empty-sfr=zero: the SFR ranges read as zero where no block is.
  *
  * What a bus error is expected to do, as the cores of the SoC report it:
  *   a store, a load from Device or Non-cacheable memory: the instruction completes and an
@@ -15,6 +16,8 @@ typedef unsigned int u32;
 
 #define UART            0x10840000UL
 #define NOTHING         0x43000000UL    /* nothing is mapped there: a decode error */
+#define CHIPID          0x10000000UL    /* a block of the SFR range, one page */
+#define CHIPID_VALUE    0xe9965000UL
 #define VA_WB           0x43000000UL    /* with the MMU on: the same address through ... */
 #define VA_DEVICE       0x83000000UL
 #define VA_NC           0xc3000000UL
@@ -131,7 +134,38 @@ static void __attribute__((unused)) taken(u32 slot, u32 el, char *insn)
     check("ISR_EL1.A afterwards", rd(isr_el1) & ISR_A, 0);
 }
 
-#ifndef SYNC
+/* ---- the SFR ranges: 0x1000_0000..0x3fff_ffff and 0x6000_0000..0x6fff_ffff ---- */
+static const u64 __attribute__((unused)) empty_sfr[] = {
+    0x10001000UL,       /* the page after the chip ID */
+    0x15000000UL, 0x3ffffffcUL, 0x60000000UL, 0x6ffffffcUL,
+};
+#define NUM_EMPTY_SFR   (sizeof(empty_sfr) / sizeof(empty_sfr[0]))
+
+static void __attribute__((unused)) sfr_block(void)
+{
+    title("SFR range: a register of a block answers as before");
+    clear(); wr(scr_el3, SCR_RW | SCR_EA); isb(); unmask();
+    check("chip ID", do_load(CHIPID), CHIPID_VALUE);
+    check("SError count", serr.n, 0);
+    check("sync abort count", sync.n, 0);
+}
+
+#if !defined(SYNC) && !defined(ZERO)
+static void sfr_tests(void)
+{
+    sfr_block();
+    for (u32 i = 0; i < NUM_EMPTY_SFR; i++) {
+        puts("SFR range, no block at "); hex(empty_sfr[i]); puts(": store, load\n");
+        clear();
+        do_store(empty_sfr[i], 0x1234);
+        taken(7, 3, store_insn);
+        clear();
+        check("value read", do_load(empty_sfr[i]), 0);
+        taken(7, 3, load_insn);
+    }
+    mask();
+}
+
 /* ---- at EL3, MMU off: every data access is to Device memory ---- */
 static void el3_tests(void)
 {
@@ -255,6 +289,25 @@ static void el1_tests(void)
     taken(11, 2, store_insn);
     wr(hcr_el2, HCR_RW); wr(scr_el3, SCR_RW); isb();
 }
+#elif defined(ZERO)
+/* ---- empty-sfr=zero: no error in the SFR ranges, as before elsewhere ---- */
+static void zero_tests(void)
+{
+    sfr_block();
+    for (u32 i = 0; i < NUM_EMPTY_SFR; i++) {
+        puts("empty-sfr=zero, no block at "); hex(empty_sfr[i]); puts(": store, load\n");
+        clear();
+        do_store(empty_sfr[i], 0x1234);
+        check("value read", do_load(empty_sfr[i]), 0);
+        check("SError count", serr.n, 0);
+        check("sync abort count", sync.n, 0);
+    }
+    title("empty-sfr=zero: outside the SFR ranges still a bus error");
+    clear();
+    do_store(NOTHING, 0);
+    taken(7, 3, store_insn);
+    mask();
+}
 #else
 /* ---- async-abort=off: every bus error is synchronous ---- */
 static void sync_tests(void)
@@ -276,6 +329,14 @@ static void sync_tests(void)
     check("SError count", serr.n, 0);
     check("ESR", sync.esr, 0x96000010);
     check("ELR", sync.elr, (u64)load_insn);
+
+    title("async-abort=off: load where the SFR range has no block");
+    clear();
+    do_load(empty_sfr[1]);
+    check("sync abort count", sync.n, 1);
+    check("SError count", serr.n, 0);
+    check("ESR", sync.esr, 0x96000010);
+    check("FAR", sync.far, empty_sfr[1]);
     mask();
 }
 #endif
@@ -283,10 +344,13 @@ static void sync_tests(void)
 void main(void)
 {
     *(volatile u32 *)(UART + 0x30) = 0x301;     /* PL011: enable, transmit, receive */
-#ifndef SYNC
+#if !defined(SYNC) && !defined(ZERO)
     el3_tests();
+    sfr_tests();
     mmu_tests();
     el1_tests();
+#elif defined(ZERO)
+    zero_tests();
 #else
     sync_tests();
 #endif

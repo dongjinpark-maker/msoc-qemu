@@ -13,8 +13,11 @@
  *    sit at 0x4000_0000..0x5fff_ffff, a range the SoC leaves empty;
  *  - it adds the SoC blocks that boot software touches before an OS runs: chip ID and the
  *    power management unit (msoc_pmu.c: reset cause, the registers that survive a reset,
- *    software reset). Everything else in the SoC's register ranges is "unimplemented":
- *    accesses are logged with "-d unimp" and read as zero instead of faulting;
+ *    software reset). Everywhere else in the SoC's register ranges there is nothing: the
+ *    bus answers with a decode error, logged with "-d unimp". This includes the blocks the
+ *    SoC has and this machine does not model yet. The machine option empty-sfr=zero makes
+ *    these addresses read as zero and ignore writes instead, for the bring-up of software
+ *    that touches such blocks;
  *  - it has the SoC's always-on sub-systems (msoc_subsys.c): the power management cores
  *    (Cortex-M) with their own memory, mailboxes to the AP and run control in the PMU.
  *    Their cores run at the speed step called 512 MHz, an eighth of full speed (machine
@@ -24,7 +27,7 @@
  *  - with the machine option ufs=on it has the SoC's UFS host controller (msoc_ufs.c), and
  *    logical units are added with "-device ufs-lu". boot-storage=ufs makes the boot ROM read
  *    the first boot stages from the boot LU instead of from flash1;
- *  - a bus error (an access to an address where nothing is) reaches the AP as the SoC's
+ *  - a bus error (an access to an address where nothing is, see above) reaches the AP as the SoC's
  *    cores report it: a store, or a load from memory that is not Write-Back Normal memory
  *    (so any load or store of a device register), completes and leaves an SError pending;
  *    only a load from Write-Back Normal memory and a translation table walk take a
@@ -79,6 +82,7 @@ struct MsocMachineState {
     VirtMachineState parent;
 
     MemoryRegion chipid;
+    MemoryRegion empty_sfr[2];
     MsocPmuState pmu;
     MsocAlive alive;
     MsocUfsState ufs_dev;
@@ -86,6 +90,7 @@ struct MsocMachineState {
     bool subsys;
     bool ufs;
     bool async_abort;
+    bool empty_sfr_zero;
     char *boot_storage;
 };
 
@@ -190,14 +195,73 @@ static const MemoryRegionOps msoc_chipid_ops = {
     .valid.max_access_size = 4,
 };
 
+/*
+ * The part of the register ranges where no block is: what the default slave of the bus does.
+ * The master gets a decode error. (An address no memory region covers gives the same answer;
+ * a region of its own names the access in the log.)
+ */
+static MemTxResult msoc_empty_sfr_read(void *opaque, hwaddr offset, uint64_t *data,
+                                       unsigned size, MemTxAttrs attrs)
+{
+    MemoryRegion *mr = opaque;
+
+    *data = 0;
+    qemu_log_mask(LOG_UNIMP, "msoc: %s read of empty SFR 0x%08" HWADDR_PRIx
+                  ", size %u: decode error\n",
+                  attrs.secure ? "secure" : "non-secure", mr->addr + offset, size);
+    return MEMTX_DECODE_ERROR;
+}
+
+static MemTxResult msoc_empty_sfr_write(void *opaque, hwaddr offset, uint64_t value,
+                                        unsigned size, MemTxAttrs attrs)
+{
+    MemoryRegion *mr = opaque;
+
+    qemu_log_mask(LOG_UNIMP, "msoc: %s write of 0x%" PRIx64 " to empty SFR 0x%08" HWADDR_PRIx
+                  ", size %u: decode error\n",
+                  attrs.secure ? "secure" : "non-secure", value, mr->addr + offset, size);
+    return MEMTX_DECODE_ERROR;
+}
+
+static const MemoryRegionOps msoc_empty_sfr_ops = {
+    .read_with_attrs = msoc_empty_sfr_read,
+    .write_with_attrs = msoc_empty_sfr_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    /* one answer for the whole access, whatever its size and alignment */
+    .valid.min_access_size = 1,
+    .valid.max_access_size = 8,
+    .valid.unaligned = true,
+    .impl.min_access_size = 1,
+    .impl.max_access_size = 8,
+    .impl.unaligned = true,
+};
+
+static void msoc_empty_sfr(Object *owner, MemoryRegion *sysmem, MemoryRegion *mr, bool zero)
+{
+    static const struct {
+        const char *name;
+        hwaddr base, size;
+    } range[2] = {
+        { "msoc.sfr0", MSOC_SFR0_BASE, MSOC_SFR0_SIZE },
+        { "msoc.sfr1", MSOC_SFR1_BASE, MSOC_SFR1_SIZE },
+    };
+
+    for (int i = 0; i < ARRAY_SIZE(range); i++) {
+        if (zero) {
+            create_unimplemented_device(range[i].name, range[i].base, range[i].size);
+            continue;
+        }
+        memory_region_init_io(&mr[i], owner, &msoc_empty_sfr_ops, &mr[i], range[i].name,
+                              range[i].size);
+        /* below everything else, also below create_unimplemented_device() */
+        memory_region_add_subregion_overlap(sysmem, range[i].base, &mr[i], -1001);
+    }
+}
+
 /* Chip ID and PMU_ALIVE: what both machine types have of the SoC's own blocks. */
 static void msoc_soc_blocks(Object *owner, MemoryRegion *sysmem, MemoryRegion *chipid,
                             MsocPmuState *pmu)
 {
-    /* Unmodelled blocks of the SoC's register ranges: logged, read as zero. */
-    create_unimplemented_device("msoc.sfr0", MSOC_SFR0_BASE, MSOC_SFR0_SIZE);
-    create_unimplemented_device("msoc.sfr1", MSOC_SFR1_BASE, MSOC_SFR1_SIZE);
-
     memory_region_init_io(chipid, owner, &msoc_chipid_ops, NULL, "msoc.chipid",
                           MSOC_CHIPID_SIZE);
     memory_region_add_subregion(sysmem, MSOC_CHIPID_BASE, chipid);
@@ -440,6 +504,7 @@ static void msoc_init(MachineState *machine)
         }
     }
 
+    msoc_empty_sfr(OBJECT(machine), sysmem, s->empty_sfr, s->empty_sfr_zero);
     msoc_soc_blocks(OBJECT(machine), sysmem, &s->chipid, &s->pmu);
 
     if (s->subsys) {
@@ -511,6 +576,20 @@ static void msoc_set_async_abort(Object *obj, bool value, Error **errp)
     MSOC_MACHINE(obj)->async_abort = value;
 }
 
+static char *msoc_get_empty_sfr(Object *obj, Error **errp)
+{
+    return g_strdup(MSOC_MACHINE(obj)->empty_sfr_zero ? "zero" : "error");
+}
+
+static void msoc_set_empty_sfr(Object *obj, const char *value, Error **errp)
+{
+    if (strcmp(value, "error") && strcmp(value, "zero")) {
+        error_setg(errp, "empty-sfr must be error or zero");
+        return;
+    }
+    MSOC_MACHINE(obj)->empty_sfr_zero = !strcmp(value, "zero");
+}
+
 static bool msoc_get_subsys(Object *obj, Error **errp)
 {
     return MSOC_MACHINE(obj)->subsys;
@@ -580,6 +659,10 @@ static void msoc_class_init(ObjectClass *oc, const void *data)
     object_class_property_set_description(oc, "async-abort",
         "Set on/off to report a bus error of a store or of a device register load to the "
         "AP as an SError, as the SoC's cores do, or as a synchronous abort (default: on)");
+    object_class_property_add_str(oc, "empty-sfr", msoc_get_empty_sfr, msoc_set_empty_sfr);
+    object_class_property_set_description(oc, "empty-sfr",
+        "Answer of the SoC's register ranges where no block is modelled: error (a decode "
+        "error on the bus) or zero (read as zero, writes ignored) (default: error)");
     object_class_property_add_bool(oc, "ufs", msoc_get_ufs, msoc_set_ufs);
     object_class_property_set_description(oc, "ufs",
         "Set on/off to have the UFS host controller or not (default: off)");
@@ -601,6 +684,7 @@ struct MsocSubsysTestState {
     MachineState parent;
 
     MemoryRegion chipid;
+    MemoryRegion empty_sfr[2];
     MsocPmuState pmu;
     MsocAlive alive;
 };
@@ -615,6 +699,7 @@ static void msoc_subsys_test_init(MachineState *machine)
     object_property_set_bool(ap, "start-powered-off", true, &error_abort);
     qdev_realize_and_unref(DEVICE(ap), NULL, &error_fatal);
 
+    msoc_empty_sfr(OBJECT(machine), sysmem, s->empty_sfr, false);
     msoc_soc_blocks(OBJECT(machine), sysmem, &s->chipid, &s->pmu);
     msoc_alive_create(&s->alive, OBJECT(machine), sysmem, NULL, &s->pmu, NULL, NULL);
 }

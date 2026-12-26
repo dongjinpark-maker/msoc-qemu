@@ -563,7 +563,15 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
   - 2026-12-25에는 host가 4 ~ 5배 느려(사용자의 GPU 작업) KeyMint 호출 시간, `trusty_hals_test` 2항목, VM 구성의 vsock 연결 거절과 binder `TIMED_OUT`가 나왔다. 수정 전 QEMU에서도 같았고, 한가한 host에서는 하나도 나오지 않는다.
   - **알아 둘 것**: host 속도는 고정 작업을 thread 1개와 8개로 잰 값을 함께 적는다. `sum(range(20_000_000))`이 한가할 때 170 ~ 210 ms와 260 ~ 420 ms, 느린 날 355 ms와 570 ~ 2,035 ms였다. `regress.sh`를 `timeout`으로 감싸면 제한에 걸릴 때 adb proxy도 함께 끝난다(`scripts/s1_adb_connect.sh`로 다시 띄운다). `boot_timeline.py`는 재부팅 전에 기기를 10초 제한으로 한 번만 확인하므로, 연달아 재부팅할 때는 기기의 load가 내려간 뒤에 시작한다.
 - **Linux에서 확인** (같은 날): GKI kernel에서 module `msoc_buserr_test`가 빈 주소에 접근. Device memory의 store와 load는 `SError Interrupt ... code 0xbe000011`로 panic, Write-Back mapping의 load와 `async-abort=off`의 store는 `synchronous external abort`(`serror_test.sh`의 Linux 부분, 4경우 통과).
-- **남은 것**: ITMON 모델과 S26의 ITMON driver(SError와 함께 뜨는 interrupt, 주소 기록), 응답 없는 slave의 timeout, 빈 SFR 주소의 error 응답(선택). 순서는 사용자와 정한다.
+- **남은 것**: ITMON 모델과 S26의 ITMON driver(SError와 함께 뜨는 interrupt, 주소 기록), 응답 없는 slave의 timeout. 순서는 사용자와 정한다.
+
+### 2026-12-26 — 빈 SFR 주소의 error 응답
+
+사용자 지시: "빈 SFR 주소의 error 응답만 먼저 진행하자." 구성은 `architecture.md` 3절 "Bus error"의 "빈 SFR 주소".
+
+- **한 것**: SFR 영역에서 모델이 없는 주소가 decode error로 응답한다(전에는 0). AP는 SError, sub-system core는 BusFault. 머신 옵션 `empty-sfr=zero`가 전의 동작이다.
+- **결과**: `serror_test.sh`, `subsys_test.sh`(47항목, `esca` 53항목), 변조 32건, UFS, FMP register 시험 통과. firmware부터 kernel의 init까지 빈 SFR 접근 0건. 두 구성의 기기가 부팅하고 `regress.sh sanity`의 기능 항목이 통과했다.
+- **미확인**: host가 바쁜 때라 시간 항목은 판정하지 못했다. TEE 구성: KeyMint `createOperation` 36.8 ms(새벽 11.4), 세 loop 동시 사용에서 Gatekeeper 10회 중 8회. VM 구성: `createOperation` 799 ms(새벽 107)로, `update`와 `finish`(3.2배)보다 크게 느렸고 원인은 보지 못했다. 이 변경은 빈 주소에 접근할 때만 다르게 동작하고 기기에 그런 접근이 없으므로 관계없다고 보지만, host가 한가할 때 두 구성에서 다시 돌린다.
 
 ## 5. 현재 상태와 다음 할 일
 
@@ -579,7 +587,7 @@ Exynos850 LK 평가 (`src/lk-exynos`, `gitlab.com/Linaro/96boards/e850-96/lk`, b
   | (없음) | EL3_Monitor만 | S3f까지의 구성 |
 
   값을 바꾸면 기기를 내린 뒤 다시 빌드하고 다시 띄운다. `MACHINE_SELECT=virt`로 바꾸면 S3d 구성이다.
-- **기기 상태** (2026-12-26 06:20): 기기를 내렸다. QEMU patch `0020`의 기기 회귀 시험은 두 구성 모두 통과했다(4절 2026-12-25). 비교용으로 수정 전 QEMU binary가 `build/qemu-ab/old`에 있다(`build/qemu/`에 복사해 이름을 바꿔 넣고 재부팅하면 그 QEMU로 뜬다). 이미지 셋은 둘 다 wrapped key용이라 다시 빌드하지 않고 띄울 수 있다.
+- **기기 상태** (2026-12-26 14:34): 기기를 내렸다. QEMU patch `0020`의 기기 회귀 시험은 두 구성 모두 통과했다(4절 2026-12-25). 빈 SFR 변경 뒤의 `regress.sh sanity`는 기능 항목만 통과로 판정했고, 시간 항목은 host가 한가할 때 다시 돌린다(4절 2026-12-26). 비교용으로 수정 전 QEMU binary가 `build/qemu-ab/old`에 있다(`build/qemu/`에 복사해 이름을 바꿔 넣고 재부팅하면 그 QEMU로 뜬다). 이미지 셋은 둘 다 wrapped key용이라 다시 빌드하지 않고 띄울 수 있다.
   - VM 구성(`build/android-secvm`): `MSOC_TRUSTY_HALS_OUT=$PWD/build/android-secvm scripts/s1_launch.sh`
   - TEE 구성(`build/android-trusty`, 기본): `scripts/s1_launch.sh`
   - 새 기기마다 `scripts/attestation_provision.sh` 뒤 `adb reboot`. 내릴 때 상태를 남기려면 `cvd stop`, 올릴 때는 만들 때와 같은 flag를 준 `cvd start`(4절 "부팅 시간 확인과 `cvd start`").
